@@ -15,4 +15,6 @@ export const config = {
   jwtRefreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN || '30d',
   firebaseProjectId: process.env.FIREBASE_PROJECT_ID || 'chyrspar',
   firebaseAuthMode: process.env.FIREBASE_AUTH_MODE || (process.env.NODE_ENV === 'test' ? 'mock' : 'auto'),
+  supabaseUrl: process.env.SUPABASE_URL || '',
+  supabaseServiceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY || '',
 };

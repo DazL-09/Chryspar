@@ -144,10 +144,13 @@ CREATE TABLE IF NOT EXISTS products (
     description TEXT,
     selling_price BIGINT NOT NULL CHECK (selling_price >= 0),
     min_stock INT NOT NULL DEFAULT 0 CHECK (min_stock >= 0),
+    image_url TEXT,
     is_active BOOLEAN NOT NULL DEFAULT true,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE products ADD COLUMN IF NOT EXISTS image_url TEXT;
 
 CREATE INDEX IF NOT EXISTS idx_products_company_id ON products(company_id);
 CREATE INDEX IF NOT EXISTS idx_products_category_id ON products(category_id);

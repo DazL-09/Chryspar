@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../data/local/database.dart';
@@ -18,6 +19,57 @@ class PosHomeScreen extends ConsumerStatefulWidget {
 
 class _PosHomeScreenState extends ConsumerState<PosHomeScreen> {
   String _searchQuery = '';
+  String? _selectedCategoryName;
+
+  Future<void> _openBarcodeScanner(AppDatabase db) async {
+    bool handled = false;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Text('Scan Barcode Produk'),
+          content: SizedBox(
+            width: 320,
+            height: 280,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: MobileScanner(
+                onDetect: (capture) async {
+                  if (handled) return;
+                  final barcodes = capture.barcodes;
+                  if (barcodes.isEmpty) return;
+                  final code = barcodes.first.rawValue?.trim();
+                  if (code == null || code.isEmpty) return;
+                  handled = true;
+                  Navigator.of(dialogContext).pop();
+
+                  final product = await db.findProductByBarcode(code);
+                  if (!mounted) return;
+                  if (product != null) {
+                    ref.read(cartProvider.notifier).addProduct(product);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Ditambahkan: ${product.name}')),
+                    );
+                  } else {
+                    setState(() => _searchQuery = code.toLowerCase());
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Barcode $code tidak ditemukan di katalog lokal')),
+                    );
+                  }
+                },
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Tutup'),
+            ),
+          ],
+        );
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -109,41 +161,97 @@ class _PosHomeScreenState extends ConsumerState<PosHomeScreen> {
             flex: 6,
             child: Column(
               children: [
-                // Search Bar
+                // Search Bar + Camera Barcode Scanner
                 Padding(
                   padding: const EdgeInsets.all(12),
-                  child: TextField(
-                    decoration: InputDecoration(
-                      hintText: 'Cari nama produk atau scan barcode...',
-                      prefixIcon: const Icon(Icons.search),
-                      suffixIcon: _searchQuery.isNotEmpty
-                          ? IconButton(
-                              icon: const Icon(Icons.clear),
-                              onPressed: () => setState(() => _searchQuery = ''),
-                            )
-                          : null,
-                      filled: true,
-                      fillColor: Colors.white,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
-                        borderSide: const BorderSide(color: AppTheme.slateBorder),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          decoration: InputDecoration(
+                            hintText: 'Cari nama produk atau scan barcode...',
+                            prefixIcon: const Icon(Icons.search),
+                            suffixIcon: _searchQuery.isNotEmpty
+                                ? IconButton(
+                                    icon: const Icon(Icons.clear),
+                                    onPressed: () => setState(() => _searchQuery = ''),
+                                  )
+                                : null,
+                            filled: true,
+                            fillColor: Colors.white,
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: const BorderSide(color: AppTheme.slateBorder),
+                            ),
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+                          ),
+                          onChanged: (val) => setState(() => _searchQuery = val.trim().toLowerCase()),
+                        ),
                       ),
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-                    ),
-                    onChanged: (val) => setState(() => _searchQuery = val.trim().toLowerCase()),
+                      const SizedBox(width: 8),
+                      IconButton.filled(
+                        tooltip: 'Scan Barcode Kamera',
+                        onPressed: () => _openBarcodeScanner(db),
+                        style: IconButton.styleFrom(
+                          backgroundColor: AppTheme.primaryEmerald,
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                        icon: const Icon(Icons.qr_code_scanner),
+                      ),
+                    ],
                   ),
+                ),
+
+                // Offline Category Filter Chips (LocalCategories)
+                StreamBuilder<List<LocalCategory>>(
+                  stream: db.select(db.localCategories).watch(),
+                  builder: (context, catSnapshot) {
+                    final categories = catSnapshot.data ?? [];
+                    if (categories.isEmpty) return const SizedBox.shrink();
+                    return SizedBox(
+                      height: 40,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: ChoiceChip(
+                              label: const Text('Semua'),
+                              selected: _selectedCategoryName == null,
+                              onSelected: (_) => setState(() => _selectedCategoryName = null),
+                            ),
+                          ),
+                          ...categories.map((cat) => Padding(
+                                padding: const EdgeInsets.only(right: 8),
+                                child: ChoiceChip(
+                                  label: Text(cat.name),
+                                  selected: _selectedCategoryName == cat.name,
+                                  onSelected: (_) => setState(() {
+                                    _selectedCategoryName = _selectedCategoryName == cat.name ? null : cat.name;
+                                  }),
+                                ),
+                              )),
+                        ],
+                      ),
+                    );
+                  },
                 ),
 
                 // Products Stream Grid
                 Expanded(
                   child: StreamBuilder<List<LocalProduct>>(
-                    stream: db.select(db.localProducts).watch(),
+                    stream: (db.select(db.localProducts)..where((tbl) => tbl.isActive.equals(true))).watch(),
                     builder: (context, snapshot) {
                       if (!snapshot.hasData) {
                         return const Center(child: CircularProgressIndicator());
                       }
 
                       var products = snapshot.data!;
+                      if (_selectedCategoryName != null) {
+                        products = products.where((p) => p.categoryName == _selectedCategoryName).toList();
+                      }
                       if (_searchQuery.isNotEmpty) {
                         products = products.where((p) {
                           final matchName = p.name.toLowerCase().contains(_searchQuery);
@@ -205,7 +313,7 @@ class _PosHomeScreenState extends ConsumerState<PosHomeScreen> {
                                     ),
                                     const Spacer(),
                                     Text(
-                                      CurrencyFormatter.format(product.sellingPrice.toInt()),
+                                      CurrencyFormatter.formatBigInt(product.sellingPrice),
                                       style: const TextStyle(
                                         fontWeight: FontWeight.bold,
                                         color: AppTheme.primaryEmerald,
@@ -289,7 +397,7 @@ class _PosHomeScreenState extends ConsumerState<PosHomeScreen> {
                                       children: [
                                         Text(item.product.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                                         Text(
-                                          CurrencyFormatter.format(item.product.sellingPrice.toInt()),
+                                          CurrencyFormatter.formatBigInt(item.product.sellingPrice),
                                           style: const TextStyle(fontSize: 12, color: AppTheme.slateMuted),
                                         ),
                                       ],
@@ -313,7 +421,7 @@ class _PosHomeScreenState extends ConsumerState<PosHomeScreen> {
                                     ],
                                   ),
                                   Text(
-                                    CurrencyFormatter.format(item.subtotal.toInt()),
+                                    CurrencyFormatter.formatBigInt(item.subtotal),
                                     style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                                   ),
                                 ],
@@ -336,7 +444,7 @@ class _PosHomeScreenState extends ConsumerState<PosHomeScreen> {
                           children: [
                             const Text('Total Pembayaran:', style: TextStyle(fontSize: 14, color: AppTheme.slateMuted)),
                             Text(
-                              CurrencyFormatter.format(totalAmount.toInt()),
+                              CurrencyFormatter.formatBigInt(totalAmount),
                               style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: AppTheme.primaryEmerald),
                             ),
                           ],

@@ -28,6 +28,8 @@ class SyncRepository {
   final Dio dio;
   final String baseUrl;
   final Uuid _uuid = const Uuid();
+  DateTime? _lastProductSyncAt;
+  DateTime? _lastCategorySyncAt;
 
   SyncRepository({
     required this.database,
@@ -243,15 +245,70 @@ class SyncRepository {
     }
   }
 
-  /// Download and refresh product catalog from server
+  /// Download and incrementally sync categories from server (?updated_since=)
+  Future<int> refreshCategoriesFromServer({
+    required String token,
+    DateTime? updatedSince,
+  }) async {
+    try {
+      final since = updatedSince ?? _lastCategorySyncAt;
+      final queryParams = <String, dynamic>{};
+      if (since != null) {
+        queryParams['updated_since'] = since.toUtc().toIso8601String();
+      }
+
+      final response = await dio.get(
+        '$baseUrl${ApiConstants.categories}',
+        queryParameters: queryParams,
+        options: Options(
+          headers: {
+            'Authorization': 'Bearer $token',
+          },
+        ),
+      );
+
+      final data = response.data;
+      if (data['success'] == true && data['data'] != null) {
+        final List<dynamic> list = data['data'];
+        final categories = list.map((item) {
+          final updatedAtStr = item['updated_at'] as String?;
+          return LocalCategory(
+            id: item['id'] as String,
+            name: item['name'] as String,
+            updatedAt: updatedAtStr != null ? DateTime.tryParse(updatedAtStr) : null,
+          );
+        }).toList();
+
+        if (categories.isNotEmpty) {
+          await database.upsertCategories(categories);
+        }
+        _lastCategorySyncAt = DateTime.now().toUtc();
+        return categories.length;
+      }
+      return 0;
+    } catch (e) {
+      return 0;
+    }
+  }
+
+  /// Download and incrementally sync product catalog (+ categories) from server (?updated_since=)
   Future<int> refreshCatalogFromServer({
     required String token,
     required String storeId,
+    DateTime? updatedSince,
   }) async {
     try {
+      await refreshCategoriesFromServer(token: token, updatedSince: updatedSince);
+
+      final since = updatedSince ?? _lastProductSyncAt;
+      final queryParams = <String, dynamic>{'store_id': storeId};
+      if (since != null) {
+        queryParams['updated_since'] = since.toUtc().toIso8601String();
+      }
+
       final response = await dio.get(
         '$baseUrl${ApiConstants.products}',
-        queryParameters: {'store_id': storeId},
+        queryParameters: queryParams,
         options: Options(
           headers: {
             'Authorization': 'Bearer $token',
@@ -263,20 +320,23 @@ class SyncRepository {
       if (data['success'] == true && data['data'] != null) {
         final List<dynamic> list = data['data'];
         final products = list.map((item) {
-          final priceInt = int.tryParse(item['selling_price'].toString()) ?? 0;
+          final priceBigInt = BigInt.tryParse(item['selling_price'].toString()) ?? BigInt.zero;
           final stockInt = (item['current_stock'] as num?)?.toInt() ?? 0;
           return LocalProduct(
             id: item['id'],
             name: item['name'],
             barcode: item['barcode'],
-            sellingPrice: BigInt.from(priceInt),
+            sellingPrice: priceBigInt,
             categoryName: item['category_name'],
             currentStock: stockInt,
             isActive: item['is_active'] ?? true,
           );
         }).toList();
 
-        await database.upsertProducts(products);
+        if (products.isNotEmpty) {
+          await database.upsertProducts(products);
+        }
+        _lastProductSyncAt = DateTime.now().toUtc();
         return products.length;
       }
       return 0;

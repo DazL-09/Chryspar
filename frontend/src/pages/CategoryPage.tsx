@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import api from '../api/client';
-import { Tags, Plus, Trash2, CheckCircle, AlertCircle, X } from 'lucide-react';
+import { Tags, Plus, Trash2, Edit, CheckCircle, AlertCircle, X, Check } from 'lucide-react';
 
 interface Category {
   id: string;
@@ -13,6 +13,8 @@ export const CategoryPage: React.FC = () => {
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   const [name, setName] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingName, setEditingName] = useState('');
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const fetchCategories = async () => {
@@ -46,6 +48,21 @@ export const CategoryPage: React.FC = () => {
       }
     } catch (err: any) {
       setMessage({ type: 'error', text: err.response?.data?.message || 'Gagal membuat kategori.' });
+    }
+  };
+
+  const handleUpdate = async (id: string) => {
+    if (!editingName.trim()) return;
+    try {
+      const res = await api.patch(`/categories/${id}`, { name: editingName.trim() });
+      if (res.data.success) {
+        setMessage({ type: 'success', text: 'Kategori berhasil diperbarui.' });
+        setEditingId(null);
+        setEditingName('');
+        fetchCategories();
+      }
+    } catch (err: any) {
+      setMessage({ type: 'error', text: err.response?.data?.message || 'Gagal memperbarui kategori.' });
     }
   };
 
@@ -133,9 +150,54 @@ export const CategoryPage: React.FC = () => {
               ) : (
                 categories.map((c) => (
                   <tr key={c.id} className="hover:bg-slate-50 transition-colors">
-                    <td className="px-6 py-4 font-semibold text-gray-900">{c.name}</td>
+                    <td className="px-6 py-4 font-semibold text-gray-900">
+                      {editingId === c.id ? (
+                        <input
+                          type="text"
+                          value={editingName}
+                          onChange={(e) => setEditingName(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') handleUpdate(c.id);
+                            if (e.key === 'Escape') setEditingId(null);
+                          }}
+                          autoFocus
+                          className="px-2.5 py-1 text-sm border border-emerald-400 rounded-lg focus:ring-emerald-500 focus:border-emerald-500"
+                        />
+                      ) : (
+                        c.name
+                      )}
+                    </td>
                     <td className="px-6 py-4 text-gray-600">{c.product_count} produk terdaftar</td>
-                    <td className="px-6 py-4 text-right">
+                    <td className="px-6 py-4 text-right space-x-1">
+                      {editingId === c.id ? (
+                        <>
+                          <button
+                            onClick={() => handleUpdate(c.id)}
+                            title="Simpan"
+                            className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-md transition-colors"
+                          >
+                            <Check className="w-4 h-4" />
+                          </button>
+                          <button
+                            onClick={() => setEditingId(null)}
+                            title="Batal"
+                            className="p-1.5 text-gray-500 hover:bg-gray-100 rounded-md transition-colors"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          onClick={() => {
+                            setEditingId(c.id);
+                            setEditingName(c.name);
+                          }}
+                          title="Edit Kategori"
+                          className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-md transition-colors"
+                        >
+                          <Edit className="w-4 h-4" />
+                        </button>
+                      )}
                       <button
                         onClick={() => handleDelete(c)}
                         title="Hapus Kategori"
