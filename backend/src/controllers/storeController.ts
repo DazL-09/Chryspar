@@ -53,3 +53,44 @@ export async function createStore(req: Request, res: Response): Promise<void> {
     res.status(500).json({ success: false, message: 'Gagal menambahkan cabang toko: ' + error.message });
   }
 }
+
+/**
+ * GET /api/v1/stores/:storeId/staff
+ * Returns active Store Cashiers with Argon2id pin_hash for offline POS quick-switch.
+ */
+export async function getStoreStaff(req: Request, res: Response): Promise<void> {
+  const companyId = req.user!.companyId;
+  const { storeId } = req.params;
+
+  try {
+    const storeCheck = await pool.query(
+      'SELECT id, name FROM stores WHERE id = $1 AND company_id = $2',
+      [storeId, companyId]
+    );
+
+    if (storeCheck.rows.length === 0) {
+      res.status(404).json({ success: false, message: 'Store tidak ditemukan pada company ini' });
+      return;
+    }
+
+    const staffRes = await pool.query(
+      `SELECT id, name, role, store_id, pin_hash, pin_updated_at, failed_attempts, locked_until
+       FROM users
+       WHERE store_id = $1
+         AND company_id = $2
+         AND role = 'CASHIER'
+         AND is_active = true
+         AND pin_hash IS NOT NULL
+       ORDER BY name ASC`,
+      [storeId, companyId]
+    );
+
+    res.json({
+      success: true,
+      data: staffRes.rows,
+    });
+  } catch (error: any) {
+    console.error('[StoreController.getStoreStaff] Error:', error);
+    res.status(500).json({ success: false, message: 'Gagal mengambil daftar kasir toko' });
+  }
+}

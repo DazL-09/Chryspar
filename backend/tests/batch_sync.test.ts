@@ -1,6 +1,11 @@
 import { request, generateUUID } from './test_helper';
 
-export async function runBatchSyncTests(token: string, storeId: string, productIds: string[]) {
+export async function runBatchSyncTests(
+  token: string,
+  storeId: string,
+  productIds: string[],
+  deviceFingerprint = ''
+) {
   console.log('\n========================================');
   console.log('--- EXECUTING PILAR 1: BATCH SYNC ENGINE TESTS ---');
   console.log('========================================');
@@ -42,6 +47,7 @@ export async function runBatchSyncTests(token: string, storeId: string, productI
   const resT1 = await request('/api/v1/sync/batch', {
     method: 'POST',
     token,
+    headers: { 'X-Device-Fingerprint': deviceFingerprint },
     body: payloadT1,
   });
 
@@ -68,6 +74,7 @@ export async function runBatchSyncTests(token: string, storeId: string, productI
   const resT2 = await request('/api/v1/sync/batch', {
     method: 'POST',
     token,
+    headers: { 'X-Device-Fingerprint': deviceFingerprint },
     body: payloadT1,
   });
 
@@ -145,6 +152,7 @@ export async function runBatchSyncTests(token: string, storeId: string, productI
   const resT3 = await request('/api/v1/sync/batch', {
     method: 'POST',
     token,
+    headers: { 'X-Device-Fingerprint': deviceFingerprint },
     body: payloadT3,
   });
 

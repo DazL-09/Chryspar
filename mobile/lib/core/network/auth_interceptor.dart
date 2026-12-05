@@ -41,6 +41,8 @@ class AuthInterceptor extends Interceptor {
     if (token != null && token.isNotEmpty) {
       options.headers['Authorization'] = 'Bearer $token';
     }
+    final deviceFingerprint = await pinSecurityService.getOrCreateDeviceFingerprint();
+    options.headers['X-Device-Fingerprint'] = deviceFingerprint;
     handler.next(options);
   }
 

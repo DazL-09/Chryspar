@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'package:bcrypt/bcrypt.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:uuid/uuid.dart';
+import 'argon2id.dart';
 
 class PinSecurityService {
   final FlutterSecureStorage? _storage;
@@ -10,9 +12,11 @@ class PinSecurityService {
   static const String _keyFailedAttempts = 'chryspar_failed_attempts';
   static const String _keyLockoutUntil = 'chryspar_lockout_until';
   static const String _keyDeviceToken = 'chryspar_device_token';
+  static const String _keyDeviceFingerprint = 'chryspar_device_fingerprint';
+  static const String _keyServerUrl = 'chryspar_server_url';
   static const String _keyStoreInfo = 'chryspar_store_info';
   static const int maxFailedAttempts = 5;
-  static const Duration lockoutDuration = Duration(minutes: 5);
+  static const Duration lockoutDuration = Duration(minutes: 15);
 
   PinSecurityService({FlutterSecureStorage? storage, Map<String, String>? inMemory})
       : _storage = inMemory != null ? null : (storage ?? const FlutterSecureStorage()),
@@ -49,6 +53,27 @@ class PinSecurityService {
   /// Get persistent device/store JWT token
   Future<String?> getDeviceToken() async {
     return await _read(_keyDeviceToken);
+  }
+
+  /// Get or generate a stable POS terminal fingerprint in secure storage
+  Future<String> getOrCreateDeviceFingerprint() async {
+    final existing = await _read(_keyDeviceFingerprint);
+    if (existing != null && existing.isNotEmpty) {
+      return existing;
+    }
+    final generated = const Uuid().v4();
+    await _write(_keyDeviceFingerprint, generated);
+    return generated;
+  }
+
+  /// Save configured backend base URL
+  Future<void> saveServerUrl(String url) async {
+    await _write(_keyServerUrl, url);
+  }
+
+  /// Get configured backend base URL
+  Future<String?> getServerUrl() async {
+    return await _read(_keyServerUrl);
   }
 
   /// Save store info
@@ -146,30 +171,40 @@ class PinSecurityService {
     }
   }
 
-  /// Verify 6-digit PIN against cached offline cashier records
+  /// Verify 6-digit PIN against cached offline cashier records (Argon2id primary, bcrypt fallback).
+  /// When [cashierId] is specified, verifies only against that selected Cashier profile.
   /// Returns the matched Cashier profile if valid, or null if invalid.
-  Future<Map<String, dynamic>?> verifyPinOffline(String pin) async {
+  Future<Map<String, dynamic>?> verifyPinOffline(String pin, {String? cashierId}) async {
     if (await isLockedOut()) {
       return null;
     }
 
     final cashiers = await getCashiers();
-    for (final cashier in cashiers) {
+    final candidates = cashierId != null
+        ? cashiers.where((c) => c['id'] == cashierId).toList()
+        : cashiers;
+
+    for (final cashier in candidates) {
       final pinHash = cashier['pin_hash'] as String?;
       if (pinHash != null && pinHash.isNotEmpty) {
         try {
-          final isMatch = BCrypt.checkpw(pin, pinHash);
+          bool isMatch = false;
+          if (pinHash.startsWith(r'$argon2id$')) {
+            isMatch = verifyArgon2idPhc(pin, pinHash);
+          } else {
+            isMatch = BCrypt.checkpw(pin, pinHash);
+          }
           if (isMatch) {
             await resetFailedAttempts();
             return cashier;
           }
         } catch (_) {
-          // If bcrypt fails format or salt
+          // Ignore malformed hash format
         }
       }
     }
 
-    // No match -> record failure
+    // No match -> record failure (5 attempts -> 15-minute cooldown)
     await registerFailedAttempt();
     return null;
   }

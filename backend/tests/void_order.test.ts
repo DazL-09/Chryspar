@@ -1,6 +1,11 @@
 import { request, generateUUID } from './test_helper';
 
-export async function runVoidAndAuditTests(token: string, storeId: string, categoryId: string) {
+export async function runVoidAndAuditTests(
+  token: string,
+  storeId: string,
+  categoryId: string,
+  deviceFingerprint = ''
+) {
   console.log('\n========================================');
   console.log('--- EXECUTING VOID ORDER & AUDIT TRAIL TESTS ---');
   console.log('========================================');
@@ -33,6 +38,7 @@ export async function runVoidAndAuditTests(token: string, storeId: string, categ
   await request('/api/v1/sync/batch', {
     method: 'POST',
     token,
+    headers: { 'X-Device-Fingerprint': deviceFingerprint },
     body: {
       shifts: [],
       orders: [
