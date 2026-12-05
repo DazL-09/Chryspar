@@ -172,4 +172,133 @@ export async function runBatchSyncTests(
   );
 
   if (!passedT3) throw new Error('T-SYNC-03 Failed');
+
+  // =========================================================================
+  // T-SYNC-04: Same-batch Dependency Ordering: shifts(OPEN) -> orders -> shifts(CLOSED) + device_id
+  // Even if CLOSED shift event appears before OPEN shift event in payload.shifts,
+  // server must process OPEN -> orders -> CLOSED without FK failure and reconcile cash.
+  // =========================================================================
+  const shiftIdT4 = generateUUID();
+  const orderIdT4 = generateUUID();
+
+  const payloadT4 = {
+    shifts: [
+      {
+        id: shiftIdT4,
+        store_id: storeId,
+        start_cash: 100000,
+        actual_cash: 155000,
+        status: 'CLOSED',
+        opened_at: new Date(Date.now() - 1800000).toISOString(),
+        closed_at: new Date().toISOString(),
+      },
+      {
+        id: shiftIdT4,
+        store_id: storeId,
+        start_cash: 100000,
+        status: 'OPEN',
+        opened_at: new Date(Date.now() - 1800000).toISOString(),
+      },
+    ],
+    orders: [
+      {
+        id: orderIdT4,
+        store_id: storeId,
+        shift_id: shiftIdT4,
+        total_amount: 50000,
+        payment_method: 'CASH',
+        items: [{ product_id: p2, quantity: 2, unit_price: 25000 }],
+      },
+    ],
+  };
+
+  const resT4 = await request('/api/v1/sync/batch', {
+    method: 'POST',
+    token,
+    headers: { 'X-Device-Fingerprint': deviceFingerprint },
+    body: payloadT4,
+  });
+
+  const getShiftT4 = await request(`/api/v1/shifts/${shiftIdT4}`, { token });
+  const getOrderT4 = await request(`/api/v1/orders/${orderIdT4}`, { token });
+
+  const passedT4 =
+    resT4.status === 200 &&
+    resT4.data.success &&
+    resT4.data.accepted.includes(shiftIdT4) &&
+    resT4.data.accepted.includes(orderIdT4) &&
+    resT4.data.rejected.length === 0 &&
+    getShiftT4.status === 200 &&
+    getShiftT4.data.data.status === 'CLOSED' &&
+    getShiftT4.data.data.expected_cash === 150000 &&
+    getShiftT4.data.data.variance === 5000 &&
+    getOrderT4.status === 200 &&
+    Boolean(getOrderT4.data.data.device_id);
+
+  console.log(
+    `[T-SYNC-04] Same-Batch Dependency Ordering (OPEN -> orders -> CLOSED) & device_id: ${
+      passedT4 ? 'PASSED' : 'FAILED'
+    }`,
+    {
+      sync: resT4.data,
+      shift: getShiftT4.data?.data
+        ? {
+            status: getShiftT4.data.data.status,
+            expected_cash: getShiftT4.data.data.expected_cash,
+            variance: getShiftT4.data.data.variance,
+          }
+        : null,
+      orderDeviceId: getOrderT4.data?.data?.device_id,
+    }
+  );
+
+  if (!passedT4) throw new Error('T-SYNC-04 Failed');
+
+  // =========================================================================
+  // T-SYNC-05: client_order_uuid Idempotency (without id field)
+  // =========================================================================
+  const clientOrderUuid = generateUUID();
+  const payloadT5 = {
+    shifts: [],
+    orders: [
+      {
+        client_order_uuid: clientOrderUuid,
+        store_id: storeId,
+        total_amount: 25000,
+        payment_method: 'QRIS',
+        items: [{ product_id: p2, quantity: 1, unit_price: 25000 }],
+      },
+    ],
+  };
+
+  const resT5First = await request('/api/v1/sync/batch', {
+    method: 'POST',
+    token,
+    headers: { 'X-Device-Fingerprint': deviceFingerprint },
+    body: payloadT5,
+  });
+
+  const resT5Second = await request('/api/v1/sync/batch', {
+    method: 'POST',
+    token,
+    headers: { 'X-Device-Fingerprint': deviceFingerprint },
+    body: payloadT5,
+  });
+
+  const getOrderT5 = await request(`/api/v1/orders/${clientOrderUuid}`, { token });
+
+  const passedT5 =
+    resT5First.status === 200 &&
+    resT5First.data.accepted.includes(clientOrderUuid) &&
+    resT5Second.status === 200 &&
+    resT5Second.data.duplicate.includes(clientOrderUuid) &&
+    getOrderT5.status === 200 &&
+    getOrderT5.data.data.payment_method === 'QRIS';
+
+  console.log(
+    `[T-SYNC-05] client_order_uuid Idempotency: ${passedT5 ? 'PASSED' : 'FAILED'}`,
+    { first: resT5First.data, second: resT5Second.data }
+  );
+
+  if (!passedT5) throw new Error('T-SYNC-05 Failed');
 }

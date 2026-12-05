@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/currency_formatter.dart';
+import '../../services/receipt_service.dart';
 import '../providers/app_providers.dart';
 
 class CheckoutDialog extends ConsumerStatefulWidget {
@@ -74,6 +75,30 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
       };
     }).toList();
 
+    final cashier = ref.read(cashierProvider);
+    final receiptService = ref.read(receiptServiceProvider);
+    final paymentAmount = _paymentMethod == 'CASH' ? _receivedAmount : total;
+    final receiptData = ReceiptData(
+      storeName: cashier.storeName ?? 'Chryspar POS',
+      cashierName: cashier.name ?? 'Kasir',
+      invoiceNumber: invoiceNumber,
+      createdAt: now,
+      paymentMethod: _paymentMethod,
+      totalAmount: total,
+      paymentAmount: paymentAmount,
+      changeAmount: change,
+      items: cart.values
+          .map(
+            (c) => ReceiptLineItem(
+              name: c.product.name,
+              quantity: c.quantity,
+              unitPrice: c.product.sellingPrice.toInt(),
+              subtotal: c.subtotal.toInt(),
+            ),
+          )
+          .toList(),
+    );
+
     // Enqueue order to local SQLite and sync_outbox (ADR-004, ADR-005, ADR-006)
     await syncRepo.saveAndEnqueueOrder(
       orderId: orderId,
@@ -81,7 +106,7 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
       invoiceNumber: invoiceNumber,
       totalAmount: totalBigInt,
       paymentMethod: _paymentMethod,
-      paymentAmount: BigInt.from(_paymentMethod == 'CASH' ? _receivedAmount : total),
+      paymentAmount: BigInt.from(paymentAmount),
       changeAmount: BigInt.from(change),
       createdAt: now,
       items: itemsPayload,
@@ -94,7 +119,7 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
       Navigator.of(context).pop();
       showDialog(
         context: context,
-        builder: (_) => AlertDialog(
+        builder: (dialogContext) => AlertDialog(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           title: Row(
             children: const [
@@ -119,8 +144,18 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
             ],
           ),
           actions: [
+            TextButton.icon(
+              onPressed: () => receiptService.printReceipt(receiptData),
+              icon: const Icon(Icons.print_outlined, size: 18),
+              label: const Text('Cetak Struk'),
+            ),
+            TextButton.icon(
+              onPressed: () => receiptService.shareReceiptPdf(receiptData),
+              icon: const Icon(Icons.share_outlined, size: 18),
+              label: const Text('Bagikan PDF'),
+            ),
             ElevatedButton(
-              onPressed: () => Navigator.of(context).pop(),
+              onPressed: () => Navigator.of(dialogContext).pop(),
               child: const Text('Selesai'),
             ),
           ],

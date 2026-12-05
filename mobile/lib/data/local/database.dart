@@ -110,6 +110,15 @@ class AppDatabase extends _$AppDatabase {
         .write(const LocalShiftsCompanion(isSynced: Value(true)));
   }
 
+  /// Deduct local product stock after offline checkout (FR-POS-03)
+  Future<void> deductLocalStock(String productId, int quantity) async {
+    await customUpdate(
+      'UPDATE local_products SET current_stock = current_stock - ? WHERE id = ?',
+      variables: [Variable.withInt(quantity), Variable.withString(productId)],
+      updates: {localProducts},
+    );
+  }
+
   /// Get currently active open shift
   Future<LocalShift?> getActiveShift() {
     return (select(localShifts)

@@ -14,7 +14,7 @@ export async function getOrders(req: Request, res: Response): Promise<void> {
 
   try {
     let queryText = `
-      SELECT o.id, o.company_id, o.store_id, o.cashier_id, o.shift_id,
+      SELECT o.id, o.company_id, o.store_id, o.cashier_id, o.shift_id, o.device_id,
              o.invoice_number, o.total_amount::text AS total_amount,
              o.total_cogs::text AS total_cogs,
              o.payment_method, o.payment_amount::text AS payment_amount,
@@ -91,7 +91,7 @@ export async function getOrderById(req: Request, res: Response): Promise<void> {
 
   try {
     const orderRes = await pool.query(
-      `SELECT o.id, o.company_id, o.store_id, o.cashier_id, o.shift_id,
+      `SELECT o.id, o.company_id, o.store_id, o.cashier_id, o.shift_id, o.device_id,
               o.invoice_number, o.total_amount::text AS total_amount,
               o.total_cogs::text AS total_cogs,
               o.payment_method, o.payment_amount::text AS payment_amount,
