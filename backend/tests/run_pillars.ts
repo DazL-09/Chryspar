@@ -2,6 +2,7 @@ import { runE2ECmsTests } from './e2e_cms.test';
 import { runBatchSyncTests } from './batch_sync.test';
 import { runBlindShiftTests } from './blind_shift.test';
 import { runNegativeStockTests } from './negative_stock.test';
+import { runInventoryLedgerTests } from './inventory_ledger.test';
 import { runVoidAndAuditTests } from './void_order.test';
 import { runReportsAndAuditTests } from './reports_audit.test';
 import { runSchemaRlsTests } from './schema_rls.test';
@@ -64,6 +65,9 @@ async function main() {
 
     // 4. Pilar 3: Inventory Ledger & Negative Stock (T-INVN-01, T-INVN-02)
     await runNegativeStockTests(tokenA, storeAId, catAId, deviceFingerprint);
+
+    // 4b. Issue #6: Inventory Ledger, Moving Avg HPP & Anomaly Review
+    await runInventoryLedgerTests(tokenA, storeAId, catAId, tokenB, storeBId, deviceFingerprint);
 
     // 5. Void Order & Audit Log (T-VOID-01, T-AUDT-01)
     await runVoidAndAuditTests(tokenA, storeAId, catAId, deviceFingerprint);

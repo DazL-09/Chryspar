@@ -263,6 +263,8 @@ CREATE TABLE IF NOT EXISTS inventory_ledger (
 CREATE INDEX IF NOT EXISTS idx_inventory_ledger_store_product ON inventory_ledger(store_id, product_id);
 CREATE INDEX IF NOT EXISTS idx_inventory_ledger_company ON inventory_ledger(company_id);
 
+ALTER TABLE inventory_ledger ADD COLUMN IF NOT EXISTS user_id UUID REFERENCES users(id) ON DELETE SET NULL;
+
 -- Audit Logs
 CREATE TABLE IF NOT EXISTS audit_logs (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

@@ -71,6 +71,128 @@ class _PosHomeScreenState extends ConsumerState<PosHomeScreen> {
     );
   }
 
+  Future<void> _openStockAdjustmentDialog(AppDatabase db) async {
+    final cashier = ref.read(cashierProvider);
+    final syncRepo = ref.read(syncRepositoryProvider);
+    if ((cashier.token ?? '').isNotEmpty && (cashier.storeId ?? '').isNotEmpty) {
+      await syncRepo.refreshInventoryStockFromServer(
+        token: cashier.token!,
+        storeId: cashier.storeId!,
+      );
+    }
+    final products = await (db.select(db.localProducts)..where((tbl) => tbl.isActive.equals(true))).get();
+    if (!mounted) return;
+    if (products.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Belum ada produk lokal untuk disesuaikan.')),
+      );
+      return;
+    }
+
+    LocalProduct selectedProduct = products.first;
+    final actualQtyCtrl = TextEditingController(text: selectedProduct.currentStock.toString());
+    final reasonCtrl = TextEditingController(text: 'Stock opname mobile');
+    bool isSubmitting = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            return AlertDialog(
+              title: const Text('Penyesuaian Stok (Opname)'),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    DropdownButtonFormField<String>(
+                      value: selectedProduct.id,
+                      isExpanded: true,
+                      decoration: const InputDecoration(labelText: 'Produk'),
+                      items: products
+                          .map((p) => DropdownMenuItem<String>(
+                                value: p.id,
+                                child: Text('${p.name} (Stok: ${p.currentStock})'),
+                              ))
+                          .toList(),
+                      onChanged: (val) {
+                        if (val == null) return;
+                        final found = products.firstWhere((p) => p.id == val);
+                        setModalState(() {
+                          selectedProduct = found;
+                          actualQtyCtrl.text = found.currentStock.toString();
+                        });
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: actualQtyCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: 'Stok Fisik Aktual',
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: reasonCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Alasan Penyesuaian',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: isSubmitting ? null : () => Navigator.of(dialogContext).pop(),
+                  child: const Text('Batal'),
+                ),
+                ElevatedButton(
+                  onPressed: isSubmitting
+                      ? null
+                      : () async {
+                          final token = cashier.token ?? '';
+                          final storeId = cashier.storeId ?? '';
+                          final actualQty = int.tryParse(actualQtyCtrl.text.trim());
+                          final reason = reasonCtrl.text.trim();
+                          if (token.isEmpty || storeId.isEmpty || actualQty == null || actualQty < 0 || reason.isEmpty) {
+                            return;
+                          }
+                          setModalState(() => isSubmitting = true);
+                          try {
+                            await syncRepo.submitStockAdjustment(
+                              token: token,
+                              storeId: storeId,
+                              productId: selectedProduct.id,
+                              actualQuantity: actualQty,
+                              reason: reason,
+                            );
+                            if (dialogContext.mounted) Navigator.of(dialogContext).pop();
+                            if (mounted) {
+                              ScaffoldMessenger.of(this.context).showSnackBar(
+                                SnackBar(content: Text('Stok ${selectedProduct.name} disesuaikan ke $actualQty')),
+                              );
+                            }
+                          } catch (e) {
+                            setModalState(() => isSubmitting = false);
+                            if (mounted) {
+                              ScaffoldMessenger.of(this.context).showSnackBar(
+                                SnackBar(content: Text('Gagal menyesuaikan stok: $e')),
+                              );
+                            }
+                          }
+                        },
+                  child: Text(isSubmitting ? 'Menyimpan...' : 'Simpan'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final cashier = ref.watch(cashierProvider);
@@ -140,6 +262,14 @@ class _PosHomeScreenState extends ConsumerState<PosHomeScreen> {
               );
             },
           ),
+
+          // Owner/Manager Stock Opname & Delta Stock Sync
+          if (cashier.role?.toUpperCase() == 'OWNER' || cashier.role?.toUpperCase() == 'MANAGER')
+            IconButton(
+              tooltip: 'Penyesuaian Stok (Opname)',
+              icon: const Icon(Icons.inventory_outlined),
+              onPressed: () => _openStockAdjustmentDialog(db),
+            ),
 
           // Lock screen
           IconButton(
