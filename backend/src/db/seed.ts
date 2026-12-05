@@ -25,6 +25,9 @@ export async function seedDemoData() {
       DELETE FROM orders WHERE company_id IN (
         SELECT id FROM companies WHERE name IN ('Kopi Kenangan Senja', 'Minimarket Berkah Jaya')
       );
+      DELETE FROM devices WHERE company_id IN (
+        SELECT id FROM companies WHERE name IN ('Kopi Kenangan Senja', 'Minimarket Berkah Jaya')
+      );
       DELETE FROM cash_shifts WHERE company_id IN (
         SELECT id FROM companies WHERE name IN ('Kopi Kenangan Senja', 'Minimarket Berkah Jaya')
       );
@@ -80,34 +83,44 @@ export async function seedDemoData() {
 
     // Users for Company 1
     const userOwner1 = await client.query(`
-      INSERT INTO users (company_id, store_id, name, email, password_hash, role, is_active)
-      VALUES ($1, $2, 'Pak Arya (Owner Kopi)', 'owner@kopisenja.com', $3, 'OWNER', true)
+      INSERT INTO users (company_id, store_id, firebase_uid, name, email, password_hash, auth_provider, role, mfa_enabled, is_active)
+      VALUES ($1, $2, 'seed-firebase-owner-kopisenja', 'Pak Arya (Owner Kopi)', 'owner@kopisenja.com', $3, 'FIREBASE', 'OWNER', true, true)
       RETURNING id, name, role
     `, [comp1.id, storeSenopati.id, standardPasswordHash]);
 
     const userManager1 = await client.query(`
-      INSERT INTO users (company_id, store_id, name, email, password_hash, pin_hash, role, is_active)
-      VALUES ($1, $2, 'Diana Manager', 'manager@kopisenja.com', $3, $4, 'MANAGER', true)
+      INSERT INTO users (company_id, store_id, firebase_uid, name, email, password_hash, pin_hash, pin_updated_at, auth_provider, role, mfa_enabled, is_active)
+      VALUES ($1, $2, 'seed-firebase-manager-kopisenja', 'Diana Manager', 'manager@kopisenja.com', $3, $4, NOW(), 'FIREBASE', 'MANAGER', true, true)
       RETURNING id, name, role
     `, [comp1.id, storeSenopati.id, standardPasswordHash, pin888999Hash]);
 
     const cashier1 = await client.query(`
-      INSERT INTO users (company_id, store_id, name, pin_hash, role, is_active)
-      VALUES ($1, $2, 'Budi Pratama (Kasir 1)', $3, 'CASHIER', true)
+      INSERT INTO users (company_id, store_id, name, pin_hash, pin_updated_at, auth_provider, role, is_active)
+      VALUES ($1, $2, 'Budi Pratama (Kasir 1)', $3, NOW(), 'LOCAL_PIN', 'CASHIER', true)
       RETURNING id, name, role
     `, [comp1.id, storeSenopati.id, pin123456Hash]);
 
     const cashier2 = await client.query(`
-      INSERT INTO users (company_id, store_id, name, pin_hash, role, is_active)
-      VALUES ($1, $2, 'Siti Rahma (Kasir 2)', $3, 'CASHIER', true)
+      INSERT INTO users (company_id, store_id, name, pin_hash, pin_updated_at, auth_provider, role, is_active)
+      VALUES ($1, $2, 'Siti Rahma (Kasir 2)', $3, NOW(), 'LOCAL_PIN', 'CASHIER', true)
       RETURNING id, name, role
     `, [comp1.id, storeSenopati.id, pin654321Hash]);
 
     const cashier3 = await client.query(`
-      INSERT INTO users (company_id, store_id, name, pin_hash, role, is_active)
-      VALUES ($1, $2, 'Asep Sunandar (Kasir Dago)', $3, 'CASHIER', true)
+      INSERT INTO users (company_id, store_id, name, pin_hash, pin_updated_at, auth_provider, role, is_active)
+      VALUES ($1, $2, 'Asep Sunandar (Kasir Dago)', $3, NOW(), 'LOCAL_PIN', 'CASHIER', true)
       RETURNING id, name, role
     `, [comp1.id, storeDago.id, pin112233Hash]);
+
+    // Bound POS Devices for Company 1
+    const dev1Res = await client.query(`
+      INSERT INTO devices (company_id, store_id, device_fingerprint, device_name, registered_by, is_active, last_sync_at)
+      VALUES
+        ($1, $2, 'kopisenja-senopati-pos-01', 'Tablet Kasir Senopati 1', $4, true, NOW()),
+        ($1, $3, 'kopisenja-dago-pos-01', 'Tablet Kasir Dago 1', $4, true, NOW())
+      RETURNING id, store_id
+    `, [comp1.id, storeSenopati.id, storeDago.id, userOwner1.rows[0].id]);
+    const devSenopatiId = dev1Res.rows.find((d: any) => d.store_id === storeSenopati.id).id;
 
     // Categories for Company 1
     const cat1Res = await client.query(`
@@ -169,10 +182,10 @@ export async function seedDemoData() {
 
     // Demo Orders & Sales Today (to populate Dashboard statistics)
     const order1Res = await client.query(`
-      INSERT INTO orders (company_id, store_id, cashier_id, shift_id, invoice_number, total_amount, total_cogs, payment_method, payment_amount, change_amount, status, created_at)
-      VALUES ($1, $2, $3, $4, 'INV/20261108/0001', 64000, 27500, 'CASH', 100000, 36000, 'COMPLETED', NOW() - INTERVAL '2 hours')
+      INSERT INTO orders (company_id, store_id, cashier_id, shift_id, device_id, invoice_number, total_amount, total_cogs, payment_method, payment_amount, change_amount, status, created_at)
+      VALUES ($1, $2, $3, $4, $5, 'INV/20261108/0001', 64000, 27500, 'CASH', 100000, 36000, 'COMPLETED', NOW() - INTERVAL '2 hours')
       RETURNING id
-    `, [comp1.id, storeSenopati.id, cashier1.rows[0].id, shiftId]);
+    `, [comp1.id, storeSenopati.id, cashier1.rows[0].id, shiftId, devSenopatiId]);
     const o1Id = order1Res.rows[0].id;
 
     // Order 1 Items (2x Es Kopi Susu Senja + 1x Butter Croissant)
@@ -255,15 +268,21 @@ export async function seedDemoData() {
     `, [comp2.id]);
     const storeBerkah = store2Res.rows[0];
 
-    await client.query(`
-      INSERT INTO users (company_id, store_id, name, email, password_hash, role, is_active)
-      VALUES ($1, $2, 'Haji Mahmud (Owner Berkah)', 'owner@berkahjaya.com', $3, 'OWNER', true)
+    const userOwner2 = await client.query(`
+      INSERT INTO users (company_id, store_id, firebase_uid, name, email, password_hash, auth_provider, role, mfa_enabled, is_active)
+      VALUES ($1, $2, 'seed-firebase-owner-berkahjaya', 'Haji Mahmud (Owner Berkah)', 'owner@berkahjaya.com', $3, 'FIREBASE', 'OWNER', true, true)
+      RETURNING id
     `, [comp2.id, storeBerkah.id, standardPasswordHash]);
 
     await client.query(`
-      INSERT INTO users (company_id, store_id, name, pin_hash, role, is_active)
-      VALUES ($1, $2, 'Riko Kasir Toko', $3, 'CASHIER', true)
+      INSERT INTO users (company_id, store_id, name, pin_hash, pin_updated_at, auth_provider, role, is_active)
+      VALUES ($1, $2, 'Riko Kasir Toko', $3, NOW(), 'LOCAL_PIN', 'CASHIER', true)
     `, [comp2.id, storeBerkah.id, pin999000Hash]);
+
+    await client.query(`
+      INSERT INTO devices (company_id, store_id, device_fingerprint, device_name, registered_by, is_active, last_sync_at)
+      VALUES ($1, $2, 'berkahjaya-pos-01', 'Kasir Utama Pasar Minggu', $3, true, NOW())
+    `, [comp2.id, storeBerkah.id, userOwner2.rows[0].id]);
 
     const cat2Res = await client.query(`
       INSERT INTO categories (company_id, name)

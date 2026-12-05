@@ -79,11 +79,18 @@ export async function createUser(req: Request, res: Response): Promise<void> {
   }
 
   try {
+    const authProvider = role === 'CASHIER' ? 'LOCAL_PIN' : 'FIREBASE';
     const result = await pool.query(
-      `INSERT INTO users (company_id, store_id, name, email, password_hash, pin_hash, role, is_active)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, true)
+      `INSERT INTO users (company_id, store_id, firebase_uid, name, email, password_hash, pin_hash, pin_updated_at, auth_provider, role, is_active)
+       VALUES (
+         $1, $2,
+         CASE WHEN $8 = 'FIREBASE' THEN 'legacy-' || gen_random_uuid()::text ELSE NULL END,
+         $3, $4, $5, $6,
+         CASE WHEN $6 IS NOT NULL THEN NOW() ELSE NULL END,
+         $8, $7, true
+       )
        RETURNING id, name, email, role, store_id, is_active, created_at`,
-      [companyId, targetStoreId, name.trim(), normalizedEmail, passwordHash, pinHash, role]
+      [companyId, targetStoreId, name.trim(), normalizedEmail, passwordHash, pinHash, role, authProvider]
     );
 
     // Audit log

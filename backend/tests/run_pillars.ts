@@ -4,6 +4,7 @@ import { runBlindShiftTests } from './blind_shift.test';
 import { runNegativeStockTests } from './negative_stock.test';
 import { runVoidAndAuditTests } from './void_order.test';
 import { runReportsAndAuditTests } from './reports_audit.test';
+import { runSchemaRlsTests } from './schema_rls.test';
 import { request } from './test_helper';
 
 async function main() {
@@ -13,7 +14,10 @@ async function main() {
   const startTime = Date.now();
 
   try {
-    // 0. Verify backend health
+    // 0. Schema, Constraints & Supabase RLS Foundation (T-DB-01, T-DB-02, T-DB-03)
+    await runSchemaRlsTests();
+
+    // 0b. Verify backend health
     const health = await request('/health');
     if (health.status !== 200) {
       throw new Error(`Server at ${health.status} is not healthy: ${JSON.stringify(health.data)}`);
@@ -75,6 +79,9 @@ async function main() {
     console.log('| T-REP-01  | Financial Summary Aggregation        | PASSED  |');
     console.log('| T-REP-02  | Multi-Tenant Report Isolation        | PASSED  |');
     console.log('| T-AUD-01  | Audit Logs Endpoint & Actor Provenance| PASSED  |');
+    console.log('| T-DB-01   | Users Identity Binding Constraint    | PASSED  |');
+    console.log('| T-DB-02   | Device Uniqueness & Canonical VOIDED | PASSED  |');
+    console.log('| T-DB-03   | Cross-Tenant RLS Isolation (13 tbls) | PASSED  |');
     console.log('======================================================================\n');
     process.exit(0);
   } catch (err: any) {

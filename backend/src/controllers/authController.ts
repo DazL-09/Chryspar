@@ -56,11 +56,11 @@ export async function registerOwner(req: Request, res: Response): Promise<void> 
     );
     const store = storeResult.rows[0];
 
-    // 3. Hash password and insert Owner User
+    // 3. Hash password and insert Owner User (expand-contract bridge until Issue #2 Firebase Auth)
     const passwordHash = await bcrypt.hash(password, 10);
     const userResult = await client.query(
-      `INSERT INTO users (company_id, store_id, name, email, password_hash, role, is_active)
-       VALUES ($1, $2, $3, $4, $5, 'OWNER', true)
+      `INSERT INTO users (company_id, store_id, firebase_uid, name, email, password_hash, auth_provider, role, is_active)
+       VALUES ($1, $2, 'legacy-' || gen_random_uuid()::text, $3, $4, $5, 'FIREBASE', 'OWNER', true)
        RETURNING id, name, email, role, created_at`,
       [company.id, store.id, name.trim(), normalizedEmail, passwordHash]
     );
