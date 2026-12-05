@@ -5,31 +5,7 @@ import {
   getStoreInventoryStock,
   recordStockAdjustment,
 } from '../services/inventoryService';
-
-async function resolveTargetStore(
-  companyId: string,
-  userStoreId: string | null | undefined,
-  requestedStoreId?: string
-): Promise<{ storeId: string | null; forbidden: boolean }> {
-  const candidate = requestedStoreId || userStoreId || '';
-  if (!candidate) {
-    // Fallback to company's default store if Owner has no storeId in token
-    const defRes = await pool.query(
-      'SELECT id FROM stores WHERE company_id = $1 ORDER BY is_default DESC, created_at ASC LIMIT 1',
-      [companyId]
-    );
-    return { storeId: defRes.rows[0]?.id || null, forbidden: false };
-  }
-
-  const storeRes = await pool.query(
-    'SELECT id FROM stores WHERE id = $1 AND company_id = $2',
-    [candidate, companyId]
-  );
-  if (storeRes.rows.length === 0) {
-    return { storeId: null, forbidden: true };
-  }
-  return { storeId: storeRes.rows[0].id, forbidden: false };
-}
+import { resolveStoreForCompany } from '../services/storeService';
 
 export async function getStock(req: Request, res: Response): Promise<void> {
   const companyId = req.user!.companyId;
@@ -42,7 +18,7 @@ export async function getStock(req: Request, res: Response): Promise<void> {
   }
 
   try {
-    const { storeId, forbidden } = await resolveTargetStore(companyId, req.user!.storeId, requestedStoreId);
+    const { storeId, forbidden } = await resolveStoreForCompany(companyId, requestedStoreId || req.user!.storeId);
     if (forbidden) {
       res.status(404).json({ success: false, message: 'Toko (Store) tidak ditemukan atau tidak memiliki akses' });
       return;
@@ -86,7 +62,7 @@ export async function restockInventory(req: Request, res: Response): Promise<voi
     return;
   }
 
-  const { storeId, forbidden } = await resolveTargetStore(companyId, req.user!.storeId, store_id);
+  const { storeId, forbidden } = await resolveStoreForCompany(companyId, store_id || req.user!.storeId);
   if (forbidden) {
     res.status(404).json({ success: false, message: 'Toko (Store) tidak ditemukan atau tidak memiliki akses' });
     return;
@@ -138,7 +114,7 @@ export async function restockInventory(req: Request, res: Response): Promise<voi
   } catch (error: any) {
     await client.query('ROLLBACK');
     console.error('[InventoryController.restockInventory] Error:', error);
-    res.status(500).json({ success: false, message: 'Gagal melakukan restock: ' + error.message });
+    res.status(500).json({ success: false, message: 'Terjadi kesalahan internal server.' });
   } finally {
     client.release();
   }
@@ -172,7 +148,7 @@ export async function adjustInventory(req: Request, res: Response): Promise<void
     return;
   }
 
-  const { storeId, forbidden } = await resolveTargetStore(companyId, req.user!.storeId, store_id);
+  const { storeId, forbidden } = await resolveStoreForCompany(companyId, store_id || req.user!.storeId);
   if (forbidden) {
     res.status(404).json({ success: false, message: 'Toko (Store) tidak ditemukan atau tidak memiliki akses' });
     return;
@@ -223,7 +199,7 @@ export async function adjustInventory(req: Request, res: Response): Promise<void
   } catch (error: any) {
     await client.query('ROLLBACK');
     console.error('[InventoryController.adjustInventory] Error:', error);
-    res.status(500).json({ success: false, message: 'Gagal melakukan penyesuaian stok: ' + error.message });
+    res.status(500).json({ success: false, message: 'Terjadi kesalahan internal server.' });
   } finally {
     client.release();
   }

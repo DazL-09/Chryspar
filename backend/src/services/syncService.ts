@@ -57,7 +57,7 @@ export interface BatchSyncResponse {
 /**
  * ADR-003: Strictly resolve and enforce store context.
  * If user JWT has storeId claim, it strictly overrides client input.
- * If user has no storeId claim (e.g. multi-outlet Owner), verify that
+ * If user has no storeId claim (e.g. multi-Store Owner), verify that
  * client-supplied store_id belongs to user's company_id before use.
  */
 async function resolveStoreContext(
@@ -123,7 +123,7 @@ async function processShiftRecord(
       resultStatus = 'accepted';
     } else {
       if (existingShift.rows[0].company_id !== companyId) {
-        throw new Error(`Shift ID ${s.id} sudah digunakan oleh tenant lain`);
+        throw new Error(`Shift ID ${s.id} sudah digunakan oleh Company lain`);
       }
       resultStatus = 'duplicate';
     }
@@ -157,7 +157,7 @@ async function processShiftRecord(
     needsReconciliation = true;
   } else {
     if (existingShift.rows[0].company_id !== companyId) {
-      throw new Error(`Shift ID ${s.id} sudah digunakan oleh tenant lain`);
+      throw new Error(`Shift ID ${s.id} sudah digunakan oleh Company lain`);
     }
 
     const prev = existingShift.rows[0];
@@ -203,7 +203,7 @@ async function processOrderRecord(
   const companyId = user.companyId;
   const storeId = await resolveStoreContext(client, companyId, user.storeId, o.store_id, defaultStoreId);
   if (!storeId) {
-    throw new Error('Store ID tidak valid untuk tenant ini');
+    throw new Error('Store ID tidak valid untuk Company ini');
   }
 
   if (!o.items || !Array.isArray(o.items) || o.items.length === 0) {
@@ -246,13 +246,13 @@ async function processOrderRecord(
     ]
   );
 
-  // If conflicting row, check tenant ownership and treat as duplicate
+  // If conflicting row, check Company ownership and treat as duplicate
   if (insertRes.rows.length === 0) {
     const existing = await client.query('SELECT company_id FROM orders WHERE id = $1', [orderId]);
     if (existing.rows.length > 0 && existing.rows[0].company_id === companyId) {
       return { status: 'duplicate', id: orderId };
     } else {
-      throw new Error(`Order ID ${orderId} sudah digunakan oleh tenant lain`);
+      throw new Error(`Order ID ${orderId} sudah digunakan oleh Company lain`);
     }
   }
 
@@ -269,17 +269,17 @@ async function processOrderRecord(
       throw new Error(`Quantity item produk ${item.product_id} harus lebih dari 0`);
     }
 
-    // Verify product belongs to tenant
+    // Verify product belongs to Company
     const prodRes = await client.query(
       'SELECT id, name FROM products WHERE id = $1 AND company_id = $2',
       [item.product_id, companyId]
     );
 
     if (prodRes.rows.length === 0) {
-      throw new Error(`Produk dengan ID ${item.product_id} tidak ditemukan pada tenant ini`);
+      throw new Error(`Produk dengan ID ${item.product_id} tidak ditemukan pada Company ini`);
     }
 
-    // ADR-005: Snapshot Moving Average HPP
+    // ADR-005: Snapshot Moving Average Cost
     const unitCostSnapshot = await getMovingAverageCost(item.product_id, storeId, client);
     const unitPrice = Math.round(Number(item.unit_price) || 0);
     const subtotal = qty * unitPrice;
@@ -399,15 +399,10 @@ export async function processBatchSync(
       const savepoint = `sp_shift_preopen_${i}`;
       await client.query(`SAVEPOINT ${savepoint}`);
       try {
-        const existing = await client.query('SELECT id, company_id FROM cash_shifts WHERE id = $1', [s.id]);
-        if (existing.rows.length === 0) {
-          const result = await processShiftRecord(client, user, s, defaultStoreId, 'OPEN');
-          if (result.status === 'accepted') {
-            accepted.push(result.id);
-            acceptedShiftIds.add(result.id);
-          }
-        } else if (existing.rows[0].company_id !== companyId) {
-          throw new Error(`Shift ID ${s.id} sudah digunakan oleh tenant lain`);
+        const result = await processShiftRecord(client, user, s, defaultStoreId, 'OPEN');
+        if (result.status === 'accepted') {
+          accepted.push(result.id);
+          acceptedShiftIds.add(result.id);
         }
         await client.query(`RELEASE SAVEPOINT ${savepoint}`);
       } catch (err: any) {
@@ -472,7 +467,7 @@ export async function processBatchSync(
       }
     }
 
-    // 4. Recalculate shifts affected by batch transactions
+    // 4. Recalculate shifts affected by batch Orders
     for (const shiftId of shiftsToReconcile) {
       try {
         const checkShift = await client.query(

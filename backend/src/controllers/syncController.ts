@@ -9,7 +9,7 @@ export async function syncBatch(req: Request, res: Response): Promise<void> {
     console.error('[SyncController.syncBatch] Error:', error);
     res.status(500).json({
       success: false,
-      message: 'Gagal memproses batch sinkronisasi: ' + error.message,
+      message: 'Terjadi kesalahan internal server.',
     });
   }
 }

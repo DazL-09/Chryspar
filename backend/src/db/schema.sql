@@ -254,8 +254,9 @@ CREATE TABLE IF NOT EXISTS inventory_ledger (
     change_type VARCHAR(50) NOT NULL CHECK (change_type IN ('SALE', 'RESTOCK', 'ADJUSTMENT', 'VOID_REVERSAL')),
     entry_type VARCHAR(50) GENERATED ALWAYS AS (change_type) STORED,
     quantity INT NOT NULL,
-    unit_cost BIGINT NOT NULL DEFAULT 0,
+    unit_cost BIGINT NOT NULL DEFAULT 0 CHECK (unit_cost >= 0),
     reference_id UUID,
+    order_id UUID REFERENCES orders(id) ON DELETE SET NULL,
     notes TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -264,6 +265,18 @@ CREATE INDEX IF NOT EXISTS idx_inventory_ledger_store_product ON inventory_ledge
 CREATE INDEX IF NOT EXISTS idx_inventory_ledger_company ON inventory_ledger(company_id);
 
 ALTER TABLE inventory_ledger ADD COLUMN IF NOT EXISTS user_id UUID REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE inventory_ledger ADD COLUMN IF NOT EXISTS order_id UUID REFERENCES orders(id) ON DELETE SET NULL;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'inventory_ledger_unit_cost_check'
+          AND conrelid = 'inventory_ledger'::regclass
+    ) THEN
+        ALTER TABLE inventory_ledger ADD CONSTRAINT inventory_ledger_unit_cost_check CHECK (unit_cost >= 0);
+    END IF;
+END $$;
 
 -- Audit Logs
 CREATE TABLE IF NOT EXISTS audit_logs (

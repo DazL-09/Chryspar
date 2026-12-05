@@ -1,52 +1,4 @@
-import crypto from 'crypto';
-import { request } from './test_helper';
-
-function generateTotp(base32Secret: string): string {
-  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-  const clean = base32Secret.replace(/=+$/, '').toUpperCase();
-  let bits = 0;
-  let value = 0;
-  const bytes: number[] = [];
-  for (const ch of clean) {
-    const idx = alphabet.indexOf(ch);
-    if (idx === -1) continue;
-    value = (value << 5) | idx;
-    bits += 5;
-    if (bits >= 8) {
-      bytes.push((value >>> (bits - 8)) & 0xff);
-      bits -= 8;
-    }
-  }
-  const key = Buffer.from(bytes);
-  const counter = Math.floor(Date.now() / 1000 / 30);
-  const buf = Buffer.alloc(8);
-  buf.writeUInt32BE(Math.floor(counter / 0x100000000), 0);
-  buf.writeUInt32BE(counter >>> 0, 4);
-  const hmac = crypto.createHmac('sha1', key).update(buf).digest();
-  const offset = hmac[hmac.length - 1] & 0x0f;
-  const code =
-    ((hmac[offset] & 0x7f) << 24) |
-    ((hmac[offset + 1] & 0xff) << 16) |
-    ((hmac[offset + 2] & 0xff) << 8) |
-    (hmac[offset + 3] & 0xff);
-  return String(code % 1_000_000).padStart(6, '0');
-}
-
-async function completeMfaForToken(token: string): Promise<void> {
-  const setup = await request('/api/v1/auth/mfa/setup', { method: 'POST', token });
-  if (!setup.data?.success) {
-    throw new Error('MFA setup failed: ' + JSON.stringify(setup.data));
-  }
-  const code = generateTotp(setup.data.data.secret);
-  const verify = await request('/api/v1/auth/mfa/verify', {
-    method: 'POST',
-    token,
-    body: { code },
-  });
-  if (!verify.data?.success) {
-    throw new Error('MFA verify failed: ' + JSON.stringify(verify.data));
-  }
-}
+import { request, onboardTestOwner } from './test_helper';
 
 export async function runE2ECmsTests() {
   console.log('\n========================================');
@@ -54,54 +6,30 @@ export async function runE2ECmsTests() {
   console.log('========================================');
 
   const uniqueSuffix = Date.now().toString().slice(-5);
-  const strongPassword = 'ChrysparStrong!2026';
 
-  // 1. Register Owner Tenant A
-  const regARes = await request('/api/v1/auth/register-owner', {
-    method: 'POST',
-    body: {
-      company_name: `Tenant Alpha ${uniqueSuffix}`,
-      store_name: 'Outlet Alpha Dago',
-      name: 'Owner Alpha',
-      email: `alpha_${uniqueSuffix}@chryspar.test`,
-      password: strongPassword,
-    },
+  // 1. Onboard Owner Company A + complete MFA
+  const ownerA = await onboardTestOwner({
+    company_name: `Company Alpha ${uniqueSuffix}`,
+    store_name: 'Store Alpha Dago',
+    name: 'Owner Alpha',
+    email: `alpha_${uniqueSuffix}@chryspar.test`,
   });
+  const tokenA = ownerA.token;
+  const storeAId = ownerA.store.id;
 
-  if (!regARes.data.success) {
-    throw new Error('Register Tenant A failed: ' + JSON.stringify(regARes.data));
-  }
-
-  const tokenA = regARes.data.data.token;
-  const storeAId = regARes.data.data.store.id;
-  await completeMfaForToken(tokenA);
-
-  // 2. Register Owner Tenant B
-  const regBRes = await request('/api/v1/auth/register-owner', {
-    method: 'POST',
-    body: {
-      company_name: `Tenant Beta ${uniqueSuffix}`,
-      store_name: 'Outlet Beta Riau',
-      name: 'Owner Beta',
-      email: `beta_${uniqueSuffix}@chryspar.test`,
-      password: strongPassword,
-    },
+  // 2. Onboard Owner Company B + complete MFA
+  const ownerB = await onboardTestOwner({
+    company_name: `Company Beta ${uniqueSuffix}`,
+    store_name: 'Store Beta Riau',
+    name: 'Owner Beta',
+    email: `beta_${uniqueSuffix}@chryspar.test`,
   });
+  const tokenB = ownerB.token;
 
-  const tokenB = regBRes.data.data.token;
-  await completeMfaForToken(tokenB);
-
-  // 3. Login Owner A
-  const loginRes = await request('/api/v1/auth/login', {
-    method: 'POST',
-    body: {
-      email: `alpha_${uniqueSuffix}@chryspar.test`,
-      password: strongPassword,
-    },
-  });
-
-  const passedLogin = loginRes.status === 200 && loginRes.data.success;
-  console.log('[E2E-01] Owner Registration & Authentication:', passedLogin ? 'PASSED' : 'FAILED');
+  // 3. Verify authenticated profile via GET /api/v1/auth/me
+  const meRes = await request('/api/v1/auth/me', { token: tokenA });
+  const passedLogin = meRes.status === 200 && meRes.data.success;
+  console.log('[E2E-01] Owner Onboarding & Authentication:', passedLogin ? 'PASSED' : 'FAILED');
 
   // 4. Create Category & Product for Tenant A
   const catRes = await request('/api/v1/categories', {
@@ -162,6 +90,6 @@ export async function runE2ECmsTests() {
     catAId,
     prodAId,
     tokenB,
-    storeBId: regBRes.data.data.store.id,
+    storeBId: ownerB.store.id,
   };
 }

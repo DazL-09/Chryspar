@@ -50,7 +50,7 @@ export async function createStore(req: Request, res: Response): Promise<void> {
     });
   } catch (error: any) {
     console.error('[StoreController.createStore] Error:', error);
-    res.status(500).json({ success: false, message: 'Gagal menambahkan cabang toko: ' + error.message });
+    res.status(500).json({ success: false, message: 'Terjadi kesalahan internal server.' });
   }
 }
 

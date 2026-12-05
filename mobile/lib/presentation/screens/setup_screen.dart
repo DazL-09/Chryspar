@@ -131,7 +131,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     final pinSecurity = ref.read(pinSecurityProvider);
     final deviceFingerprint = await pinSecurity.getOrCreateDeviceFingerprint();
 
-    // Bind POS terminal to (company_id, store_id) before syncing store staff
+    // Bind POS Device to (company_id, store_id) before syncing store staff
     await dio.post(
       '$serverUrl${ApiConstants.devicesBind}',
       data: {
@@ -177,7 +177,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     );
 
     ref.read(cashierProvider.notifier).setLoggedInCashier(
-          id: 'setup-admin',
+          id: 'setup-owner',
           name: 'Kasir',
           role: 'CASHIER',
           storeId: store['id'],

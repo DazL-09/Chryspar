@@ -164,6 +164,6 @@ export async function reconcileShiftEndpoint(req: Request, res: Response): Promi
     });
   } catch (error: any) {
     console.error('[ShiftController.reconcileShiftEndpoint] Error:', error);
-    res.status(500).json({ success: false, message: 'Gagal merekonsiliasi shift: ' + error.message });
+    res.status(500).json({ success: false, message: 'Terjadi kesalahan internal server.' });
   }
 }

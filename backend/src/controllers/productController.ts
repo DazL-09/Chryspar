@@ -232,7 +232,7 @@ export async function createProduct(req: Request, res: Response): Promise<void> 
   } catch (error: any) {
     await client.query('ROLLBACK');
     console.error('[ProductController.createProduct] Error:', error);
-    res.status(500).json({ success: false, message: 'Gagal membuat produk: ' + error.message });
+    res.status(500).json({ success: false, message: 'Terjadi kesalahan internal server.' });
   } finally {
     client.release();
   }
@@ -344,7 +344,7 @@ export async function updateProduct(req: Request, res: Response): Promise<void> 
     });
   } catch (error: any) {
     console.error('[ProductController.updateProduct] Error:', error);
-    res.status(500).json({ success: false, message: 'Gagal memperbarui produk: ' + error.message });
+    res.status(500).json({ success: false, message: 'Terjadi kesalahan internal server.' });
   }
 }
 
@@ -373,7 +373,7 @@ export async function deleteProduct(req: Request, res: Response): Promise<void> 
     });
   } catch (error: any) {
     console.error('[ProductController.deleteProduct] Error:', error);
-    res.status(500).json({ success: false, message: 'Gagal menghapus produk: ' + error.message });
+    res.status(500).json({ success: false, message: 'Terjadi kesalahan internal server.' });
   }
 }
 
@@ -450,7 +450,7 @@ export async function restockProduct(req: Request, res: Response): Promise<void>
   } catch (error: any) {
     await client.query('ROLLBACK');
     console.error('[ProductController.restockProduct] Error:', error);
-    res.status(500).json({ success: false, message: 'Gagal melakukan restock: ' + error.message });
+    res.status(500).json({ success: false, message: 'Terjadi kesalahan internal server.' });
   } finally {
     client.release();
   }
@@ -522,7 +522,7 @@ export async function adjustProductStock(req: Request, res: Response): Promise<v
   } catch (error: any) {
     await client.query('ROLLBACK');
     console.error('[ProductController.adjustProductStock] Error:', error);
-    res.status(500).json({ success: false, message: 'Gagal melakukan penyesuaian stok: ' + error.message });
+    res.status(500).json({ success: false, message: 'Terjadi kesalahan internal server.' });
   } finally {
     client.release();
   }
@@ -603,6 +603,6 @@ export async function uploadProductImage(req: Request, res: Response): Promise<v
     });
   } catch (error: any) {
     console.error('[ProductController.uploadProductImage] Error:', error);
-    res.status(500).json({ success: false, message: 'Gagal mengunggah gambar produk: ' + error.message });
+    res.status(500).json({ success: false, message: 'Terjadi kesalahan internal server.' });
   }
 }

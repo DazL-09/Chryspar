@@ -51,11 +51,15 @@ export async function recordLedgerMutation(
   client?: PoolClient
 ): Promise<string> {
   const db = client || pool;
+  const orderId =
+    (params.changeType === 'SALE' || params.changeType === 'VOID_REVERSAL') && params.referenceId
+      ? params.referenceId
+      : null;
   const res = await db.query(
     `INSERT INTO inventory_ledger (
-       company_id, store_id, product_id, change_type, quantity, unit_cost, reference_id, user_id, notes
+       company_id, store_id, product_id, change_type, quantity, unit_cost, reference_id, order_id, user_id, notes
      )
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
      RETURNING id`,
     [
       params.companyId,
@@ -63,8 +67,9 @@ export async function recordLedgerMutation(
       params.productId,
       params.changeType,
       params.quantity,
-      params.unitCost || 0,
+      Math.max(0, params.unitCost || 0),
       params.referenceId || null,
+      orderId,
       params.userId || null,
       params.notes || null,
     ]
