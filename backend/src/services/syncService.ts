@@ -1,0 +1,503 @@
+import { PoolClient } from 'pg';
+import { pool } from '../config/db';
+import { AuthPayload } from '../middleware/auth';
+import { getMovingAverageCost, hasNegativeStock, recordLedgerMutation } from './inventoryService';
+import { reconcileShift } from './shiftService';
+
+export interface BatchSyncItem {
+  id?: string;
+  product_id: string;
+  quantity: number;
+  unit_price: number;
+}
+
+export interface BatchSyncOrder {
+  id?: string;
+  client_order_uuid?: string;
+  store_id?: string;
+  shift_id?: string;
+  invoice_number?: string;
+  total_amount: number;
+  total_cogs?: number;
+  payment_method?: string;
+  payment_amount?: number;
+  change_amount?: number;
+  created_at_client?: string;
+  created_at?: string;
+  items: BatchSyncItem[];
+}
+
+export interface BatchSyncShift {
+  id: string;
+  store_id?: string;
+  user_id?: string;
+  start_cash?: number;
+  initial_cash?: number;
+  actual_cash?: number | null;
+  expected_cash?: number | null;
+  variance?: number | null;
+  opened_at?: string;
+  closed_at?: string | null;
+  status?: 'OPEN' | 'CLOSED';
+}
+
+export interface BatchSyncPayload {
+  shifts?: BatchSyncShift[];
+  orders?: BatchSyncOrder[];
+}
+
+export interface BatchSyncResponse {
+  success: boolean;
+  processed: number;
+  accepted: string[];
+  duplicate: string[];
+  rejected: Array<{ id: string; reason: string }>;
+}
+
+/**
+ * ADR-003: Strictly resolve and enforce store context.
+ * If user JWT has storeId claim, it strictly overrides client input.
+ * If user has no storeId claim (e.g. multi-Store Owner), verify that
+ * client-supplied store_id belongs to user's company_id before use.
+ */
+async function resolveStoreContext(
+  client: PoolClient,
+  companyId: string,
+  userStoreId: string | null | undefined,
+  clientStoreId: string | undefined,
+  defaultStoreId: string
+): Promise<string> {
+  if (userStoreId) {
+    return userStoreId;
+  }
+  if (clientStoreId) {
+    const storeRes = await client.query(
+      'SELECT id FROM stores WHERE id = $1 AND company_id = $2',
+      [clientStoreId, companyId]
+    );
+    if (storeRes.rows.length > 0) {
+      return clientStoreId;
+    }
+  }
+  return defaultStoreId;
+}
+
+/**
+ * Handles individual shift record within a savepoint.
+ */
+async function processShiftRecord(
+  client: PoolClient,
+  user: AuthPayload,
+  s: BatchSyncShift,
+  defaultStoreId: string,
+  phase: 'OPEN' | 'CLOSE'
+): Promise<{ status: 'accepted' | 'duplicate'; id: string; needsReconciliation: boolean }> {
+  if (!s.id) {
+    throw new Error('Shift ID (UUID) wajib diisi');
+  }
+
+  const companyId = user.companyId;
+  const storeId = await resolveStoreContext(client, companyId, user.storeId, s.store_id, defaultStoreId);
+  const startCash = Math.max(0, Math.round(Number(s.start_cash ?? s.initial_cash ?? 0)));
+  const userId = user.userId; // ADR-003: strictly overwrite with verified JWT userId
+  const openedAt = s.opened_at || new Date().toISOString();
+
+  // Check existing shift
+  const existingShift = await client.query(
+    'SELECT id, company_id, status, actual_cash FROM cash_shifts WHERE id = $1',
+    [s.id]
+  );
+
+  let needsReconciliation = false;
+  let resultStatus: 'accepted' | 'duplicate' = 'accepted';
+
+  if (phase === 'OPEN') {
+    if (existingShift.rows.length === 0) {
+      await client.query(
+        `INSERT INTO cash_shifts (
+           id, company_id, store_id, user_id, start_cash, status, opened_at
+         )
+         VALUES ($1, $2, $3, $4, $5, 'OPEN', $6)`,
+        [s.id, companyId, storeId, userId, startCash, openedAt]
+      );
+      resultStatus = 'accepted';
+    } else {
+      if (existingShift.rows[0].company_id !== companyId) {
+        throw new Error(`Shift ID ${s.id} sudah digunakan oleh Company lain`);
+      }
+      resultStatus = 'duplicate';
+    }
+    return { status: resultStatus, id: s.id, needsReconciliation: false };
+  }
+
+  // phase === 'CLOSE'
+  const actualCash =
+    s.actual_cash !== undefined && s.actual_cash !== null
+      ? Math.round(Number(s.actual_cash))
+      : null;
+
+  if (existingShift.rows.length === 0) {
+    await client.query(
+      `INSERT INTO cash_shifts (
+         id, company_id, store_id, user_id, start_cash, status, opened_at, closed_at, actual_cash
+       )
+       VALUES ($1, $2, $3, $4, $5, 'CLOSED', $6, $7, $8)`,
+      [
+        s.id,
+        companyId,
+        storeId,
+        userId,
+        startCash,
+        openedAt,
+        s.closed_at || new Date().toISOString(),
+        actualCash,
+      ]
+    );
+    resultStatus = 'accepted';
+    needsReconciliation = true;
+  } else {
+    if (existingShift.rows[0].company_id !== companyId) {
+      throw new Error(`Shift ID ${s.id} sudah digunakan oleh Company lain`);
+    }
+
+    const prev = existingShift.rows[0];
+    if (
+      prev.status === 'CLOSED' &&
+      prev.actual_cash !== null &&
+      actualCash !== null &&
+      Number(prev.actual_cash) === actualCash
+    ) {
+      resultStatus = 'duplicate';
+    } else {
+      await client.query(
+        `UPDATE cash_shifts
+         SET actual_cash = COALESCE($1, actual_cash),
+             closed_at = COALESCE($2, closed_at, NOW()),
+             status = 'CLOSED'
+         WHERE id = $3 AND company_id = $4`,
+        [actualCash, s.closed_at || null, s.id, companyId]
+      );
+      resultStatus = 'accepted';
+      needsReconciliation = true;
+    }
+  }
+
+  return { status: resultStatus, id: s.id, needsReconciliation };
+}
+
+/**
+ * Handles individual order record within a savepoint.
+ */
+async function processOrderRecord(
+  client: PoolClient,
+  user: AuthPayload,
+  o: BatchSyncOrder,
+  defaultStoreId: string,
+  deviceId: string | null = null
+): Promise<{ status: 'accepted' | 'duplicate'; id: string; shiftId?: string }> {
+  const orderId = o.id || o.client_order_uuid;
+  if (!orderId) {
+    throw new Error('Order ID (UUID) wajib diisi');
+  }
+
+  const companyId = user.companyId;
+  const storeId = await resolveStoreContext(client, companyId, user.storeId, o.store_id, defaultStoreId);
+  if (!storeId) {
+    throw new Error('Store ID tidak valid untuk Company ini');
+  }
+
+  if (!o.items || !Array.isArray(o.items) || o.items.length === 0) {
+    throw new Error('Order items tidak boleh kosong');
+  }
+
+  const invoiceNumber =
+    o.invoice_number ||
+    `INV/${new Date().toISOString().slice(0, 10).replace(/-/g, '')}/${orderId.substring(0, 8).toUpperCase()}`;
+
+  const paymentMethod = o.payment_method || 'CASH';
+  const totalAmount = Math.max(0, Math.round(Number(o.total_amount) || 0));
+  const paymentAmount = Math.round(Number(o.payment_amount ?? totalAmount));
+  const changeAmount = Math.round(Number(o.change_amount ?? (paymentAmount - totalAmount)));
+  const createdAt = o.created_at_client || o.created_at || new Date().toISOString();
+
+  // ADR-006: Atomic Insert with ON CONFLICT (id) DO NOTHING
+  const insertRes = await client.query(
+    `INSERT INTO orders (
+       id, company_id, store_id, cashier_id, shift_id, device_id, invoice_number,
+       total_amount, total_cogs, payment_method, payment_amount, change_amount,
+       status, needs_review, created_at
+     )
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 0, $9, $10, $11, 'COMPLETED', false, $12)
+     ON CONFLICT (id) DO NOTHING
+     RETURNING id`,
+    [
+      orderId,
+      companyId,
+      storeId,
+      user.userId, // ADR-003: strictly overwrite with verified JWT userId
+      o.shift_id || null,
+      deviceId,
+      invoiceNumber,
+      totalAmount,
+      paymentMethod,
+      paymentAmount,
+      changeAmount,
+      createdAt,
+    ]
+  );
+
+  // If conflicting row, check Company ownership and treat as duplicate
+  if (insertRes.rows.length === 0) {
+    const existing = await client.query('SELECT company_id FROM orders WHERE id = $1', [orderId]);
+    if (existing.rows.length > 0 && existing.rows[0].company_id === companyId) {
+      return { status: 'duplicate', id: orderId };
+    } else {
+      throw new Error(`Order ID ${orderId} sudah digunakan oleh Company lain`);
+    }
+  }
+
+  let orderTotalCogs = 0;
+  let requiresReview = false;
+
+  // Process order items & inventory ledger
+  for (const item of o.items) {
+    if (!item.product_id) {
+      throw new Error('Product ID pada item pesanan wajib diisi');
+    }
+    const qty = parseInt(String(item.quantity), 10);
+    if (isNaN(qty) || qty <= 0) {
+      throw new Error(`Quantity item produk ${item.product_id} harus lebih dari 0`);
+    }
+
+    // Verify product belongs to Company
+    const prodRes = await client.query(
+      'SELECT id, name FROM products WHERE id = $1 AND company_id = $2',
+      [item.product_id, companyId]
+    );
+
+    if (prodRes.rows.length === 0) {
+      throw new Error(`Produk dengan ID ${item.product_id} tidak ditemukan pada Company ini`);
+    }
+
+    // ADR-005: Snapshot Moving Average Cost
+    const unitCostSnapshot = await getMovingAverageCost(item.product_id, storeId, client);
+    const unitPrice = Math.round(Number(item.unit_price) || 0);
+    const subtotal = qty * unitPrice;
+    const itemCogs = qty * unitCostSnapshot;
+    orderTotalCogs += itemCogs;
+
+    // Insert order_items
+    await client.query(
+      `INSERT INTO order_items (
+         order_id, product_id, quantity, unit_price, subtotal, unit_cost_snapshot, created_at
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [orderId, item.product_id, qty, unitPrice, subtotal, unitCostSnapshot, createdAt]
+    );
+
+    // ADR-004: Append-Only inventory ledger (SALE with negative quantity)
+    await recordLedgerMutation(
+      {
+        companyId,
+        storeId,
+        productId: item.product_id,
+        changeType: 'SALE',
+        quantity: -qty,
+        unitCost: unitCostSnapshot,
+        referenceId: orderId,
+        notes: `Penjualan kasir #${invoiceNumber}`,
+      },
+      client
+    );
+
+    // ADR-004: Deteksi Stok Negatif Agregasi (Non-blocking sale, flag needs_review)
+    const isNegative = await hasNegativeStock(item.product_id, storeId, client);
+    if (isNegative) {
+      requiresReview = true;
+    }
+  }
+
+  // Update Order with final total_cogs and needs_review flag
+  await client.query(
+    `UPDATE orders
+     SET total_cogs = $1,
+         needs_review = $2
+     WHERE id = $3`,
+    [orderTotalCogs, requiresReview, orderId]
+  );
+
+  return { status: 'accepted', id: orderId, shiftId: o.shift_id };
+}
+
+export async function processBatchSync(
+  user: AuthPayload,
+  payload: BatchSyncPayload,
+  deviceId: string | null = null
+): Promise<BatchSyncResponse> {
+  const companyId = user.companyId;
+  const client: PoolClient = await pool.connect();
+
+  const accepted: string[] = [];
+  const duplicate: string[] = [];
+  const rejected: Array<{ id: string; reason: string }> = [];
+
+  const shiftsToReconcile = new Set<string>();
+  const acceptedShiftIds = new Set<string>();
+  const rejectedShiftIds = new Set<string>();
+
+  try {
+    await client.query('BEGIN');
+
+    // Default store fallback
+    let defaultStoreId = user.storeId || '';
+    if (!defaultStoreId) {
+      const storeRes = await client.query(
+        'SELECT id FROM stores WHERE company_id = $1 ORDER BY is_default DESC LIMIT 1',
+        [companyId]
+      );
+      if (storeRes.rows.length > 0) {
+        defaultStoreId = storeRes.rows[0].id;
+      }
+    }
+
+    const shifts = Array.isArray(payload.shifts) ? payload.shifts : [];
+    const isClosedShift = (s: BatchSyncShift) =>
+      s.status === 'CLOSED' || (s.actual_cash !== undefined && s.actual_cash !== null);
+
+    const openShifts = shifts.filter((s) => !isClosedShift(s));
+    const closedShifts = shifts.filter((s) => isClosedShift(s));
+    const openShiftIds = new Set(openShifts.map((s) => s.id).filter(Boolean));
+
+    // 1. Process SHIFTS (OPEN) first (and pre-open any CLOSED-only shifts so orders.shift_id FK never fails)
+    for (let i = 0; i < openShifts.length; i++) {
+      const s = openShifts[i];
+      const savepoint = `sp_shift_open_${i}`;
+      await client.query(`SAVEPOINT ${savepoint}`);
+
+      try {
+        const result = await processShiftRecord(client, user, s, defaultStoreId, 'OPEN');
+        if (result.status === 'accepted') {
+          accepted.push(result.id);
+          acceptedShiftIds.add(result.id);
+        } else {
+          duplicate.push(result.id);
+        }
+
+        await client.query(`RELEASE SAVEPOINT ${savepoint}`);
+      } catch (err: any) {
+        await client.query(`ROLLBACK TO SAVEPOINT ${savepoint}`);
+        if (s.id) rejectedShiftIds.add(s.id);
+        rejected.push({ id: s.id || `shift_${i}`, reason: err.message || 'Error processing shift' });
+      }
+    }
+
+    // Ensure shifts that only appear as CLOSED in this batch exist as OPEN before orders run
+    for (let i = 0; i < closedShifts.length; i++) {
+      const s = closedShifts[i];
+      if (!s.id || openShiftIds.has(s.id)) continue;
+
+      const savepoint = `sp_shift_preopen_${i}`;
+      await client.query(`SAVEPOINT ${savepoint}`);
+      try {
+        const result = await processShiftRecord(client, user, s, defaultStoreId, 'OPEN');
+        if (result.status === 'accepted') {
+          accepted.push(result.id);
+          acceptedShiftIds.add(result.id);
+        }
+        await client.query(`RELEASE SAVEPOINT ${savepoint}`);
+      } catch (err: any) {
+        await client.query(`ROLLBACK TO SAVEPOINT ${savepoint}`);
+        rejectedShiftIds.add(s.id);
+        rejected.push({ id: s.id, reason: err.message || 'Error processing shift' });
+      }
+    }
+
+    // 2. Process ORDERS second
+    const orders = Array.isArray(payload.orders) ? payload.orders : [];
+    for (let i = 0; i < orders.length; i++) {
+      const o = orders[i];
+      const savepoint = `sp_order_${i}`;
+      await client.query(`SAVEPOINT ${savepoint}`);
+
+      try {
+        const result = await processOrderRecord(client, user, o, defaultStoreId, deviceId);
+        if (result.status === 'accepted') {
+          accepted.push(result.id);
+          if (result.shiftId) {
+            shiftsToReconcile.add(result.shiftId);
+          }
+        } else {
+          duplicate.push(result.id);
+        }
+
+        await client.query(`RELEASE SAVEPOINT ${savepoint}`);
+      } catch (err: any) {
+        await client.query(`ROLLBACK TO SAVEPOINT ${savepoint}`);
+        rejected.push({ id: o.id || o.client_order_uuid || `order_${i}`, reason: err.message || 'Error processing order' });
+      }
+    }
+
+    // 3. Process SHIFTS (CLOSED) last, then recalculate expected_cash & variance
+    for (let i = 0; i < closedShifts.length; i++) {
+      const s = closedShifts[i];
+      if (s.id && rejectedShiftIds.has(s.id)) continue;
+
+      const savepoint = `sp_shift_close_${i}`;
+      await client.query(`SAVEPOINT ${savepoint}`);
+
+      try {
+        const result = await processShiftRecord(client, user, s, defaultStoreId, 'CLOSE');
+        if (result.status === 'accepted') {
+          if (!acceptedShiftIds.has(result.id)) {
+            accepted.push(result.id);
+            acceptedShiftIds.add(result.id);
+          }
+        } else if (!acceptedShiftIds.has(result.id)) {
+          duplicate.push(result.id);
+        }
+
+        if (result.needsReconciliation) {
+          shiftsToReconcile.add(result.id);
+        }
+
+        await client.query(`RELEASE SAVEPOINT ${savepoint}`);
+      } catch (err: any) {
+        await client.query(`ROLLBACK TO SAVEPOINT ${savepoint}`);
+        rejected.push({ id: s.id || `shift_close_${i}`, reason: err.message || 'Error closing shift' });
+      }
+    }
+
+    // 4. Recalculate shifts affected by batch Orders
+    for (const shiftId of shiftsToReconcile) {
+      try {
+        const checkShift = await client.query(
+          'SELECT status, actual_cash FROM cash_shifts WHERE id = $1 AND company_id = $2',
+          [shiftId, companyId]
+        );
+        if (checkShift.rows.length > 0) {
+          const shift = checkShift.rows[0];
+          if (shift.actual_cash !== null || shift.status === 'CLOSED') {
+            await reconcileShift(shiftId, shift.actual_cash, null, client);
+          }
+        }
+      } catch (e) {
+        console.warn(`[SyncService] Warning reconciling shift ${shiftId}:`, e);
+      }
+    }
+
+    await client.query('COMMIT');
+
+    return {
+      success: true,
+      processed: shifts.length + orders.length,
+      accepted,
+      duplicate,
+      rejected,
+    };
+  } catch (criticalError: any) {
+    await client.query('ROLLBACK');
+    throw criticalError;
+  } finally {
+    client.release();
+  }
+}

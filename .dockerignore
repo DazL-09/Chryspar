@@ -1,0 +1,22 @@
+# Exclude Flutter mobile client (ADR-013)
+mobile/
+mobile/**
+
+# Exclude local dependencies & builds
+node_modules/
+backend/node_modules/
+frontend/node_modules/
+dist/
+backend/dist/
+frontend/dist/
+
+# Exclude git & docs & logs
+.git/
+.gitignore
+*.log
+npm-debug.log*
+
+# Exclude local environment secrets
+.env
+.env.*
+!.env.example

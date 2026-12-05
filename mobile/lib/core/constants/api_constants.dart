@@ -1,0 +1,25 @@
+class ApiConstants {
+  // Point to local machine / docker host. For Linux/web: http://localhost:8000
+  // For Android Emulator: http://10.0.2.2:8000
+  static const String defaultBaseUrl = 'http://localhost:8000';
+  static const String apiPrefix = '/api/v1';
+
+  static const String onboard = '$apiPrefix/auth/onboard';
+  static const String logout = '$apiPrefix/auth/logout';
+  static const String me = '$apiPrefix/auth/me';
+  static const String mfaSetup = '$apiPrefix/auth/mfa/setup';
+  static const String mfaVerify = '$apiPrefix/auth/mfa/verify';
+  static const String loginOwner = '$apiPrefix/auth/login';
+  static const String loginCashier = '$apiPrefix/auth/login-cashier';
+  static const String storeSyncProfile = '$apiPrefix/auth/store-sync-profile';
+  static const String devicesBind = '$apiPrefix/devices/bind';
+  static String storeStaff(String storeId) => '$apiPrefix/stores/$storeId/staff';
+  static String userById(String userId) => '$apiPrefix/users/$userId';
+  static const String syncBatch = '$apiPrefix/sync/batch';
+  static const String products = '$apiPrefix/products';
+  static const String categories = '$apiPrefix/categories';
+  static const String inventoryStock = '$apiPrefix/inventory/stock';
+  static const String inventoryRestock = '$apiPrefix/inventory/restock';
+  static const String inventoryAdjustments = '$apiPrefix/inventory/adjustments';
+  static const String reportsSummary = '$apiPrefix/reports/summary';
+}

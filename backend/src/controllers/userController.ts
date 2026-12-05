@@ -1,0 +1,197 @@
+import { Request, Response } from 'express';
+import bcrypt from 'bcryptjs';
+import { pool } from '../config/db';
+import { hashPinArgon2id } from '../utils/pinHash';
+
+export async function getUsers(req: Request, res: Response): Promise<void> {
+  const companyId = req.user!.companyId;
+
+  try {
+    const result = await pool.query(
+      `SELECT u.id, u.name, u.email, u.role, u.is_active, u.created_at,
+              u.store_id, s.name AS store_name,
+              u.pin_updated_at, u.failed_attempts, u.locked_until
+       FROM users u
+       LEFT JOIN stores s ON s.id = u.store_id
+       WHERE u.company_id = $1
+       ORDER BY (CASE WHEN u.role = 'OWNER' THEN 1 WHEN u.role = 'MANAGER' THEN 2 ELSE 3 END), u.name ASC`,
+      [companyId]
+    );
+
+    res.json({
+      success: true,
+      data: result.rows,
+    });
+  } catch (error: any) {
+    console.error('[UserController.getUsers] Error:', error);
+    res.status(500).json({ success: false, message: 'Gagal mengambil data staf' });
+  }
+}
+
+export async function createUser(req: Request, res: Response): Promise<void> {
+  const companyId = req.user!.companyId;
+  const { name, role = 'CASHIER', pin, store_id, email, password } = req.body;
+
+  if (!name || name.trim() === '') {
+    res.status(400).json({ success: false, message: 'Nama staf wajib diisi' });
+    return;
+  }
+
+  const validRoles = ['OWNER', 'MANAGER', 'CASHIER'];
+  if (!validRoles.includes(role)) {
+    res.status(400).json({ success: false, message: 'Role tidak valid' });
+    return;
+  }
+
+  // ADR-008: Cashier requires 6-digit PIN hashed via Argon2id
+  let pinHash: string | null = null;
+  let pinUpdatedAt: Date | null = null;
+  if (role === 'CASHIER' || pin) {
+    if (!pin || !/^\d{6}$/.test(pin.toString().trim())) {
+      res.status(400).json({ success: false, message: 'PIN Kasir harus berupa 6 digit angka numerik' });
+      return;
+    }
+    pinHash = await hashPinArgon2id(pin.toString().trim());
+    pinUpdatedAt = new Date();
+  }
+
+  // Password hash for manager / owner if email & password are provided
+  let passwordHash: string | null = null;
+  let normalizedEmail: string | null = null;
+  if (email && email.trim() !== '') {
+    normalizedEmail = email.trim().toLowerCase();
+    const existing = await pool.query('SELECT id FROM users WHERE email = $1', [normalizedEmail]);
+    if (existing.rows.length > 0) {
+      res.status(409).json({ success: false, message: 'Email sudah digunakan oleh user lain' });
+      return;
+    }
+    if (password) {
+      passwordHash = await bcrypt.hash(password, 10);
+    }
+  }
+
+  // Default store resolution
+  let targetStoreId = store_id || req.user!.storeId;
+  if (!targetStoreId) {
+    const storeRes = await pool.query(
+      'SELECT id FROM stores WHERE company_id = $1 ORDER BY is_default DESC, created_at ASC LIMIT 1',
+      [companyId]
+    );
+    if (storeRes.rows.length > 0) {
+      targetStoreId = storeRes.rows[0].id;
+    }
+  }
+
+  try {
+    const authProvider = role === 'CASHIER' ? 'LOCAL_PIN' : 'FIREBASE';
+    const result = await pool.query(
+      `INSERT INTO users (company_id, store_id, firebase_uid, name, email, password_hash, pin_hash, pin_updated_at, auth_provider, role, is_active)
+       VALUES (
+         $1, $2,
+         CASE WHEN $8 = 'FIREBASE' THEN 'legacy-' || gen_random_uuid()::text ELSE NULL END,
+         $3, $4, $5, $6, $9,
+         $8, $7, true
+       )
+       RETURNING id, name, email, role, store_id, pin_updated_at, failed_attempts, locked_until, is_active, created_at`,
+      [companyId, targetStoreId, name.trim(), normalizedEmail, passwordHash, pinHash, role, authProvider, pinUpdatedAt]
+    );
+
+    // Audit log
+    await pool.query(
+      `INSERT INTO audit_logs (company_id, user_id, action, entity, entity_id, details)
+       VALUES ($1, $2, 'CREATE_USER', 'USERS', $3, $4)`,
+      [companyId, req.user!.userId, result.rows[0].id, JSON.stringify({ name, role, store_id: targetStoreId })]
+    );
+
+    res.status(201).json({
+      success: true,
+      message: `Staf ${name} (${role}) berhasil ditambahkan.`,
+      data: result.rows[0],
+    });
+  } catch (error: any) {
+    console.error('[UserController.createUser] Error:', error);
+    res.status(500).json({ success: false, message: 'Terjadi kesalahan internal server.' });
+  }
+}
+
+export async function updateUser(req: Request, res: Response): Promise<void> {
+  const companyId = req.user!.companyId;
+  const { id } = req.params;
+  const { name, store_id, pin, is_active, unlock } = req.body;
+
+  try {
+    const existingUser = await pool.query('SELECT id, role FROM users WHERE id = $1 AND company_id = $2', [id, companyId]);
+    if (existingUser.rows.length === 0) {
+      res.status(404).json({ success: false, message: 'Staf tidak ditemukan' });
+      return;
+    }
+
+    let pinUpdateClause = '';
+    const params: any[] = [name ? name.trim() : undefined, store_id, is_active ?? true, id, companyId];
+
+    if (pin !== undefined && pin !== '') {
+      if (!/^\d{6}$/.test(pin.toString().trim())) {
+        res.status(400).json({ success: false, message: 'PIN harus berupa 6 digit angka numerik' });
+        return;
+      }
+      const pinHash = await hashPinArgon2id(pin.toString().trim());
+      params.push(pinHash);
+      pinUpdateClause = `, pin_hash = $${params.length}, pin_updated_at = NOW(), failed_attempts = 0, locked_until = NULL`;
+    } else if (unlock === true) {
+      pinUpdateClause = `, failed_attempts = 0, locked_until = NULL`;
+    }
+
+    const queryText = `
+      UPDATE users
+      SET name = COALESCE($1, name),
+          store_id = COALESCE($2, store_id),
+          is_active = COALESCE($3, is_active),
+          updated_at = NOW()
+          ${pinUpdateClause}
+      WHERE id = $4 AND company_id = $5
+      RETURNING id, name, email, role, store_id, pin_updated_at, failed_attempts, locked_until, is_active, updated_at
+    `;
+
+    const result = await pool.query(queryText, params);
+
+    res.json({
+      success: true,
+      message: 'Data staf berhasil diperbarui',
+      data: result.rows[0],
+    });
+  } catch (error: any) {
+    console.error('[UserController.updateUser] Error:', error);
+    res.status(500).json({ success: false, message: 'Terjadi kesalahan internal server.' });
+  }
+}
+
+export async function deleteUser(req: Request, res: Response): Promise<void> {
+  const companyId = req.user!.companyId;
+  const { id } = req.params;
+
+  // Prevent self-deactivation
+  if (id === req.user!.userId) {
+    res.status(400).json({ success: false, message: 'Tidak dapat menonaktifkan akun sendiri' });
+    return;
+  }
+
+  try {
+    const result = await pool.query(
+      'UPDATE users SET is_active = false, updated_at = NOW() WHERE id = $1 AND company_id = $2 RETURNING id, name',
+      [id, companyId]
+    );
+
+    if (result.rows.length === 0) {
+      res.status(404).json({ success: false, message: 'Staf tidak ditemukan' });
+      return;
+    }
+
+    res.json({
+      success: true,
+      message: `Akun staf "${result.rows[0].name}" telah dinonaktifkan.`,
+    });
+  } catch (error: any) {
+    console.error('[UserController.deleteUser] Error:', error);
+    res.status(500).json({ success: false, message: 'Terjadi kesalahan internal server.' });
+  }
+}

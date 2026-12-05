@@ -1,0 +1,164 @@
+import React, { useState, useEffect } from 'react';
+import api from '../api/client';
+import { Store, Plus, CheckCircle, AlertCircle, X, MapPin, Phone } from 'lucide-react';
+
+interface StoreItem {
+  id: string;
+  name: string;
+  address: string | null;
+  phone: string | null;
+  is_default: boolean;
+  staff_count: string;
+  created_at: string;
+}
+
+export const StorePage: React.FC = () => {
+  const [stores, setStores] = useState<StoreItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [form, setForm] = useState({ name: '', address: '', phone: '' });
+  const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  const fetchStores = async () => {
+    try {
+      setLoading(true);
+      const res = await api.get('/stores');
+      if (res.data.success) {
+        setStores(res.data.data);
+      }
+    } catch (err: any) {
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchStores();
+  }, []);
+
+  const handleCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!form.name.trim()) return;
+
+    try {
+      const res = await api.post('/stores', form);
+      if (res.data.success) {
+        setMessage({ type: 'success', text: 'Gerai / Cabang baru berhasil ditambahkan.' });
+        setForm({ name: '', address: '', phone: '' });
+        fetchStores();
+      }
+    } catch (err: any) {
+      setMessage({ type: 'error', text: err.response?.data?.message || 'Gagal menambahkan toko.' });
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold text-gray-900 tracking-tight">Gerai & Cabang Toko</h1>
+        <p className="text-sm text-gray-500">Kelola gerai fisik usaha Anda di bawah satu tenant perusahaan.</p>
+      </div>
+
+      {message && (
+        <div
+          className={`p-4 rounded-xl flex items-center justify-between text-sm ${
+            message.type === 'success' ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-800'
+          }`}
+        >
+          <div className="flex items-center space-x-2">
+            {message.type === 'success' ? <CheckCircle className="w-5 h-5 text-emerald-600" /> : <AlertCircle className="w-5 h-5 text-red-600" />}
+            <span>{message.text}</span>
+          </div>
+          <button onClick={() => setMessage(null)} className="text-gray-400 hover:text-gray-600">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm h-fit">
+          <h2 className="text-base font-bold text-gray-900 mb-3 flex items-center">
+            <Plus className="w-4 h-4 mr-1.5 text-emerald-600" /> Tambah Cabang Toko
+          </h2>
+          <form onSubmit={handleCreate} className="space-y-3">
+            <div>
+              <label className="block text-xs font-semibold uppercase text-gray-700">Nama Toko *</label>
+              <input
+                type="text"
+                required
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                placeholder="Contoh: Cabang Dago, Cabang Sudirman"
+                className="mt-1 block w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-emerald-500 focus:border-emerald-500"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold uppercase text-gray-700">Alamat Fisik</label>
+              <textarea
+                value={form.address}
+                onChange={(e) => setForm({ ...form, address: e.target.value })}
+                placeholder="Jl. Merdeka No. 10..."
+                rows={2}
+                className="mt-1 block w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-emerald-500 focus:border-emerald-500"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold uppercase text-gray-700">No. Telepon</label>
+              <input
+                type="text"
+                value={form.phone}
+                onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                placeholder="08123456789"
+                className="mt-1 block w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-emerald-500 focus:border-emerald-500"
+              />
+            </div>
+            <button
+              type="submit"
+              className="w-full py-2 px-4 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-semibold shadow-sm transition-colors"
+            >
+              Simpan Cabang
+            </button>
+          </form>
+        </div>
+
+        <div className="md:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {loading ? (
+            <div className="col-span-2 text-center py-10 text-gray-500">Memuat data cabang...</div>
+          ) : (
+            stores.map((s) => (
+              <div key={s.id} className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm relative">
+                {s.is_default && (
+                  <span className="absolute top-4 right-4 px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-100 text-emerald-800">
+                    GERAI UTAMA
+                  </span>
+                )}
+                <div className="flex items-center space-x-2 text-emerald-700 font-bold text-base mb-2">
+                  <Store className="w-5 h-5" />
+                  <span>{s.name}</span>
+                </div>
+                {s.address && (
+                  <div className="flex items-start text-xs text-gray-500 mb-1">
+                    <MapPin className="w-3.5 h-3.5 mr-1 mt-0.5 flex-shrink-0 text-gray-400" />
+                    <span>{s.address}</span>
+                  </div>
+                )}
+                {s.phone && (
+                  <div className="flex items-center text-xs text-gray-500 mb-2">
+                    <Phone className="w-3.5 h-3.5 mr-1 flex-shrink-0 text-gray-400" />
+                    <span>{s.phone}</span>
+                  </div>
+                )}
+                <div className="mt-4 pt-3 border-t border-gray-100 flex items-center justify-between text-xs text-gray-500">
+                  <span>{s.staff_count} kasir bertugas</span>
+                  <span className="text-[11px] text-gray-400">
+                    Dibuat: {new Date(s.created_at).toLocaleDateString('id-ID')}
+                  </span>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

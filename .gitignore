@@ -1,13 +1,106 @@
+# ==============================================================================
+# PERN Stack (PostgreSQL, Express, React, Node.js) + Mobile (Flutter) Gitignore
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# Environment Variables & Secrets
+# ------------------------------------------------------------------------------
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+*.env
+!*.env.example
+!*.env.template
+
+# ------------------------------------------------------------------------------
+# Node.js & Dependencies
+# ------------------------------------------------------------------------------
+node_modules/
+jspm_packages/
+web_modules/
+.npm/
+.eslintcache
+.stylelintcache
+.prettiercache
+.tsbuildinfo
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# ------------------------------------------------------------------------------
+# Frontend / React (Vite / Webpack / CRA) Build Artifacts
+# ------------------------------------------------------------------------------
+dist/
+dist-ssr/
+build/
+out/
+.cache/
+.parcel-cache/
+.vite/
+
+# ------------------------------------------------------------------------------
+# PostgreSQL & Database
+# ------------------------------------------------------------------------------
+postgres-data/
+pgdata/
+*.sql.gz
+*.dump
+*.db
+*.sqlite
+*.sqlite3
+*.sqlite-journal
+
+# ------------------------------------------------------------------------------
+# Testing & Code Coverage
+# ------------------------------------------------------------------------------
+coverage/
+.nyc_output/
+*.lcov
+
+# ------------------------------------------------------------------------------
+# OS & Editor Files
+# ------------------------------------------------------------------------------
+.DS_Store
+.DS_Store?
+._*
+[Tt]humbs.db
+[Ee]hthumbs.db
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+.history/
+.buildlog/
+
+# VS Code (preserve shared settings/launch configs if desired)
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+
+# ------------------------------------------------------------------------------
+# Docker / Local Overrides
+# ------------------------------------------------------------------------------
+docker-compose.override.yml
+
+# ------------------------------------------------------------------------------
+# Mobile & Flutter (Monorepo Client)
+# ------------------------------------------------------------------------------
 # Miscellaneous
 *.class
 *.lock
-*.log
 *.pyc
-*.swp
-.buildlog/
-.history
-
-
 
 # Flutter repo-specific
 /bin/cache/
@@ -40,7 +133,6 @@ analysis_benchmark.json
 .packages
 .pub-preload-cache/
 .pub/
-build/
 flutter_*.png
 linked_*.ds
 unlinked.ds
@@ -104,16 +196,14 @@ unlinked_spec.ds
 **/linux/flutter/generated_plugin_registrant.h
 **/linux/flutter/generated_plugins.cmake
 
-# Coverage
-coverage/
-
 # Symbols
 app.*.symbols
 
-# Exceptions to above rules.
+# Exceptions
 !**/ios/**/default.mode1v3
 !**/ios/**/default.mode2v3
 !**/ios/**/default.pbxuser
 !**/ios/**/default.perspectivev3
 !/packages/flutter_tools/test/data/dart_dependencies_test/**/.packages
 !/dev/ci/**/Gemfile.lock
+backend/uploads/
