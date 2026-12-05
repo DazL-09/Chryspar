@@ -137,6 +137,14 @@ export async function getSummaryReport(req: Request, res: Response): Promise<voi
       storeIdParam ? [companyId, storeIdParam] : [companyId]
     );
 
+    const cashTotal = pmRes.rows
+      .filter((r) => r.payment_method === 'CASH')
+      .reduce((sum, r) => sum + parseInt(r.total, 10), 0);
+    const qrisTotal = pmRes.rows
+      .filter((r) => r.payment_method === 'QRIS')
+      .reduce((sum, r) => sum + parseInt(r.total, 10), 0);
+    const pmGrandTotal = cashTotal + qrisTotal;
+
     res.json({
       success: true,
       data: {
@@ -154,11 +162,21 @@ export async function getSummaryReport(req: Request, res: Response): Promise<voi
         totalVariance: parseInt(varRes.rows[0].total_variance, 10),
         closedShiftsCount: parseInt(varRes.rows[0].closed_shifts_count, 10),
         needsReviewCount: parseInt(needsReviewCountRes.rows[0].count, 10),
-        paymentMethods: pmRes.rows.map((r) => ({
-          method: r.payment_method,
-          count: parseInt(r.count, 10),
-          total: parseInt(r.total, 10),
-        })),
+        payment_ratio: {
+          cash_total: cashTotal,
+          qris_total: qrisTotal,
+          cash_pct: pmGrandTotal > 0 ? Number(((cashTotal / pmGrandTotal) * 100).toFixed(1)) : 0,
+          qris_pct: pmGrandTotal > 0 ? Number(((qrisTotal / pmGrandTotal) * 100).toFixed(1)) : 0,
+        },
+        paymentMethods: pmRes.rows.map((r) => {
+          const total = parseInt(r.total, 10);
+          return {
+            method: r.payment_method,
+            count: parseInt(r.count, 10),
+            total,
+            percentage: grossSales > 0 ? Number(((total / grossSales) * 100).toFixed(1)) : 0,
+          };
+        }),
         topSellingProducts: topRes.rows.map((r) => ({
           id: r.id,
           product_name: r.product_name,

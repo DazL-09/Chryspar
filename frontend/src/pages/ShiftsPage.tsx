@@ -33,6 +33,10 @@ interface ShiftItem {
 
 export const ShiftsPage: React.FC = () => {
   const [shifts, setShifts] = useState<ShiftItem[]>([]);
+  const [stores, setStores] = useState<Array<{ id: string; name: string }>>([]);
+  const [selectedStore, setSelectedStore] = useState('');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState('');
   const [selectedShift, setSelectedShift] = useState<any | null>(null);
@@ -42,11 +46,20 @@ export const ShiftsPage: React.FC = () => {
   const [reconcileError, setReconcileError] = useState('');
   const [reconcileSuccess, setReconcileSuccess] = useState('');
 
+  useEffect(() => {
+    api.get('/stores').then((res) => {
+      if (res.data.success) setStores(res.data.data);
+    }).catch((err) => console.error('Failed to load stores:', err));
+  }, []);
+
   const fetchShifts = async () => {
     try {
       setLoading(true);
       const params: any = {};
       if (statusFilter) params.status = statusFilter;
+      if (selectedStore) params.store_id = selectedStore;
+      if (fromDate) params.from = `${fromDate}T00:00:00Z`;
+      if (toDate) params.to = `${toDate}T23:59:59Z`;
 
       const res = await api.get('/shifts', { params });
       if (res.data.success) {
@@ -61,7 +74,7 @@ export const ShiftsPage: React.FC = () => {
 
   useEffect(() => {
     fetchShifts();
-  }, [statusFilter]);
+  }, [statusFilter, selectedStore, fromDate, toDate]);
 
   const viewShiftDetail = async (shift: ShiftItem) => {
     try {
@@ -145,17 +158,43 @@ export const ShiftsPage: React.FC = () => {
 
       {/* Filter Toolbar */}
       <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center space-x-2">
-          <span className="text-sm font-medium text-slate-700">Filter Status:</span>
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center space-x-2">
+            <span className="text-sm font-medium text-slate-700">Status:</span>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="text-sm border border-slate-300 rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            >
+              <option value="">Semua Status</option>
+              <option value="OPEN">Shift Aktif (OPEN)</option>
+              <option value="CLOSED">Shift Ditutup (CLOSED)</option>
+            </select>
+          </div>
           <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
+            value={selectedStore}
+            onChange={(e) => setSelectedStore(e.target.value)}
             className="text-sm border border-slate-300 rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-emerald-500"
           >
-            <option value="">Semua Status</option>
-            <option value="OPEN">Shift Aktif (OPEN)</option>
-            <option value="CLOSED">Shift Ditutup (CLOSED)</option>
+            <option value="">Semua Cabang</option>
+            {stores.map((st) => (
+              <option key={st.id} value={st.id}>{st.name}</option>
+            ))}
           </select>
+          <input
+            type="date"
+            value={fromDate}
+            onChange={(e) => setFromDate(e.target.value)}
+            aria-label="Dari tanggal"
+            className="text-sm border border-slate-300 rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+          />
+          <input
+            type="date"
+            value={toDate}
+            onChange={(e) => setToDate(e.target.value)}
+            aria-label="Sampai tanggal"
+            className="text-sm border border-slate-300 rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+          />
         </div>
         <div className="text-xs text-slate-500">
           Total shift terdaftar: <span className="font-semibold text-slate-800">{shifts.length}</span>

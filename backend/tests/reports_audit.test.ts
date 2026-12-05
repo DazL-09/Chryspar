@@ -85,6 +85,32 @@ export async function runReportsAndAuditTests(
   // Validate payment methods array & top selling products structure
   assert(Array.isArray(reportData.paymentMethods), 'paymentMethods must be an array');
   assert(Array.isArray(reportData.topSellingProducts), 'topSellingProducts must be an array');
+  assert(reportData.payment_ratio && typeof reportData.payment_ratio.cash_pct === 'number', 'payment_ratio.cash_pct must be a number');
+  assert(typeof reportData.payment_ratio.qris_pct === 'number', 'payment_ratio.qris_pct must be a number');
+
+  // Validate GET /api/v1/shifts?store_id=&from=&to=
+  const fromIso = new Date(Date.now() - 86400000).toISOString();
+  const toIso = new Date(Date.now() + 86400000).toISOString();
+  const shiftsRes = await request(
+    `/api/v1/shifts?store_id=${storeAId}&from=${encodeURIComponent(fromIso)}&to=${encodeURIComponent(toIso)}`,
+    { method: 'GET', token: tokenA }
+  );
+  assert.strictEqual(shiftsRes.status, 200, `Expected 200 OK from /shifts, got ${shiftsRes.status}`);
+  assert(Array.isArray(shiftsRes.data.data) && shiftsRes.data.data.length > 0, 'shifts must return matching rows');
+  const closedShift = shiftsRes.data.data.find((s: any) => s.status === 'CLOSED');
+  assert(closedShift, 'Expected at least one CLOSED shift');
+  assert(typeof closedShift.actual_cash === 'number', 'actual_cash must be a number');
+  assert(typeof closedShift.expected_cash === 'number', 'expected_cash must be a number');
+  assert(typeof closedShift.variance === 'number', 'variance must be a number');
+
+  // Future window should return 0 shifts (verifies from/to filtering is active)
+  const futureFrom = new Date(Date.now() + 86400000 * 10).toISOString();
+  const futureShiftsRes = await request(
+    `/api/v1/shifts?store_id=${storeAId}&from=${encodeURIComponent(futureFrom)}`,
+    { method: 'GET', token: tokenA }
+  );
+  assert.strictEqual(futureShiftsRes.status, 200);
+  assert.strictEqual(futureShiftsRes.data.data.length, 0, 'Future from filter must return 0 shifts');
 
   console.log(`  -> Summary metrics: Gross Sales: Rp ${reportData.gross_sales.toLocaleString()}, COGS: Rp ${reportData.total_cogs.toLocaleString()}, Gross Profit: Rp ${reportData.gross_profit.toLocaleString()}, Margin: ${reportData.profit_margin_pct}%`);
   console.log('  -> PASS: T-REP-01 verified. Financial report aggregates accurately per spec formula.');

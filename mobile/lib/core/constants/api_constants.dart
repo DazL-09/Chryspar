@@ -21,4 +21,5 @@ class ApiConstants {
   static const String inventoryStock = '$apiPrefix/inventory/stock';
   static const String inventoryRestock = '$apiPrefix/inventory/restock';
   static const String inventoryAdjustments = '$apiPrefix/inventory/adjustments';
+  static const String reportsSummary = '$apiPrefix/reports/summary';
 }
