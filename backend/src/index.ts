@@ -17,6 +17,7 @@ import orderRoutes from './routes/orderRoutes';
 import shiftRoutes from './routes/shiftRoutes';
 import reportRoutes from './routes/reportRoutes';
 import auditRoutes from './routes/auditRoutes';
+import deviceRoutes from './routes/deviceRoutes';
 
 const app = express();
 
@@ -43,6 +44,7 @@ apiRouter.use('/orders', orderRoutes);
 apiRouter.use('/shifts', shiftRoutes);
 apiRouter.use('/reports', reportRoutes);
 apiRouter.use('/audit-logs', auditRoutes);
+apiRouter.use('/devices', deviceRoutes);
 
 app.use('/api/v1', apiRouter);
 

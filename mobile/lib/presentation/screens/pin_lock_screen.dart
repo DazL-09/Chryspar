@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/constants/api_constants.dart';
 import '../../core/security/pin_security_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../providers/app_providers.dart';
@@ -20,11 +21,26 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
   bool _isLockedOut = false;
   Duration _remainingLockout = Duration.zero;
   Timer? _lockoutTimer;
+  List<Map<String, dynamic>> _cashiers = [];
+  String? _selectedCashierId;
 
   @override
   void initState() {
     super.initState();
+    _loadCashiers();
     _checkLockoutStatus();
+  }
+
+  Future<void> _loadCashiers() async {
+    final security = ref.read(pinSecurityProvider);
+    final list = await security.getCashiers();
+    if (!mounted) return;
+    setState(() {
+      _cashiers = list;
+      if (list.isNotEmpty && _selectedCashierId == null) {
+        _selectedCashierId = list.first['id'] as String?;
+      }
+    });
   }
 
   @override
@@ -99,8 +115,11 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
   Future<void> _verifyPin(String pin) async {
     final security = ref.read(pinSecurityProvider);
 
-    // Verify offline PIN
-    final matchedCashier = await security.verifyPinOffline(pin);
+    // Verify offline PIN against selected Cashier profile (Argon2id)
+    final matchedCashier = await security.verifyPinOffline(
+      pin,
+      cashierId: _selectedCashierId,
+    );
 
     if (matchedCashier != null) {
       final deviceToken = await security.getDeviceToken();
@@ -130,6 +149,41 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
           _enteredPin = '';
           _errorMessage = 'PIN tidak cocok! Sisa $remaining kesempatan.';
         });
+      }
+    }
+  }
+
+  Future<void> _handleManagerOverride() async {
+    final security = ref.read(pinSecurityProvider);
+    final dio = ref.read(dioProvider);
+    final serverUrl = await security.getServerUrl() ?? ApiConstants.defaultBaseUrl;
+    final targetId = _selectedCashierId;
+
+    if (targetId == null) return;
+    try {
+      await dio.patch(
+        '$serverUrl${ApiConstants.userById(targetId)}',
+        data: {'unlock': true},
+      );
+      await security.resetFailedAttempts();
+      await _checkLockoutStatus();
+      if (mounted) {
+        setState(() {
+          _enteredPin = '';
+          _errorMessage = null;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Kunci terminal kasir dibuka oleh Owner/Manager.')),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Gagal override online. Pastikan sesi Owner/Manager aktif dan terhubung ke internet.'),
+            backgroundColor: Colors.red,
+          ),
+        );
       }
     }
   }
@@ -171,13 +225,44 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
                 ),
                 const SizedBox(height: 4),
                 const Text(
-                  'Masukkan 6-Digit PIN Kasir',
+                  'Pilih Profil Kasir & Masukkan 6-Digit PIN',
                   style: TextStyle(
                     fontSize: 14,
                     color: AppTheme.slateMuted,
                   ),
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 16),
+
+                // Cashier Profile Picker (Quick-Switch)
+                if (_cashiers.isNotEmpty) ...[
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    alignment: WrapAlignment.center,
+                    children: _cashiers.map((c) {
+                      final id = c['id'] as String?;
+                      final name = c['name'] as String? ?? 'Kasir';
+                      final selected = id == _selectedCashierId;
+                      return ChoiceChip(
+                        label: Text(name),
+                        selected: selected,
+                        selectedColor: AppTheme.emeraldSurface,
+                        onSelected: _isLockedOut
+                            ? null
+                            : (_) {
+                                setState(() {
+                                  _selectedCashierId = id;
+                                  _enteredPin = '';
+                                  _errorMessage = null;
+                                });
+                              },
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 16),
+                ] else ...[
+                  const SizedBox(height: 8),
+                ],
 
                 // Lockout Banner
                 if (_isLockedOut) ...[
@@ -188,18 +273,28 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
                       borderRadius: BorderRadius.circular(10),
                       border: Border.all(color: Colors.red.shade200),
                     ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
+                    child: Column(
                       children: [
-                        const Icon(Icons.lock_clock, color: Colors.red, size: 20),
-                        const SizedBox(width: 8),
-                        Text(
-                          'Terkunci! Tunggu ${_remainingLockout.inMinutes}:${(_remainingLockout.inSeconds % 60).toString().padLeft(2, '0')}',
-                          style: const TextStyle(
-                            color: Colors.red,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 14,
-                          ),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const Icon(Icons.lock_clock, color: Colors.red, size: 20),
+                            const SizedBox(width: 8),
+                            Text(
+                              'Terkunci 15 menit! Tunggu ${_remainingLockout.inMinutes}:${(_remainingLockout.inSeconds % 60).toString().padLeft(2, '0')}',
+                              style: const TextStyle(
+                                color: Colors.red,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 14,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        TextButton.icon(
+                          onPressed: _handleManagerOverride,
+                          icon: const Icon(Icons.admin_panel_settings, size: 16),
+                          label: const Text('Override Owner/Manager (Online)'),
                         ),
                       ],
                     ),

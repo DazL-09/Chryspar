@@ -6,6 +6,7 @@ import { runVoidAndAuditTests } from './void_order.test';
 import { runReportsAndAuditTests } from './reports_audit.test';
 import { runSchemaRlsTests } from './schema_rls.test';
 import { runAuthFirebaseMfaTests } from './auth_firebase_mfa.test';
+import { runDevicePinLockoutTests } from './device_pin_lockout.test';
 import { request } from './test_helper';
 
 async function main() {
@@ -31,6 +32,9 @@ async function main() {
     // 1. E2E Setup & Tenant Isolation
     const { tokenA, storeAId, catAId, prodAId, tokenB, storeBId } = await runE2ECmsTests();
 
+    // 1b. Device Binding, Store Staff Sync, Argon2id PIN & 5-Attempt Lockout
+    const deviceFingerprint = await runDevicePinLockoutTests(tokenA, storeAId, tokenB, storeBId);
+
     // Create a 2nd product for batch tests
     const prodA2Res = await request('/api/v1/products', {
       method: 'POST',
@@ -49,16 +53,16 @@ async function main() {
     const prodA2Id = prodA2Res.data.data.id;
 
     // 2. Pilar 1: Batch Sync Tests (T-SYNC-01, T-SYNC-02, T-SYNC-03)
-    await runBatchSyncTests(tokenA, storeAId, [prodAId, prodA2Id]);
+    await runBatchSyncTests(tokenA, storeAId, [prodAId, prodA2Id], deviceFingerprint);
 
     // 3. Pilar 2: Blind Shift Reconciliation Tests (T-SHFT-01, T-SHFT-02)
-    await runBlindShiftTests(tokenA, storeAId, prodAId);
+    await runBlindShiftTests(tokenA, storeAId, prodAId, deviceFingerprint);
 
     // 4. Pilar 3: Inventory Ledger & Negative Stock (T-INVN-01, T-INVN-02)
-    await runNegativeStockTests(tokenA, storeAId, catAId);
+    await runNegativeStockTests(tokenA, storeAId, catAId, deviceFingerprint);
 
     // 5. Void Order & Audit Log (T-VOID-01, T-AUDT-01)
-    await runVoidAndAuditTests(tokenA, storeAId, catAId);
+    await runVoidAndAuditTests(tokenA, storeAId, catAId, deviceFingerprint);
 
     // 6. Navigation, Financial Reports & Audit Log System (T-NAV-01, T-REP-01, T-REP-02, T-AUD-01)
     await runReportsAndAuditTests(tokenA, storeAId, tokenB, storeBId);

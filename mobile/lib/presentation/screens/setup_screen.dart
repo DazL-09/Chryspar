@@ -128,28 +128,41 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     final store = stores.firstWhere((s) => s['id'] == storeId, orElse: () => stores.first);
     final company = meData['company'] as Map<String, dynamic>;
 
-    final profileRes = await dio.get(
-      '$serverUrl${ApiConstants.storeSyncProfile}',
-      queryParameters: {'store_id': store['id']},
+    final pinSecurity = ref.read(pinSecurityProvider);
+    final deviceFingerprint = await pinSecurity.getOrCreateDeviceFingerprint();
+
+    // Bind POS terminal to (company_id, store_id) before syncing store staff
+    await dio.post(
+      '$serverUrl${ApiConstants.devicesBind}',
+      data: {
+        'device_fingerprint': deviceFingerprint,
+        'device_name': 'Chryspar Mobile POS',
+        'store_id': store['id'],
+      },
     );
 
-    if (profileRes.data['success'] == true) {
-      final List<dynamic> cashiersRaw = profileRes.data['data']['cashiers'] ?? [];
+    final staffRes = await dio.get('$serverUrl${ApiConstants.storeStaff(store['id'] as String)}');
+
+    if (staffRes.data['success'] == true) {
+      final List<dynamic> cashiersRaw = staffRes.data['data'] ?? [];
       final cashiers = cashiersRaw.map((c) {
         return {
           'id': c['id'],
           'name': c['name'],
           'role': c['role'],
           'pin_hash': c['pin_hash'],
+          'pin_updated_at': c['pin_updated_at'],
+          'failed_attempts': c['failed_attempts'] ?? 0,
+          'locked_until': c['locked_until'],
           'store_id': store['id'],
           'store_name': store['name'],
           'company_name': company['name'],
         };
       }).toList();
 
-      final pinSecurity = ref.read(pinSecurityProvider);
       await pinSecurity.saveCashiers(cashiers);
       await pinSecurity.saveDeviceToken(token);
+      await pinSecurity.saveServerUrl(serverUrl);
       await pinSecurity.saveStoreInfo({
         'id': store['id'],
         'name': store['name'],

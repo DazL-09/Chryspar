@@ -100,9 +100,17 @@ void main() {
       expect(fifthWrong, isNull);
       expect(await securityService.isLockedOut(), isTrue);
 
-      // 4. Attempt while locked out is rejected immediately
+      // 4. Attempt while locked out is rejected immediately (15-minute cooldown)
       final attemptDuringLockout = await securityService.verifyPinOffline('123456');
       expect(attemptDuringLockout, isNull);
+      final remaining = await securityService.getRemainingLockout();
+      expect(remaining.inMinutes, greaterThanOrEqualTo(14));
+
+      // 5. Device fingerprint persists across reads
+      final fp1 = await securityService.getOrCreateDeviceFingerprint();
+      final fp2 = await securityService.getOrCreateDeviceFingerprint();
+      expect(fp1, isNotEmpty);
+      expect(fp2, fp1);
     });
 
     // =========================================================================
