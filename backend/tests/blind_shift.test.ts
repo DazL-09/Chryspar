@@ -1,6 +1,11 @@
 import { request, generateUUID } from './test_helper';
 
-export async function runBlindShiftTests(token: string, storeId: string, productId: string) {
+export async function runBlindShiftTests(
+  token: string,
+  storeId: string,
+  productId: string,
+  deviceFingerprint = ''
+) {
   console.log('\n========================================');
   console.log('--- EXECUTING PILAR 2: BLIND SHIFT RECONCILIATION TESTS ---');
   console.log('========================================');
@@ -49,6 +54,7 @@ export async function runBlindShiftTests(token: string, storeId: string, product
   const syncRes1 = await request('/api/v1/sync/batch', {
     method: 'POST',
     token,
+    headers: { 'X-Device-Fingerprint': deviceFingerprint },
     body: payloadShift1,
   });
 
@@ -112,6 +118,7 @@ export async function runBlindShiftTests(token: string, storeId: string, product
   const syncRes2 = await request('/api/v1/sync/batch', {
     method: 'POST',
     token,
+    headers: { 'X-Device-Fingerprint': deviceFingerprint },
     body: payloadShift2,
   });
 

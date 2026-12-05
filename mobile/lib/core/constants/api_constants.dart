@@ -12,6 +12,9 @@ class ApiConstants {
   static const String loginOwner = '$apiPrefix/auth/login';
   static const String loginCashier = '$apiPrefix/auth/login-cashier';
   static const String storeSyncProfile = '$apiPrefix/auth/store-sync-profile';
+  static const String devicesBind = '$apiPrefix/devices/bind';
+  static String storeStaff(String storeId) => '$apiPrefix/stores/$storeId/staff';
+  static String userById(String userId) => '$apiPrefix/users/$userId';
   static const String syncBatch = '$apiPrefix/sync/batch';
   static const String products = '$apiPrefix/products';
   static const String categories = '$apiPrefix/categories';

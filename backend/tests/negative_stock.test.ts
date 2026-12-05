@@ -1,6 +1,11 @@
 import { request, generateUUID } from './test_helper';
 
-export async function runNegativeStockTests(token: string, storeId: string, categoryId: string) {
+export async function runNegativeStockTests(
+  token: string,
+  storeId: string,
+  categoryId: string,
+  deviceFingerprint = ''
+) {
   console.log('\n========================================');
   console.log('--- EXECUTING PILAR 3: INVENTORY LEDGER & NEGATIVE STOCK TESTS ---');
   console.log('========================================');
@@ -35,6 +40,7 @@ export async function runNegativeStockTests(token: string, storeId: string, cate
   const syncHppRes = await request('/api/v1/sync/batch', {
     method: 'POST',
     token,
+    headers: { 'X-Device-Fingerprint': deviceFingerprint },
     body: {
       shifts: [],
       orders: [
@@ -98,6 +104,7 @@ export async function runNegativeStockTests(token: string, storeId: string, cate
   const syncNegRes = await request('/api/v1/sync/batch', {
     method: 'POST',
     token,
+    headers: { 'X-Device-Fingerprint': deviceFingerprint },
     body: {
       shifts: [],
       orders: [

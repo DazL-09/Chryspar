@@ -8,6 +8,7 @@ router.use(authenticateToken);
 
 router.get('/', getUsers);
 router.post('/', requireRole(['OWNER', 'MANAGER']), createUser);
+router.patch('/:id', requireRole(['OWNER', 'MANAGER']), updateUser);
 router.put('/:id', requireRole(['OWNER', 'MANAGER']), updateUser);
 router.delete('/:id', requireRole(['OWNER']), deleteUser);
 

@@ -5,6 +5,7 @@ import { pool } from '../config/db';
 import { config } from '../config/env';
 import { getFirebaseAuthService } from '../services/firebaseAuthService';
 import { validatePasswordPolicy } from '../utils/passwordPolicy';
+import { verifyPinHash } from '../utils/pinHash';
 import { buildOtpAuthUrl, generateTotpSecret, verifyTotpCode } from '../services/totpService';
 
 export async function onboardOwner(req: Request, res: Response): Promise<void> {
@@ -603,6 +604,7 @@ export async function loginCashier(req: Request, res: Response): Promise<void> {
   try {
     let query = `
       SELECT u.id, u.company_id, u.store_id, u.name, u.role, u.pin_hash, u.is_active,
+             u.failed_attempts, u.locked_until,
              s.name AS store_name, c.name AS company_name
       FROM users u
       JOIN stores s ON s.id = u.store_id
@@ -618,9 +620,25 @@ export async function loginCashier(req: Request, res: Response): Promise<void> {
 
     const result = await pool.query(query, params);
 
+    if (cashier_id && result.rows.length === 1) {
+      const targetUser = result.rows[0];
+      if (targetUser.locked_until && new Date(targetUser.locked_until) > new Date()) {
+        res.status(403).json({
+          success: false,
+          code: 'PIN_LOCKED',
+          message: 'Akun kasir terkunci 15 menit karena 5x kesalahan PIN.',
+          locked_until: targetUser.locked_until,
+        });
+        return;
+      }
+    }
+
     let matchedUser: any = null;
     for (const row of result.rows) {
-      const isMatch = await bcrypt.compare(pinStr, row.pin_hash);
+      if (row.locked_until && new Date(row.locked_until) > new Date()) {
+        continue;
+      }
+      const isMatch = await verifyPinHash(pinStr, row.pin_hash);
       if (isMatch) {
         matchedUser = row;
         break;
@@ -628,8 +646,42 @@ export async function loginCashier(req: Request, res: Response): Promise<void> {
     }
 
     if (!matchedUser) {
+      if (cashier_id && result.rows.length === 1) {
+        const targetUser = result.rows[0];
+        const nextAttempts = (targetUser.failed_attempts || 0) + 1;
+        if (nextAttempts >= 5) {
+          const lockRes = await pool.query(
+            `UPDATE users
+             SET failed_attempts = $1,
+                 locked_until = NOW() + INTERVAL '15 minutes',
+                 updated_at = NOW()
+             WHERE id = $2
+             RETURNING locked_until`,
+            [nextAttempts, targetUser.id]
+          );
+          res.status(403).json({
+            success: false,
+            code: 'PIN_LOCKED',
+            message: 'Akun kasir terkunci 15 menit karena 5x kesalahan PIN.',
+            locked_until: lockRes.rows[0]?.locked_until,
+          });
+          return;
+        }
+        await pool.query(
+          'UPDATE users SET failed_attempts = $1, updated_at = NOW() WHERE id = $2',
+          [nextAttempts, targetUser.id]
+        );
+      }
+
       res.status(401).json({ success: false, message: 'PIN Kasir tidak cocok atau akun tidak aktif' });
       return;
+    }
+
+    if (matchedUser.failed_attempts > 0 || matchedUser.locked_until) {
+      await pool.query(
+        'UPDATE users SET failed_attempts = 0, locked_until = NULL, updated_at = NOW() WHERE id = $1',
+        [matchedUser.id]
+      );
     }
 
     const tokenPayload = {

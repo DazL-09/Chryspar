@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import { pool } from '../config/db';
+import { hashPinArgon2id } from '../utils/pinHash';
 
 export async function getUsers(req: Request, res: Response): Promise<void> {
   const companyId = req.user!.companyId;
@@ -8,7 +9,8 @@ export async function getUsers(req: Request, res: Response): Promise<void> {
   try {
     const result = await pool.query(
       `SELECT u.id, u.name, u.email, u.role, u.is_active, u.created_at,
-              u.store_id, s.name AS store_name
+              u.store_id, s.name AS store_name,
+              u.pin_updated_at, u.failed_attempts, u.locked_until
        FROM users u
        LEFT JOIN stores s ON s.id = u.store_id
        WHERE u.company_id = $1
@@ -41,14 +43,16 @@ export async function createUser(req: Request, res: Response): Promise<void> {
     return;
   }
 
-  // ADR-008: Cashier requires 6-digit PIN
+  // ADR-008: Cashier requires 6-digit PIN hashed via Argon2id
   let pinHash: string | null = null;
+  let pinUpdatedAt: Date | null = null;
   if (role === 'CASHIER' || pin) {
     if (!pin || !/^\d{6}$/.test(pin.toString().trim())) {
       res.status(400).json({ success: false, message: 'PIN Kasir harus berupa 6 digit angka numerik' });
       return;
     }
-    pinHash = await bcrypt.hash(pin.toString().trim(), 10);
+    pinHash = await hashPinArgon2id(pin.toString().trim());
+    pinUpdatedAt = new Date();
   }
 
   // Password hash for manager / owner if email & password are provided
@@ -85,12 +89,11 @@ export async function createUser(req: Request, res: Response): Promise<void> {
        VALUES (
          $1, $2,
          CASE WHEN $8 = 'FIREBASE' THEN 'legacy-' || gen_random_uuid()::text ELSE NULL END,
-         $3, $4, $5, $6,
-         CASE WHEN $6 IS NOT NULL THEN NOW() ELSE NULL END,
+         $3, $4, $5, $6, $9,
          $8, $7, true
        )
-       RETURNING id, name, email, role, store_id, is_active, created_at`,
-      [companyId, targetStoreId, name.trim(), normalizedEmail, passwordHash, pinHash, role, authProvider]
+       RETURNING id, name, email, role, store_id, pin_updated_at, failed_attempts, locked_until, is_active, created_at`,
+      [companyId, targetStoreId, name.trim(), normalizedEmail, passwordHash, pinHash, role, authProvider, pinUpdatedAt]
     );
 
     // Audit log
@@ -114,7 +117,7 @@ export async function createUser(req: Request, res: Response): Promise<void> {
 export async function updateUser(req: Request, res: Response): Promise<void> {
   const companyId = req.user!.companyId;
   const { id } = req.params;
-  const { name, store_id, pin, is_active } = req.body;
+  const { name, store_id, pin, is_active, unlock } = req.body;
 
   try {
     const existingUser = await pool.query('SELECT id, role FROM users WHERE id = $1 AND company_id = $2', [id, companyId]);
@@ -131,9 +134,11 @@ export async function updateUser(req: Request, res: Response): Promise<void> {
         res.status(400).json({ success: false, message: 'PIN harus berupa 6 digit angka numerik' });
         return;
       }
-      const pinHash = await bcrypt.hash(pin.toString().trim(), 10);
+      const pinHash = await hashPinArgon2id(pin.toString().trim());
       params.push(pinHash);
-      pinUpdateClause = `, pin_hash = $${params.length}`;
+      pinUpdateClause = `, pin_hash = $${params.length}, pin_updated_at = NOW(), failed_attempts = 0, locked_until = NULL`;
+    } else if (unlock === true) {
+      pinUpdateClause = `, failed_attempts = 0, locked_until = NULL`;
     }
 
     const queryText = `
@@ -144,7 +149,7 @@ export async function updateUser(req: Request, res: Response): Promise<void> {
           updated_at = NOW()
           ${pinUpdateClause}
       WHERE id = $4 AND company_id = $5
-      RETURNING id, name, email, role, store_id, is_active, updated_at
+      RETURNING id, name, email, role, store_id, pin_updated_at, failed_attempts, locked_until, is_active, updated_at
     `;
 
     const result = await pool.query(queryText, params);

@@ -13,6 +13,7 @@
     "test:e2e": "ts-node-dev --transpile-only src/test_e2e.ts"
   },
   "dependencies": {
+    "@noble/hashes": "^2.4.0",
     "bcryptjs": "^2.4.3",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",

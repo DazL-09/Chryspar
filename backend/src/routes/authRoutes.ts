@@ -11,7 +11,7 @@ import {
   loginCashier,
   getStoreSyncProfile,
 } from '../controllers/authController';
-import { authenticateFirebaseIdentity, authenticateToken } from '../middleware/auth';
+import { authenticateFirebaseIdentity, authenticateToken, requireBoundDevice } from '../middleware/auth';
 
 const router = Router();
 
@@ -21,7 +21,7 @@ router.post('/mfa/verify', authenticateToken, verifyTotpMfa);
 router.post('/register-owner', registerOwner);
 router.post('/login', login);
 router.post('/login-cashier', loginCashier);
-router.get('/store-sync-profile', authenticateToken, getStoreSyncProfile);
+router.get('/store-sync-profile', authenticateToken, requireBoundDevice, getStoreSyncProfile);
 router.post('/refresh', refreshTokenHandler);
 router.post('/logout', authenticateToken, logout);
 router.get('/me', authenticateToken, getMe);
