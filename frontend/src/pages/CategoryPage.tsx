@@ -1,0 +1,156 @@
+import React, { useState, useEffect } from 'react';
+import api from '../api/client';
+import { Tags, Plus, Trash2, CheckCircle, AlertCircle, X } from 'lucide-react';
+
+interface Category {
+  id: string;
+  name: string;
+  product_count: string;
+  created_at: string;
+}
+
+export const CategoryPage: React.FC = () => {
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [name, setName] = useState('');
+  const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  const fetchCategories = async () => {
+    try {
+      setLoading(true);
+      const res = await api.get('/categories');
+      if (res.data.success) {
+        setCategories(res.data.data);
+      }
+    } catch (err: any) {
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchCategories();
+  }, []);
+
+  const handleCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) return;
+
+    try {
+      const res = await api.post('/categories', { name });
+      if (res.data.success) {
+        setMessage({ type: 'success', text: 'Kategori berhasil ditambahkan.' });
+        setName('');
+        fetchCategories();
+      }
+    } catch (err: any) {
+      setMessage({ type: 'error', text: err.response?.data?.message || 'Gagal membuat kategori.' });
+    }
+  };
+
+  const handleDelete = async (cat: Category) => {
+    if (!window.confirm(`Yakin ingin menghapus kategori "${cat.name}"?`)) return;
+
+    try {
+      const res = await api.delete(`/categories/${cat.id}`);
+      if (res.data.success) {
+        setMessage({ type: 'success', text: 'Kategori berhasil dihapus.' });
+        fetchCategories();
+      }
+    } catch (err: any) {
+      setMessage({ type: 'error', text: err.response?.data?.message || 'Gagal menghapus kategori.' });
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold text-gray-900 tracking-tight">Kategori Produk</h1>
+        <p className="text-sm text-gray-500">Kelompokkan produk ke dalam kategori untuk mempermudah pencarian kasir.</p>
+      </div>
+
+      {message && (
+        <div
+          className={`p-4 rounded-xl flex items-center justify-between text-sm ${
+            message.type === 'success' ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-800'
+          }`}
+        >
+          <div className="flex items-center space-x-2">
+            {message.type === 'success' ? <CheckCircle className="w-5 h-5 text-emerald-600" /> : <AlertCircle className="w-5 h-5 text-red-600" />}
+            <span>{message.text}</span>
+          </div>
+          <button onClick={() => setMessage(null)} className="text-gray-400 hover:text-gray-600">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm h-fit">
+          <h2 className="text-base font-bold text-gray-900 mb-3 flex items-center">
+            <Plus className="w-4 h-4 mr-1.5 text-emerald-600" /> Tambah Kategori
+          </h2>
+          <form onSubmit={handleCreate} className="space-y-4">
+            <div>
+              <label className="block text-xs font-semibold uppercase text-gray-700">Nama Kategori *</label>
+              <input
+                type="text"
+                required
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Contoh: Makanan, Minuman, Snack"
+                className="mt-1 block w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-emerald-500 focus:border-emerald-500"
+              />
+            </div>
+            <button
+              type="submit"
+              className="w-full py-2 px-4 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-semibold shadow-sm transition-colors"
+            >
+              Simpan Kategori
+            </button>
+          </form>
+        </div>
+
+        <div className="md:col-span-2 bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+          <table className="min-w-full divide-y divide-gray-200 text-left text-sm">
+            <thead className="bg-gray-50 text-gray-600 font-semibold uppercase text-xs">
+              <tr>
+                <th className="px-6 py-3.5">Nama Kategori</th>
+                <th className="px-6 py-3.5">Jumlah Produk</th>
+                <th className="px-6 py-3.5 text-right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-200">
+              {loading ? (
+                <tr>
+                  <td colSpan={3} className="text-center py-8 text-gray-500">Memuat kategori...</td>
+                </tr>
+              ) : categories.length === 0 ? (
+                <tr>
+                  <td colSpan={3} className="text-center py-8 text-gray-400">Belum ada kategori yang dibuat.</td>
+                </tr>
+              ) : (
+                categories.map((c) => (
+                  <tr key={c.id} className="hover:bg-slate-50 transition-colors">
+                    <td className="px-6 py-4 font-semibold text-gray-900">{c.name}</td>
+                    <td className="px-6 py-4 text-gray-600">{c.product_count} produk terdaftar</td>
+                    <td className="px-6 py-4 text-right">
+                      <button
+                        onClick={() => handleDelete(c)}
+                        title="Hapus Kategori"
+                        className="p-1.5 text-red-600 hover:bg-red-50 rounded-md transition-colors"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+};

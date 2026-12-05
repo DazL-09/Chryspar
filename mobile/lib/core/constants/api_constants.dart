@@ -1,0 +1,13 @@
+class ApiConstants {
+  // Point to local machine / docker host. For Linux/web: http://localhost:8000
+  // For Android Emulator: http://10.0.2.2:8000
+  static const String defaultBaseUrl = 'http://localhost:8000';
+  static const String apiPrefix = '/api/v1';
+
+  static const String loginOwner = '$apiPrefix/auth/login';
+  static const String loginCashier = '$apiPrefix/auth/login-cashier';
+  static const String storeSyncProfile = '$apiPrefix/auth/store-sync-profile';
+  static const String syncBatch = '$apiPrefix/sync/batch';
+  static const String products = '$apiPrefix/products';
+  static const String categories = '$apiPrefix/categories';
+}

@@ -1,0 +1,185 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../data/local/database.dart';
+import '../../data/repositories/sync_repository.dart';
+import '../../core/security/pin_security_service.dart';
+
+// Database Provider
+final databaseProvider = Provider<AppDatabase>((ref) {
+  final db = AppDatabase();
+  ref.onDispose(() => db.close());
+  return db;
+});
+
+// Security Provider
+final pinSecurityProvider = Provider<PinSecurityService>((ref) {
+  return PinSecurityService();
+});
+
+// Sync Repository Provider
+final syncRepositoryProvider = Provider<SyncRepository>((ref) {
+  final db = ref.watch(databaseProvider);
+  return SyncRepository(database: db);
+});
+
+// Auth & Cashier State
+class CashierState {
+  final String? id;
+  final String? name;
+  final String? role;
+  final String? storeId;
+  final String? storeName;
+  final String? companyName;
+  final String? token;
+  final bool isAuthenticated;
+
+  const CashierState({
+    this.id,
+    this.name,
+    this.role,
+    this.storeId,
+    this.storeName,
+    this.companyName,
+    this.token,
+    this.isAuthenticated = false,
+  });
+
+  CashierState copyWith({
+    String? id,
+    String? name,
+    String? role,
+    String? storeId,
+    String? storeName,
+    String? companyName,
+    String? token,
+    bool? isAuthenticated,
+  }) {
+    return CashierState(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      role: role ?? this.role,
+      storeId: storeId ?? this.storeId,
+      storeName: storeName ?? this.storeName,
+      companyName: companyName ?? this.companyName,
+      token: token ?? this.token,
+      isAuthenticated: isAuthenticated ?? this.isAuthenticated,
+    );
+  }
+}
+
+class CashierNotifier extends Notifier<CashierState> {
+  @override
+  CashierState build() => const CashierState();
+
+  void setLoggedInCashier({
+    required String id,
+    required String name,
+    required String role,
+    required String storeId,
+    required String storeName,
+    required String companyName,
+    String? token,
+  }) {
+    state = CashierState(
+      id: id,
+      name: name,
+      role: role,
+      storeId: storeId,
+      storeName: storeName,
+      companyName: companyName,
+      token: token,
+      isAuthenticated: true,
+    );
+  }
+
+  void logout() {
+    state = const CashierState();
+  }
+}
+
+final cashierProvider = NotifierProvider<CashierNotifier, CashierState>(CashierNotifier.new);
+
+// Active Shift Notifier
+class ActiveShiftNotifier extends Notifier<LocalShift?> {
+  @override
+  LocalShift? build() {
+    _loadActive();
+    return null;
+  }
+
+  Future<void> _loadActive() async {
+    final db = ref.read(databaseProvider);
+    state = await db.getActiveShift();
+  }
+
+  Future<void> refreshActiveShift() async {
+    final db = ref.read(databaseProvider);
+    state = await db.getActiveShift();
+  }
+}
+
+final activeShiftProvider = NotifierProvider<ActiveShiftNotifier, LocalShift?>(ActiveShiftNotifier.new);
+
+// Cart Item Model
+class CartItem {
+  final LocalProduct product;
+  final int quantity;
+
+  CartItem({required this.product, required this.quantity});
+
+  BigInt get subtotal => product.sellingPrice * BigInt.from(quantity);
+
+  CartItem copyWith({int? quantity}) {
+    return CartItem(
+      product: product,
+      quantity: quantity ?? this.quantity,
+    );
+  }
+}
+
+// Cart Notifier
+class CartNotifier extends Notifier<Map<String, CartItem>> {
+  @override
+  Map<String, CartItem> build() => {};
+
+  void addProduct(LocalProduct product) {
+    final current = state[product.id];
+    if (current == null) {
+      state = {...state, product.id: CartItem(product: product, quantity: 1)};
+    } else {
+      state = {
+        ...state,
+        product.id: current.copyWith(quantity: current.quantity + 1),
+      };
+    }
+  }
+
+  void updateQuantity(String productId, int quantity) {
+    if (quantity <= 0) {
+      final copy = Map<String, CartItem>.from(state);
+      copy.remove(productId);
+      state = copy;
+    } else {
+      final current = state[productId];
+      if (current != null) {
+        state = {
+          ...state,
+          productId: current.copyWith(quantity: quantity),
+        };
+      }
+    }
+  }
+
+  void clear() {
+    state = {};
+  }
+
+  BigInt get totalAmount {
+    var total = BigInt.zero;
+    for (final item in state.values) {
+      total += item.subtotal;
+    }
+    return total;
+  }
+}
+
+final cartProvider = NotifierProvider<CartNotifier, Map<String, CartItem>>(CartNotifier.new);

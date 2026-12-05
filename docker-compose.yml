@@ -1,0 +1,39 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: chryspar-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgrespassword
+      POSTGRES_DB: chryspar
+    ports:
+      - "5432:5432"
+    volumes:
+      - chryspar_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d chryspar"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: chryspar-app
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      - NODE_ENV=production
+      - PORT=8000
+      - DATABASE_URL=postgresql://postgres:postgrespassword@db:5432/chryspar?sslmode=disable
+      - JWT_SECRET=chryspar_production_jwt_secret_key_2026
+      - JWT_REFRESH_SECRET=chryspar_production_refresh_jwt_key_2026
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  chryspar_pgdata:

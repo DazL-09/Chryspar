@@ -1,0 +1,167 @@
+import 'dart:convert';
+import 'package:bcrypt/bcrypt.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
+class PinSecurityService {
+  final FlutterSecureStorage? _storage;
+  final Map<String, String>? _inMemory;
+
+  static const String _keyCashiers = 'chryspar_cashiers_json';
+  static const String _keyFailedAttempts = 'chryspar_failed_attempts';
+  static const String _keyLockoutUntil = 'chryspar_lockout_until';
+  static const String _keyDeviceToken = 'chryspar_device_token';
+  static const String _keyStoreInfo = 'chryspar_store_info';
+  static const int maxFailedAttempts = 5;
+  static const Duration lockoutDuration = Duration(minutes: 5);
+
+  PinSecurityService({FlutterSecureStorage? storage, Map<String, String>? inMemory})
+      : _storage = inMemory != null ? null : (storage ?? const FlutterSecureStorage()),
+        _inMemory = inMemory;
+
+  Future<void> _write(String key, String value) async {
+    if (_inMemory != null) {
+      _inMemory[key] = value;
+    } else {
+      await _storage!.write(key: key, value: value);
+    }
+  }
+
+  Future<String?> _read(String key) async {
+    if (_inMemory != null) {
+      return _inMemory[key];
+    }
+    return await _storage!.read(key: key);
+  }
+
+  Future<void> _delete(String key) async {
+    if (_inMemory != null) {
+      _inMemory.remove(key);
+    } else {
+      await _storage!.delete(key: key);
+    }
+  }
+
+  /// Save persistent device/store JWT token
+  Future<void> saveDeviceToken(String token) async {
+    await _write(_keyDeviceToken, token);
+  }
+
+  /// Get persistent device/store JWT token
+  Future<String?> getDeviceToken() async {
+    return await _read(_keyDeviceToken);
+  }
+
+  /// Save store info
+  Future<void> saveStoreInfo(Map<String, dynamic> info) async {
+    await _write(_keyStoreInfo, jsonEncode(info));
+  }
+
+  /// Get store info
+  Future<Map<String, dynamic>?> getStoreInfo() async {
+    final raw = await _read(_keyStoreInfo);
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      return jsonDecode(raw) as Map<String, dynamic>;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Save active cashiers list securely for offline verification (ADR-008)
+  Future<void> saveCashiers(List<Map<String, dynamic>> cashiers) async {
+    final encoded = jsonEncode(cashiers);
+    await _write(_keyCashiers, encoded);
+  }
+
+  /// Get active cached cashiers
+  Future<List<Map<String, dynamic>>> getCashiers() async {
+    final raw = await _read(_keyCashiers);
+    if (raw == null || raw.isEmpty) return [];
+    try {
+      final List<dynamic> list = jsonDecode(raw);
+      return list.map((e) => Map<String, dynamic>.from(e)).toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  /// Check if the terminal is currently locked out
+  Future<bool> isLockedOut() async {
+    final lockoutStr = await _read(_keyLockoutUntil);
+    if (lockoutStr == null) return false;
+    final lockoutUntil = DateTime.tryParse(lockoutStr);
+    if (lockoutUntil == null) return false;
+
+    if (DateTime.now().isBefore(lockoutUntil)) {
+      return true;
+    } else {
+      // Lockout expired, reset counters
+      await resetFailedAttempts();
+      return false;
+    }
+  }
+
+  /// Get remaining lockout duration
+  Future<Duration> getRemainingLockout() async {
+    final lockoutStr = await _read(_keyLockoutUntil);
+    if (lockoutStr == null) return Duration.zero;
+    final lockoutUntil = DateTime.tryParse(lockoutStr);
+    if (lockoutUntil == null) return Duration.zero;
+
+    final diff = lockoutUntil.difference(DateTime.now());
+    return diff.isNegative ? Duration.zero : diff;
+  }
+
+  /// Get failed attempt count
+  Future<int> getFailedAttempts() async {
+    final raw = await _read(_keyFailedAttempts);
+    return int.tryParse(raw ?? '0') ?? 0;
+  }
+
+  /// Increment failed attempt count, trigger lockout if reaches 5
+  Future<int> registerFailedAttempt() async {
+    final current = await getFailedAttempts();
+    final next = current + 1;
+    await _write(_keyFailedAttempts, next.toString());
+
+    if (next >= maxFailedAttempts) {
+      final lockoutUntil = DateTime.now().add(lockoutDuration);
+      await _write(_keyLockoutUntil, lockoutUntil.toIso8601String());
+    }
+    return next;
+  }
+
+  /// Reset failed attempts upon successful PIN input
+  Future<void> resetFailedAttempts() async {
+    await _delete(_keyFailedAttempts);
+    await _delete(_keyLockoutUntil);
+  }
+
+  /// Verify 6-digit PIN against cached offline cashier records
+  /// Returns the matched Cashier profile if valid, or null if invalid.
+  Future<Map<String, dynamic>?> verifyPinOffline(String pin) async {
+    if (await isLockedOut()) {
+      return null;
+    }
+
+    final cashiers = await getCashiers();
+    for (final cashier in cashiers) {
+      final pinHash = cashier['pin_hash'] as String?;
+      if (pinHash != null && pinHash.isNotEmpty) {
+        try {
+          final isMatch = BCrypt.checkpw(pin, pinHash);
+          if (isMatch) {
+            await resetFailedAttempts();
+            return cashier;
+          }
+        } catch (_) {
+          // If bcrypt fails format or salt
+        }
+      }
+    }
+
+    // No match -> record failure
+    await registerFailedAttempt();
+    return null;
+  }
+}

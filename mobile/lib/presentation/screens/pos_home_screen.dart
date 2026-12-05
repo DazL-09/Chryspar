@@ -1,0 +1,370 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/utils/currency_formatter.dart';
+import '../../data/local/database.dart';
+import '../providers/app_providers.dart';
+import 'checkout_dialog.dart';
+import 'pin_lock_screen.dart';
+import 'shift_modal.dart';
+import 'sync_status_sheet.dart';
+
+class PosHomeScreen extends ConsumerStatefulWidget {
+  const PosHomeScreen({super.key});
+
+  @override
+  ConsumerState<PosHomeScreen> createState() => _PosHomeScreenState();
+}
+
+class _PosHomeScreenState extends ConsumerState<PosHomeScreen> {
+  String _searchQuery = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final cashier = ref.watch(cashierProvider);
+    final activeShift = ref.watch(activeShiftProvider);
+    final cart = ref.watch(cartProvider);
+    final totalAmount = ref.watch(cartProvider.notifier).totalAmount;
+    final db = ref.watch(databaseProvider);
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(cashier.storeName ?? 'Chryspar POS', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+            Text(
+              'Kasir: ${cashier.name ?? "Staf"} • Shift: ${activeShift != null ? "TERBUKA" : "BELUM BUKA"}',
+              style: TextStyle(
+                fontSize: 12,
+                color: activeShift != null ? AppTheme.primaryEmerald : Colors.red,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          // Shift button
+          TextButton.icon(
+            onPressed: () {
+              showDialog(
+                context: context,
+                builder: (_) => ShiftModal(isOpening: activeShift == null),
+              );
+            },
+            icon: Icon(
+              activeShift == null ? Icons.lock_open : Icons.lock_outline,
+              size: 18,
+              color: activeShift == null ? AppTheme.primaryEmerald : AppTheme.accentAmber,
+            ),
+            label: Text(
+              activeShift == null ? 'Buka Shift' : 'Tutup Shift',
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                color: activeShift == null ? AppTheme.primaryEmerald : AppTheme.accentAmber,
+              ),
+            ),
+          ),
+
+          // Sync indicator
+          StreamBuilder<List<SyncOutboxData>>(
+            stream: (db.select(db.syncOutbox)..where((tbl) => tbl.status.equals('PENDING'))).watch(),
+            builder: (context, snapshot) {
+              final count = snapshot.data?.length ?? 0;
+              return IconButton(
+                tooltip: 'Status Sinkronisasi',
+                onPressed: () {
+                  showModalBottomSheet(
+                    context: context,
+                    builder: (_) => const SyncStatusSheet(),
+                  );
+                },
+                icon: Badge(
+                  label: Text('$count'),
+                  isLabelVisible: count > 0,
+                  backgroundColor: AppTheme.accentAmber,
+                  child: const Icon(Icons.sync),
+                ),
+              );
+            },
+          ),
+
+          // Lock screen
+          IconButton(
+            tooltip: 'Kunci Layar (PIN)',
+            icon: const Icon(Icons.lock),
+            onPressed: () {
+              ref.read(cashierProvider.notifier).logout();
+              Navigator.of(context).pushReplacement(
+                MaterialPageRoute(builder: (_) => const PinLockScreen()),
+              );
+            },
+          ),
+        ],
+      ),
+      body: Row(
+        children: [
+          // Left Area: Catalog & Product Search
+          Expanded(
+            flex: 6,
+            child: Column(
+              children: [
+                // Search Bar
+                Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: TextField(
+                    decoration: InputDecoration(
+                      hintText: 'Cari nama produk atau scan barcode...',
+                      prefixIcon: const Icon(Icons.search),
+                      suffixIcon: _searchQuery.isNotEmpty
+                          ? IconButton(
+                              icon: const Icon(Icons.clear),
+                              onPressed: () => setState(() => _searchQuery = ''),
+                            )
+                          : null,
+                      filled: true,
+                      fillColor: Colors.white,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: const BorderSide(color: AppTheme.slateBorder),
+                      ),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+                    ),
+                    onChanged: (val) => setState(() => _searchQuery = val.trim().toLowerCase()),
+                  ),
+                ),
+
+                // Products Stream Grid
+                Expanded(
+                  child: StreamBuilder<List<LocalProduct>>(
+                    stream: db.select(db.localProducts).watch(),
+                    builder: (context, snapshot) {
+                      if (!snapshot.hasData) {
+                        return const Center(child: CircularProgressIndicator());
+                      }
+
+                      var products = snapshot.data!;
+                      if (_searchQuery.isNotEmpty) {
+                        products = products.where((p) {
+                          final matchName = p.name.toLowerCase().contains(_searchQuery);
+                          final matchBarcode = p.barcode?.toLowerCase().contains(_searchQuery) ?? false;
+                          return matchName || matchBarcode;
+                        }).toList();
+                      }
+
+                      if (products.isEmpty) {
+                        return Center(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: const [
+                              Icon(Icons.inventory_2_outlined, size: 48, color: AppTheme.slateMuted),
+                              SizedBox(height: 8),
+                              Text('Belum ada produk di database lokal.', style: TextStyle(color: AppTheme.slateMuted)),
+                            ],
+                          ),
+                        );
+                      }
+
+                      return GridView.builder(
+                        padding: const EdgeInsets.all(12),
+                        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                          maxCrossAxisExtent: 180,
+                          childAspectRatio: 0.85,
+                          crossAxisSpacing: 10,
+                          mainAxisSpacing: 10,
+                        ),
+                        itemCount: products.length,
+                        itemBuilder: (context, index) {
+                          final product = products[index];
+                          return InkWell(
+                            onTap: () {
+                              ref.read(cartProvider.notifier).addProduct(product);
+                            },
+                            borderRadius: BorderRadius.circular(12),
+                            child: Card(
+                              child: Padding(
+                                padding: const EdgeInsets.all(10),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Container(
+                                      height: 50,
+                                      width: double.infinity,
+                                      decoration: BoxDecoration(
+                                        color: AppTheme.emeraldSurface,
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      child: const Icon(Icons.shopping_bag_outlined, color: AppTheme.primaryEmerald),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      product.name,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                                    ),
+                                    const Spacer(),
+                                    Text(
+                                      CurrencyFormatter.format(product.sellingPrice.toInt()),
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        color: AppTheme.primaryEmerald,
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                    Text(
+                                      'Stok: ${product.currentStock}',
+                                      style: const TextStyle(fontSize: 10, color: AppTheme.slateMuted),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // Vertical divider
+          const VerticalDivider(width: 1, color: AppTheme.slateBorder),
+
+          // Right Area: Cart Sidebar
+          Expanded(
+            flex: 4,
+            child: Container(
+              color: Colors.white,
+              child: Column(
+                children: [
+                  // Cart header
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                    decoration: const BoxDecoration(
+                      border: Border(bottom: BorderSide(color: AppTheme.slateBorder)),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'Keranjang Belanja',
+                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: AppTheme.slateDark),
+                        ),
+                        if (cart.isNotEmpty)
+                          TextButton(
+                            onPressed: () => ref.read(cartProvider.notifier).clear(),
+                            child: const Text('Kosongkan', style: TextStyle(color: Colors.red, fontSize: 12)),
+                          ),
+                      ],
+                    ),
+                  ),
+
+                  // Cart items list
+                  Expanded(
+                    child: cart.isEmpty
+                        ? Center(
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: const [
+                                Icon(Icons.shopping_cart_outlined, size: 48, color: AppTheme.slateMuted),
+                                SizedBox(height: 8),
+                                Text('Keranjang masih kosong', style: TextStyle(color: AppTheme.slateMuted)),
+                              ],
+                            ),
+                          )
+                        : ListView.separated(
+                            padding: const EdgeInsets.all(12),
+                            itemCount: cart.length,
+                            separatorBuilder: (_, _) => const Divider(height: 12),
+                            itemBuilder: (context, index) {
+                              final item = cart.values.elementAt(index);
+                              return Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(item.product.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                                        Text(
+                                          CurrencyFormatter.format(item.product.sellingPrice.toInt()),
+                                          style: const TextStyle(fontSize: 12, color: AppTheme.slateMuted),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Row(
+                                    children: [
+                                      IconButton(
+                                        icon: const Icon(Icons.remove_circle_outline, size: 20),
+                                        onPressed: () {
+                                          ref.read(cartProvider.notifier).updateQuantity(item.product.id, item.quantity - 1);
+                                        },
+                                      ),
+                                      Text('${item.quantity}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                                      IconButton(
+                                        icon: const Icon(Icons.add_circle_outline, size: 20),
+                                        onPressed: () {
+                                          ref.read(cartProvider.notifier).updateQuantity(item.product.id, item.quantity + 1);
+                                        },
+                                      ),
+                                    ],
+                                  ),
+                                  Text(
+                                    CurrencyFormatter.format(item.subtotal.toInt()),
+                                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                                  ),
+                                ],
+                              );
+                            },
+                          ),
+                  ),
+
+                  // Cart total & checkout button
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: const BoxDecoration(
+                      color: Colors.white,
+                      border: Border(top: BorderSide(color: AppTheme.slateBorder)),
+                    ),
+                    child: Column(
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Text('Total Pembayaran:', style: TextStyle(fontSize: 14, color: AppTheme.slateMuted)),
+                            Text(
+                              CurrencyFormatter.format(totalAmount.toInt()),
+                              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: AppTheme.primaryEmerald),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          width: double.infinity,
+                          child: ElevatedButton(
+                            onPressed: cart.isEmpty
+                                ? null
+                                : () {
+                                    showDialog(
+                                      context: context,
+                                      builder: (_) => const CheckoutDialog(),
+                                    );
+                                  },
+                            child: const Text('Bayar Sekarang'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

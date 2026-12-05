@@ -1,0 +1,74 @@
+import 'dart:io';
+import 'package:drift/drift.dart';
+import 'package:drift/native.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:path/path.dart' as p;
+
+import 'tables.dart';
+
+part 'database.g.dart';
+
+@DriftDatabase(tables: [
+  LocalProducts,
+  LocalShifts,
+  LocalOrders,
+  LocalOrderItems,
+  SyncOutbox,
+])
+class AppDatabase extends _$AppDatabase {
+  AppDatabase([QueryExecutor? e]) : super(e ?? _openConnection());
+
+  @override
+  int get schemaVersion => 1;
+
+  static LazyDatabase _openConnection() {
+    return LazyDatabase(() async {
+      final dbFolder = await getApplicationDocumentsDirectory();
+      final file = File(p.join(dbFolder.path, 'chryspar_local.sqlite'));
+      return NativeDatabase.createInBackground(file);
+    });
+  }
+
+  // --- Convenience Helpers ---
+
+  /// Insert or replace products from server sync
+  Future<void> upsertProducts(List<LocalProduct> products) async {
+    await batch((b) {
+      b.insertAllOnConflictUpdate(localProducts, products);
+    });
+  }
+
+  /// Get pending outbox records
+  Future<List<SyncOutboxData>> getPendingOutbox() {
+    return (select(syncOutbox)
+          ..where((tbl) => tbl.status.equals('PENDING'))
+          ..orderBy([(tbl) => OrderingTerm.asc(tbl.createdAt)]))
+        .get();
+  }
+
+  /// Delete outbox record after accepted/duplicate from server
+  Future<int> removeOutboxRecord(String recordId) {
+    return (delete(syncOutbox)..where((tbl) => tbl.recordId.equals(recordId))).go();
+  }
+
+  /// Mark order as synced
+  Future<void> markOrderSynced(String orderId) {
+    return (update(localOrders)..where((tbl) => tbl.id.equals(orderId)))
+        .write(const LocalOrdersCompanion(isSynced: Value(true)));
+  }
+
+  /// Mark shift as synced
+  Future<void> markShiftSynced(String shiftId) {
+    return (update(localShifts)..where((tbl) => tbl.id.equals(shiftId)))
+        .write(const LocalShiftsCompanion(isSynced: Value(true)));
+  }
+
+  /// Get currently active open shift
+  Future<LocalShift?> getActiveShift() {
+    return (select(localShifts)
+          ..where((tbl) => tbl.status.equals('OPEN'))
+          ..orderBy([(tbl) => OrderingTerm.desc(tbl.openedAt)])
+          ..limit(1))
+        .getSingleOrNull();
+  }
+}

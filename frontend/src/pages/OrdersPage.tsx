@@ -1,0 +1,464 @@
+import React, { useState, useEffect } from 'react';
+import api from '../api/client';
+import {
+  ShoppingBag,
+  Search,
+  RefreshCw,
+  Eye,
+  Ban,
+  CheckCircle,
+  AlertCircle,
+  AlertTriangle,
+  X,
+  CreditCard,
+  User,
+  Store,
+  Calendar,
+} from 'lucide-react';
+
+interface OrderItem {
+  id: string;
+  invoice_number: string;
+  store_name: string;
+  cashier_name: string;
+  total_amount: number;
+  total_cogs: number;
+  payment_method: string;
+  status: 'COMPLETED' | 'VOID' | 'VOIDED';
+  needs_review: boolean;
+  void_reason: string | null;
+  void_at: string | null;
+  created_at: string;
+  item_count: number;
+}
+
+export const OrdersPage: React.FC = () => {
+  const [orders, setOrders] = useState<OrderItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [selectedOrder, setSelectedOrder] = useState<any | null>(null);
+  const [showDetailModal, setShowDetailModal] = useState(false);
+  const [showVoidModal, setShowVoidModal] = useState(false);
+  const [voidReason, setVoidReason] = useState('');
+  const [voidLoading, setVoidLoading] = useState(false);
+  const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  const fetchOrders = async () => {
+    try {
+      setLoading(true);
+      const params: any = {};
+      if (search) params.search = search;
+      if (statusFilter) params.status = statusFilter;
+
+      const res = await api.get('/orders', { params });
+      if (res.data.success) {
+        setOrders(res.data.data);
+      }
+    } catch (err: any) {
+      console.error('Error fetching orders:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchOrders();
+  }, [statusFilter]);
+
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    fetchOrders();
+  };
+
+  const viewOrderDetail = async (order: OrderItem) => {
+    try {
+      const res = await api.get(`/orders/${order.id}`);
+      if (res.data.success) {
+        setSelectedOrder(res.data.data);
+        setShowDetailModal(true);
+      }
+    } catch (err) {
+      console.error('Failed to get order details:', err);
+    }
+  };
+
+  const openVoidModal = (order: OrderItem) => {
+    setSelectedOrder(order);
+    setVoidReason('');
+    setShowVoidModal(true);
+  };
+
+  const handleVoidSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedOrder) return;
+
+    try {
+      setVoidLoading(true);
+      const res = await api.post(`/orders/${selectedOrder.id}/void`, {
+        reason: voidReason || 'Pembatalan transaksi oleh Owner',
+      });
+
+      if (res.data.success) {
+        setMessage({ type: 'success', text: res.data.message });
+        setShowVoidModal(false);
+        fetchOrders();
+      }
+    } catch (err: any) {
+      setMessage({
+        type: 'error',
+        text: err.response?.data?.message || 'Gagal membatalkan pesanan',
+      });
+    } finally {
+      setVoidLoading(false);
+    }
+  };
+
+  const formatRupiah = (val: number | null | undefined) => {
+    if (val === null || val === undefined) return '-';
+    return new Intl.NumberFormat('id-ID', {
+      style: 'currency',
+      currency: 'IDR',
+      maximumFractionDigits: 0,
+    }).format(val);
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 flex items-center gap-2">
+            <ShoppingBag className="w-6 h-6 text-emerald-600" />
+            Riwayat Pesanan & Transaksi Kasir
+          </h1>
+          <p className="text-sm text-slate-500 mt-1">
+            Data pesanan hasil sinkronisasi batch offline-first kasir dan otorisasi Void Order (ADR-007)
+          </p>
+        </div>
+        <button
+          onClick={fetchOrders}
+          disabled={loading}
+          className="inline-flex items-center px-3.5 py-2 border border-slate-300 rounded-lg shadow-sm text-sm font-medium text-slate-700 bg-white hover:bg-slate-50"
+        >
+          <RefreshCw className={`w-4 h-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
+          Muat Ulang
+        </button>
+      </div>
+
+      {/* Alert Notification */}
+      {message && (
+        <div
+          className={`p-4 rounded-xl border flex items-center justify-between ${
+            message.type === 'success'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+              : 'bg-red-50 border-red-200 text-red-800'
+          }`}
+        >
+          <div className="flex items-center space-x-2 text-sm">
+            {message.type === 'success' ? (
+              <CheckCircle className="w-5 h-5 text-emerald-600 flex-shrink-0" />
+            ) : (
+              <AlertCircle className="w-5 h-5 text-red-600 flex-shrink-0" />
+            )}
+            <span>{message.text}</span>
+          </div>
+          <button
+            onClick={() => setMessage(null)}
+            className="text-slate-400 hover:text-slate-600 p-1"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Filter and Search Toolbar */}
+      <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-3">
+        <form onSubmit={handleSearchSubmit} className="flex-1 w-full sm:max-w-md relative">
+          <input
+            type="text"
+            placeholder="Cari nomor invoice (misal: INV/2026...)..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="w-full pl-9 pr-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+          />
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+        </form>
+
+        <div className="flex items-center space-x-2 w-full sm:w-auto">
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="text-sm border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+          >
+            <option value="">Semua Status</option>
+            <option value="COMPLETED">Selesai (COMPLETED)</option>
+            <option value="VOIDED">Dibatalkan (VOIDED)</option>
+          </select>
+        </div>
+      </div>
+
+      {/* Orders Table */}
+      <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
+            <thead className="bg-slate-50 text-slate-600 uppercase text-xs font-semibold">
+              <tr>
+                <th className="px-5 py-3">No. Invoice</th>
+                <th className="px-5 py-3">Waktu Transaksi</th>
+                <th className="px-5 py-3">Kasir & Toko</th>
+                <th className="px-5 py-3">Metode Bayar</th>
+                <th className="px-5 py-3 text-right">Nilai Transaksi</th>
+                <th className="px-5 py-3 text-center">Status</th>
+                <th className="px-5 py-3 text-center">Anomali Stok</th>
+                <th className="px-5 py-3 text-right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {loading ? (
+                <tr>
+                  <td colSpan={8} className="px-5 py-12 text-center text-slate-400">
+                    <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-emerald-500" />
+                    Memuat data transaksi pesanan...
+                  </td>
+                </tr>
+              ) : orders.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="px-5 py-12 text-center text-slate-400">
+                    Tidak ada pesanan yang sesuai filter.
+                  </td>
+                </tr>
+              ) : (
+                orders.map((o) => {
+                  const isVoided = o.status === 'VOID' || o.status === 'VOIDED';
+
+                  return (
+                    <tr key={o.id} className="hover:bg-slate-50/80 transition-colors">
+                      <td className="px-5 py-4">
+                        <div className="font-mono font-semibold text-slate-900">{o.invoice_number}</div>
+                        <div className="text-xs text-slate-400 mt-0.5">{o.item_count} macam barang</div>
+                      </td>
+                      <td className="px-5 py-4 text-xs text-slate-600">
+                        {new Date(o.created_at).toLocaleDateString('id-ID', {
+                          day: '2-digit',
+                          month: 'short',
+                          year: 'numeric',
+                        })}{' '}
+                        {new Date(o.created_at).toLocaleTimeString('id-ID', {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </td>
+                      <td className="px-5 py-4">
+                        <div className="text-xs font-medium text-slate-800">{o.cashier_name || 'Kasir Offline'}</div>
+                        <div className="text-xs text-slate-400">{o.store_name}</div>
+                      </td>
+                      <td className="px-5 py-4">
+                        <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-slate-100 text-slate-700">
+                          <CreditCard className="w-3 h-3 mr-1 text-slate-400" />
+                          {o.payment_method}
+                        </span>
+                      </td>
+                      <td className="px-5 py-4 text-right font-mono font-bold text-slate-900">
+                        {formatRupiah(o.total_amount)}
+                      </td>
+                      <td className="px-5 py-4 text-center">
+                        {isVoided ? (
+                          <span className="px-2 py-0.5 rounded text-xs font-semibold bg-red-100 text-red-700 border border-red-200">
+                            VOIDED
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded text-xs font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                            COMPLETED
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-5 py-4 text-center">
+                        {o.needs_review ? (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">
+                            <AlertTriangle className="w-3 h-3 mr-1 text-amber-600" />
+                            Stok Minus
+                          </span>
+                        ) : (
+                          <span className="text-xs text-slate-400">-</span>
+                        )}
+                      </td>
+                      <td className="px-5 py-4 text-right space-x-2">
+                        <button
+                          onClick={() => viewOrderDetail(o)}
+                          className="text-xs font-medium text-emerald-600 hover:text-emerald-700 hover:underline"
+                        >
+                          Detail
+                        </button>
+                        {!isVoided && (
+                          <button
+                            onClick={() => openVoidModal(o)}
+                            className="text-xs font-medium text-red-600 hover:text-red-700 bg-red-50 hover:bg-red-100 px-2 py-1 rounded"
+                          >
+                            Void Order
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Modal Detail Order */}
+      {showDetailModal && selectedOrder && (
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl border border-slate-200 animate-in fade-in zoom-in-95">
+            <div className="flex justify-between items-center pb-4 border-b border-slate-100">
+              <div>
+                <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                  <ShoppingBag className="w-5 h-5 text-emerald-600" />
+                  Detail Pesanan #{selectedOrder.invoice_number}
+                </h3>
+                <span className="text-xs text-slate-400">
+                  {new Date(selectedOrder.created_at).toLocaleString('id-ID')}
+                </span>
+              </div>
+              <button
+                onClick={() => setShowDetailModal(false)}
+                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="py-4 space-y-3 text-sm">
+              <div className="bg-slate-50 p-3 rounded-lg text-xs space-y-1">
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Cabang:</span>
+                  <span className="font-semibold text-slate-800">{selectedOrder.store_name}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Kasir:</span>
+                  <span className="font-semibold text-slate-800">{selectedOrder.cashier_name || 'Kasir Offline'}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Status:</span>
+                  <span className="font-semibold">{selectedOrder.status}</span>
+                </div>
+                {selectedOrder.void_reason && (
+                  <div className="text-red-600 pt-1 border-t border-slate-200">
+                    Alasan Void: <strong>{selectedOrder.void_reason}</strong>
+                  </div>
+                )}
+              </div>
+
+              {/* Items List */}
+              <div className="pt-2">
+                <div className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
+                  Daftar Barang Dibeli:
+                </div>
+                <div className="max-h-56 overflow-y-auto space-y-2 border border-slate-100 rounded-lg p-2.5 bg-white">
+                  {selectedOrder.items?.map((item: any) => (
+                    <div key={item.id} className="text-xs border-b border-slate-50 pb-1.5 last:border-0 last:pb-0">
+                      <div className="flex justify-between font-semibold text-slate-900">
+                        <span>{item.product_name}</span>
+                        <span>{formatRupiah(item.subtotal)}</span>
+                      </div>
+                      <div className="flex justify-between text-slate-400 text-[11px] mt-0.5">
+                        <span>
+                          {item.quantity} x {formatRupiah(item.unit_price)}
+                        </span>
+                        <span>Snapshot HPP: {formatRupiah(item.unit_cost_snapshot)}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="pt-2 border-t border-slate-100 flex justify-between items-center text-sm">
+                <span className="font-semibold text-slate-700">Total Transaksi:</span>
+                <span className="font-mono font-bold text-lg text-emerald-700">
+                  {formatRupiah(selectedOrder.total_amount)}
+                </span>
+              </div>
+            </div>
+
+            <div className="pt-4 border-t border-slate-100 flex justify-end">
+              <button
+                onClick={() => setShowDetailModal(false)}
+                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-sm font-medium"
+              >
+                Tutup
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Void Order Confirmation */}
+      {showVoidModal && selectedOrder && (
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200 animate-in fade-in zoom-in-95">
+            <div className="flex justify-between items-center pb-4 border-b border-slate-100">
+              <h3 className="text-lg font-bold text-red-600 flex items-center gap-2">
+                <Ban className="w-5 h-5 text-red-600" />
+                Konfirmasi Void Order
+              </h3>
+              <button
+                onClick={() => setShowVoidModal(false)}
+                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleVoidSubmit} className="space-y-4 py-4">
+              <p className="text-sm text-slate-600">
+                Apakah Anda yakin ingin membatalkan transaksi #{selectedOrder.invoice_number} senilai{' '}
+                <strong className="text-slate-900">{formatRupiah(selectedOrder.total_amount)}</strong>?
+              </p>
+
+              <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-800 space-y-1">
+                <div>• Status pesanan akan berubah menjadi <strong>VOIDED</strong>.</div>
+                <div>• Seluruh item barang akan dikembalikan ke stok persediaan (mutasi <strong>VOID_REVERSAL</strong>).</div>
+                <div>• Omzet pesanan ini akan otomatis dikurangkan dari rekonsiliasi shift kasir terkait.</div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                  Alasan Pembatalan (Wajib):
+                </label>
+                <textarea
+                  required
+                  rows={2}
+                  placeholder="Contoh: Kesalahan input kasir, pelanggan komplain..."
+                  value={voidReason}
+                  onChange={(e) => setVoidReason(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-red-500"
+                />
+              </div>
+
+              <div className="pt-4 border-t border-slate-100 flex justify-end space-x-2">
+                <button
+                  type="button"
+                  onClick={() => setShowVoidModal(false)}
+                  disabled={voidLoading}
+                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-sm font-medium"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={voidLoading}
+                  className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg text-sm font-medium shadow-sm inline-flex items-center"
+                >
+                  {voidLoading && <RefreshCw className="w-4 h-4 mr-2 animate-spin" />}
+                  Ya, Batalkan Pesanan
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
