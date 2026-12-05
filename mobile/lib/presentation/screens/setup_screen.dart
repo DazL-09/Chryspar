@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/constants/api_constants.dart';
@@ -28,6 +29,165 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     super.dispose();
   }
 
+  Future<bool> _ensureMfaVerified(String serverUrl, Map<String, dynamic> meData) async {
+    final user = meData['user'] as Map<String, dynamic>?;
+    final role = user?['role'] as String?;
+    final mfaVerified = meData['mfa_verified'] == true;
+    final mfaEnabled = user?['mfa_enabled'] == true;
+
+    if ((role != 'OWNER' && role != 'MANAGER') || mfaVerified) {
+      return true;
+    }
+
+    final authRepo = ref.read(firebaseAuthRepositoryProvider);
+    String? secret;
+    if (!mfaEnabled) {
+      final setupData = await authRepo.setupTotpMfa(serverUrl);
+      secret = setupData['secret'] as String?;
+    }
+
+    if (!mounted) return false;
+    final codeController = TextEditingController();
+    final verified = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) {
+        String? dialogError;
+        bool submitting = false;
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            return AlertDialog(
+              title: const Text('Verifikasi TOTP MFA'),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Role Owner/Manager wajib verifikasi 6-digit TOTP MFA.'),
+                  if (secret != null) ...[
+                    const SizedBox(height: 10),
+                    Text('Secret: $secret', style: const TextStyle(fontFamily: 'monospace', fontSize: 12)),
+                  ],
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: codeController,
+                    keyboardType: TextInputType.number,
+                    maxLength: 6,
+                    decoration: const InputDecoration(labelText: 'Kode TOTP 6-digit'),
+                  ),
+                  if (dialogError != null)
+                    Text(dialogError!, style: const TextStyle(color: Colors.red, fontSize: 12)),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: submitting ? null : () => Navigator.of(ctx).pop(false),
+                  child: const Text('Batal'),
+                ),
+                ElevatedButton(
+                  onPressed: submitting
+                      ? null
+                      : () async {
+                          setDialogState(() {
+                            submitting = true;
+                            dialogError = null;
+                          });
+                          try {
+                            await authRepo.verifyTotpMfa(serverUrl, codeController.text);
+                            if (ctx.mounted) Navigator.of(ctx).pop(true);
+                          } catch (_) {
+                            setDialogState(() {
+                              submitting = false;
+                              dialogError = 'Kode TOTP tidak valid.';
+                            });
+                          }
+                        },
+                  child: const Text('Verifikasi'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+    codeController.dispose();
+    return verified == true;
+  }
+
+  Future<void> _completeStorePairing(String serverUrl, String token) async {
+    final dio = ref.read(dioProvider);
+    final meRes = await dio.get('$serverUrl${ApiConstants.me}');
+    final meData = Map<String, dynamic>.from(meRes.data['data']);
+
+    final mfaOk = await _ensureMfaVerified(serverUrl, meData);
+    if (!mfaOk) {
+      throw Exception('Verifikasi TOTP MFA dibatalkan.');
+    }
+
+    final stores = (meData['stores'] as List<dynamic>? ?? []);
+    final storeId = meData['storeId'] as String? ?? (stores.isNotEmpty ? stores.first['id'] as String : '');
+    final store = stores.firstWhere((s) => s['id'] == storeId, orElse: () => stores.first);
+    final company = meData['company'] as Map<String, dynamic>;
+
+    final profileRes = await dio.get(
+      '$serverUrl${ApiConstants.storeSyncProfile}',
+      queryParameters: {'store_id': store['id']},
+    );
+
+    if (profileRes.data['success'] == true) {
+      final List<dynamic> cashiersRaw = profileRes.data['data']['cashiers'] ?? [];
+      final cashiers = cashiersRaw.map((c) {
+        return {
+          'id': c['id'],
+          'name': c['name'],
+          'role': c['role'],
+          'pin_hash': c['pin_hash'],
+          'store_id': store['id'],
+          'store_name': store['name'],
+          'company_name': company['name'],
+        };
+      }).toList();
+
+      final pinSecurity = ref.read(pinSecurityProvider);
+      await pinSecurity.saveCashiers(cashiers);
+      await pinSecurity.saveDeviceToken(token);
+      await pinSecurity.saveStoreInfo({
+        'id': store['id'],
+        'name': store['name'],
+        'company_name': company['name'],
+      });
+    }
+
+    final syncRepo = ref.read(syncRepositoryProvider);
+    await syncRepo.refreshCatalogFromServer(
+      token: token,
+      storeId: store['id'],
+    );
+
+    ref.read(cashierProvider.notifier).setLoggedInCashier(
+          id: 'setup-admin',
+          name: 'Kasir',
+          role: 'CASHIER',
+          storeId: store['id'],
+          storeName: store['name'],
+          companyName: company['name'],
+          token: token,
+        );
+
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: AppTheme.primaryEmerald,
+          content: Text('Toko "${store['name']}" berhasil dipairing! Katalog & staf offline siap.'),
+        ),
+      );
+
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const PinLockScreen()),
+        (route) => false,
+      );
+    }
+  }
+
   Future<void> _handlePairing() async {
     final serverUrl = _serverController.text.trim();
     final email = _emailController.text.trim();
@@ -44,88 +204,33 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     });
 
     try {
-      final dio = Dio();
+      final dio = ref.read(dioProvider);
+      final pinSecurity = ref.read(pinSecurityProvider);
+      String? token;
 
-      // 1. Login Owner to obtain token and store context
-      final loginRes = await dio.post(
-        '$serverUrl${ApiConstants.loginOwner}',
-        data: {
-          'email': email,
-          'password': password,
-        },
-      );
-
-      final loginData = loginRes.data;
-      if (loginData['success'] != true) {
-        throw Exception(loginData['message'] ?? 'Login Owner gagal');
-      }
-
-      final token = loginData['data']['token'];
-      final store = loginData['data']['store'];
-      final company = loginData['data']['company'];
-
-      // 2. Download store sync profile with cashiers (ADR-008)
-      final profileRes = await dio.get(
-        '$serverUrl${ApiConstants.storeSyncProfile}',
-        queryParameters: {'store_id': store['id']},
-        options: Options(headers: {'Authorization': 'Bearer $token'}),
-      );
-
-      if (profileRes.data['success'] == true) {
-        final List<dynamic> cashiersRaw = profileRes.data['data']['cashiers'] ?? [];
-        final cashiers = cashiersRaw.map((c) {
-          return {
-            'id': c['id'],
-            'name': c['name'],
-            'role': c['role'],
-            'pin_hash': c['pin_hash'],
-            'store_id': store['id'],
-            'store_name': store['name'],
-            'company_name': company['name'],
-          };
-        }).toList();
-
-        final pinSecurity = ref.read(pinSecurityProvider);
-        await pinSecurity.saveCashiers(cashiers);
+      try {
+        final fbUser = await ref.read(firebaseAuthRepositoryProvider).signInWithEmail(email, password);
+        token = await fbUser?.getIdToken(true);
+      } on FirebaseAuthException {
+        rethrow;
+      } catch (_) {
+        // Fallback to backend login when Firebase client config is unavailable in local dev
+        final loginRes = await dio.post(
+          '$serverUrl${ApiConstants.loginOwner}',
+          data: {'email': email, 'password': password},
+        );
+        if (loginRes.data['success'] != true) {
+          throw Exception(loginRes.data['message'] ?? 'Kredensial tidak valid');
+        }
+        token = loginRes.data['data']['token'] as String;
         await pinSecurity.saveDeviceToken(token);
-        await pinSecurity.saveStoreInfo({
-          'id': store['id'],
-          'name': store['name'],
-          'company_name': company['name'],
-        });
       }
 
-      // 3. Download initial catalog into Drift SQLite
-      final syncRepo = ref.read(syncRepositoryProvider);
-      await syncRepo.refreshCatalogFromServer(
-        token: token,
-        storeId: store['id'],
-      );
-
-      // 4. Update Cashier Provider default store state
-      ref.read(cashierProvider.notifier).setLoggedInCashier(
-            id: 'setup-admin',
-            name: 'Kasir',
-            role: 'CASHIER',
-            storeId: store['id'],
-            storeName: store['name'],
-            companyName: company['name'],
-            token: token,
-          );
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            backgroundColor: AppTheme.primaryEmerald,
-            content: Text('Toko "${store['name']}" berhasil dipairing! Katalog & staf offline siap.'),
-          ),
-        );
-
-        Navigator.of(context).pushAndRemoveUntil(
-          MaterialPageRoute(builder: (_) => const PinLockScreen()),
-          (route) => false,
-        );
+      if (token == null || token.isEmpty) {
+        throw Exception('Kredensial tidak valid');
       }
+
+      await _completeStorePairing(serverUrl, token);
     } catch (e) {
       setState(() {
         _errorMessage = 'Gagal melakukan pairing: $e';
@@ -135,11 +240,55 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     }
   }
 
+  Future<void> _handleGooglePairing() async {
+    final serverUrl = _serverController.text.trim();
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final fbUser = await ref.read(firebaseAuthRepositoryProvider).signInWithGoogle();
+      if (fbUser == null) {
+        if (mounted) setState(() => _isLoading = false);
+        return;
+      }
+      final token = await fbUser.getIdToken(true);
+      if (token == null || token.isEmpty) {
+        throw Exception('Token Firebase Google tidak tersedia.');
+      }
+      await _completeStorePairing(serverUrl, token);
+    } catch (e) {
+      setState(() {
+        _errorMessage = 'Gagal masuk dengan Google: $e';
+      });
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _handleLogoutCleanup() async {
+    await ref.read(firebaseAuthRepositoryProvider).logout(serverUrl: _serverController.text.trim());
+    ref.read(cashierProvider.notifier).logout();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Sesi, token, dan cache lokal dibersihkan.')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Pairing Toko & Perangkat'),
+        actions: [
+          IconButton(
+            onPressed: _isLoading ? null : _handleLogoutCleanup,
+            icon: const Icon(Icons.logout),
+            tooltip: 'Logout & Bersihkan Cache',
+          ),
+        ],
       ),
       body: SafeArea(
         child: Center(
@@ -159,7 +308,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
                   ),
                   const SizedBox(height: 8),
                   const Text(
-                    'Login sekali menggunakan akun Owner untuk mengunduh kredensial staf dan master katalog.',
+                    'Login sekali menggunakan akun Owner/Manager (Firebase + TOTP MFA) untuk mengunduh staf dan master katalog.',
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 13, color: AppTheme.slateMuted),
                   ),
@@ -192,7 +341,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
                     controller: _emailController,
                     keyboardType: TextInputType.emailAddress,
                     decoration: InputDecoration(
-                      labelText: 'Email Owner',
+                      labelText: 'Email Owner / Manager',
                       prefixIcon: const Icon(Icons.email_outlined),
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                     ),
@@ -203,7 +352,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
                     controller: _passwordController,
                     obscureText: true,
                     decoration: InputDecoration(
-                      labelText: 'Password Owner',
+                      labelText: 'Password',
                       prefixIcon: const Icon(Icons.lock_outline),
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                     ),
@@ -219,6 +368,13 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
                             child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
                           )
                         : const Text('Pairing & Unduh Data'),
+                  ),
+                  const SizedBox(height: 12),
+
+                  OutlinedButton.icon(
+                    onPressed: _isLoading ? null : _handleGooglePairing,
+                    icon: const Icon(Icons.account_circle_outlined),
+                    label: const Text('Masuk dengan Google (Native)'),
                   ),
                 ],
               ),

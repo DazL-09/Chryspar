@@ -5,6 +5,7 @@ import { runNegativeStockTests } from './negative_stock.test';
 import { runVoidAndAuditTests } from './void_order.test';
 import { runReportsAndAuditTests } from './reports_audit.test';
 import { runSchemaRlsTests } from './schema_rls.test';
+import { runAuthFirebaseMfaTests } from './auth_firebase_mfa.test';
 import { request } from './test_helper';
 
 async function main() {
@@ -23,6 +24,9 @@ async function main() {
       throw new Error(`Server at ${health.status} is not healthy: ${JSON.stringify(health.data)}`);
     }
     console.log('[Setup] Server health check OK (200 OK)');
+
+    // 0c. Firebase Auth, Atomic Onboard & TOTP MFA Gate (T-AUTH-01..T-AUTH-05)
+    await runAuthFirebaseMfaTests();
 
     // 1. E2E Setup & Tenant Isolation
     const { tokenA, storeAId, catAId, prodAId, tokenB, storeBId } = await runE2ECmsTests();

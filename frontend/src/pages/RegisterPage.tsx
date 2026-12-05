@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import api from '../api/client';
+import { TotpMfaPanel } from '../components/TotpMfaPanel';
 import { Building2, Store, User, Mail, Lock, ArrowRight, AlertCircle, CheckCircle2 } from 'lucide-react';
 
 export const RegisterPage: React.FC = () => {
@@ -15,7 +15,7 @@ export const RegisterPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  const { login } = useAuth();
+  const { user, mfaRequired, registerOwnerWithEmail } = useAuth();
   const navigate = useNavigate();
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -25,13 +25,16 @@ export const RegisterPage: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    setLoading(true);
 
+    if (formData.password.length < 8) {
+      setError('Password minimal 8 karakter (disarankan minimal 12 karakter sesuai OWASP ASVS V2.1).');
+      return;
+    }
+
+    setLoading(true);
     try {
-      const response = await api.post('/auth/register-owner', formData);
-      if (response.data.success) {
-        const { token, refreshToken, user, company, store } = response.data.data;
-        login(token, user, company, store, refreshToken);
+      const result = await registerOwnerWithEmail(formData);
+      if (!result.mfaRequired) {
         navigate('/');
       }
     } catch (err: any) {
@@ -68,131 +71,136 @@ export const RegisterPage: React.FC = () => {
             </div>
           )}
 
-          <form className="space-y-4" onSubmit={handleSubmit}>
-            <div className="bg-emerald-50/70 p-4 rounded-xl border border-emerald-100 mb-4">
-              <div className="flex items-center space-x-2 text-emerald-800 font-semibold text-sm mb-3">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                <span>Identitas Badan Usaha & Gerai</span>
-              </div>
-              <div className="space-y-3">
-                <div>
-                  <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wide">
-                    Nama Perusahaan / Bisnis (Company) *
-                  </label>
-                  <div className="mt-1 relative rounded-lg shadow-sm">
-                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-gray-400">
-                      <Building2 className="h-4 w-4" />
+          {mfaRequired ? (
+            <TotpMfaPanel
+              mfaAlreadyEnabled={Boolean(user?.mfa_enabled)}
+              onVerified={() => navigate('/')}
+            />
+          ) : (
+            <form className="space-y-4" onSubmit={handleSubmit}>
+              <div className="bg-emerald-50/70 p-4 rounded-xl border border-emerald-100 mb-4">
+                <div className="flex items-center space-x-2 text-emerald-800 font-semibold text-sm mb-3">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                  <span>Identitas Badan Usaha & Gerai</span>
+                </div>
+                <div className="space-y-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wide">
+                      Nama Perusahaan / Bisnis (Company) *
+                    </label>
+                    <div className="mt-1 relative rounded-lg shadow-sm">
+                      <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-gray-400">
+                        <Building2 className="h-4 w-4" />
+                      </div>
+                      <input
+                        type="text"
+                        name="company_name"
+                        required
+                        value={formData.company_name}
+                        onChange={handleChange}
+                        placeholder="Contoh: Kopi Nusantara Group"
+                        className="block w-full pl-9 pr-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-emerald-500 focus:border-emerald-500"
+                      />
                     </div>
-                    <input
-                      type="text"
-                      name="company_name"
-                      required
-                      value={formData.company_name}
-                      onChange={handleChange}
-                      placeholder="Contoh: Kopi Nusantara Group"
-                      className="block w-full pl-9 pr-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-emerald-500 focus:border-emerald-500"
-                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wide">
+                      Nama Gerai Pertama (Store Outlet)
+                    </label>
+                    <div className="mt-1 relative rounded-lg shadow-sm">
+                      <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-gray-400">
+                        <Store className="h-4 w-4" />
+                      </div>
+                      <input
+                        type="text"
+                        name="store_name"
+                        value={formData.store_name}
+                        onChange={handleChange}
+                        placeholder="Toko Utama (default)"
+                        className="block w-full pl-9 pr-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-emerald-500 focus:border-emerald-500"
+                      />
+                    </div>
+                    <p className="mt-1 text-[11px] text-gray-500">Kosongkan bila ingin menggunakan nama default "Toko Utama".</p>
                   </div>
                 </div>
+              </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wide">
-                    Nama Gerai Pertama (Store Outlet)
-                  </label>
-                  <div className="mt-1 relative rounded-lg shadow-sm">
-                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-gray-400">
-                      <Store className="h-4 w-4" />
-                    </div>
-                    <input
-                      type="text"
-                      name="store_name"
-                      value={formData.store_name}
-                      onChange={handleChange}
-                      placeholder="Toko Utama (default)"
-                      className="block w-full pl-9 pr-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-emerald-500 focus:border-emerald-500"
-                    />
+              <div>
+                <label className="block text-sm font-medium text-gray-700">Nama Lengkap Pemilik (Owner) *</label>
+                <div className="mt-1 relative rounded-lg shadow-sm">
+                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-gray-400">
+                    <User className="h-4 w-4" />
                   </div>
-                  <p className="mt-1 text-[11px] text-gray-500">Kosongkan bila ingin menggunakan nama default "Toko Utama".</p>
+                  <input
+                    type="text"
+                    name="name"
+                    required
+                    value={formData.name}
+                    onChange={handleChange}
+                    placeholder="Budi Santoso"
+                    className="block w-full pl-9 pr-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-emerald-500 focus:border-emerald-500"
+                  />
                 </div>
               </div>
-            </div>
 
-            <div>
-              <label className="block text-sm font-medium text-gray-700">Nama Lengkap Pemilik (Owner) *</label>
-              <div className="mt-1 relative rounded-lg shadow-sm">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-gray-400">
-                  <User className="h-4 w-4" />
+              <div>
+                <label className="block text-sm font-medium text-gray-700">Email Login *</label>
+                <div className="mt-1 relative rounded-lg shadow-sm">
+                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-gray-400">
+                    <Mail className="h-4 w-4" />
+                  </div>
+                  <input
+                    type="email"
+                    name="email"
+                    required
+                    value={formData.email}
+                    onChange={handleChange}
+                    placeholder="owner@kopinusantara.com"
+                    className="block w-full pl-9 pr-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-emerald-500 focus:border-emerald-500"
+                  />
                 </div>
-                <input
-                  type="text"
-                  name="name"
-                  required
-                  value={formData.name}
-                  onChange={handleChange}
-                  placeholder="Budi Santoso"
-                  className="block w-full pl-9 pr-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-emerald-500 focus:border-emerald-500"
-                />
               </div>
-            </div>
 
-            <div>
-              <label className="block text-sm font-medium text-gray-700">Email Pemilik *</label>
-              <div className="mt-1 relative rounded-lg shadow-sm">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-gray-400">
-                  <Mail className="h-4 w-4" />
+              <div>
+                <label className="block text-sm font-medium text-gray-700">Password *</label>
+                <div className="mt-1 relative rounded-lg shadow-sm">
+                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-gray-400">
+                    <Lock className="h-4 w-4" />
+                  </div>
+                  <input
+                    type="password"
+                    name="password"
+                    required
+                    minLength={8}
+                    value={formData.password}
+                    onChange={handleChange}
+                    placeholder="Minimal 12 karakter (atau >= 8 karakter kuat)"
+                    className="block w-full pl-9 pr-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-emerald-500 focus:border-emerald-500"
+                  />
                 </div>
-                <input
-                  type="email"
-                  name="email"
-                  required
-                  value={formData.email}
-                  onChange={handleChange}
-                  placeholder="owner@bisnis.com"
-                  className="block w-full pl-9 pr-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-emerald-500 focus:border-emerald-500"
-                />
               </div>
-            </div>
 
-            <div>
-              <label className="block text-sm font-medium text-gray-700">Password Akun *</label>
-              <div className="mt-1 relative rounded-lg shadow-sm">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-gray-400">
-                  <Lock className="h-4 w-4" />
-                </div>
-                <input
-                  type="password"
-                  name="password"
-                  required
-                  minLength={6}
-                  value={formData.password}
-                  onChange={handleChange}
-                  placeholder="Minimal 6 karakter"
-                  className="block w-full pl-9 pr-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-emerald-500 focus:border-emerald-500"
-                />
-              </div>
-            </div>
-
-            <div className="pt-2">
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full flex justify-center items-center py-2.5 px-4 border border-transparent rounded-lg shadow-md text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-emerald-500 disabled:opacity-50 transition-colors"
+                className="w-full mt-2 flex justify-center items-center py-2.5 px-4 border border-transparent rounded-lg shadow-md text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-emerald-500 disabled:opacity-50 transition-colors"
               >
                 {loading ? (
                   <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
                 ) : (
                   <>
-                    <span>Daftarkan Bisnis & Mulai</span>
+                    <span>Buat Akun Bisnis & Setup MFA</span>
                     <ArrowRight className="ml-2 w-4 h-4" />
                   </>
                 )}
               </button>
-            </div>
-          </form>
+            </form>
+          )}
 
           <div className="mt-6 pt-5 border-t border-gray-100 text-center">
             <p className="text-sm text-gray-600">
-              Sudah punya akun?{' '}
+              Sudah terdaftar?{' '}
               <Link to="/login" className="font-semibold text-emerald-600 hover:text-emerald-500">
                 Masuk di sini
               </Link>

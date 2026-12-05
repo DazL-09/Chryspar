@@ -1,7 +1,10 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/local/database.dart';
 import '../../data/repositories/sync_repository.dart';
 import '../../core/security/pin_security_service.dart';
+import '../../core/network/auth_interceptor.dart';
+import '../../core/auth/firebase_auth_repository.dart';
 
 // Database Provider
 final databaseProvider = Provider<AppDatabase>((ref) {
@@ -15,10 +18,31 @@ final pinSecurityProvider = Provider<PinSecurityService>((ref) {
   return PinSecurityService();
 });
 
+// Dio HTTP Client Provider with Firebase AuthInterceptor
+final dioProvider = Provider<Dio>((ref) {
+  final dio = Dio();
+  final pinSecurity = ref.watch(pinSecurityProvider);
+  dio.interceptors.add(AuthInterceptor(dio: dio, pinSecurityService: pinSecurity));
+  return dio;
+});
+
+// Firebase Auth Repository Provider
+final firebaseAuthRepositoryProvider = Provider<FirebaseAuthRepository>((ref) {
+  final dio = ref.watch(dioProvider);
+  final pinSecurity = ref.watch(pinSecurityProvider);
+  final db = ref.watch(databaseProvider);
+  return FirebaseAuthRepository(
+    dio: dio,
+    pinSecurityService: pinSecurity,
+    database: db,
+  );
+});
+
 // Sync Repository Provider
 final syncRepositoryProvider = Provider<SyncRepository>((ref) {
   final db = ref.watch(databaseProvider);
-  return SyncRepository(database: db);
+  final dio = ref.watch(dioProvider);
+  return SyncRepository(database: db, client: dio);
 });
 
 // Auth & Cashier State
