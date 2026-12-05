@@ -106,7 +106,7 @@ export const RegisterPage: React.FC = () => {
 
                   <div>
                     <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wide">
-                      Nama Gerai Pertama (Store Outlet)
+                      Nama Toko Pertama (Store)
                     </label>
                     <div className="mt-1 relative rounded-lg shadow-sm">
                       <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-gray-400">

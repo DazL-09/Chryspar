@@ -164,7 +164,7 @@ class _OwnerAnalyticsScreenState extends ConsumerState<OwnerAnalyticsScreen> {
                 color: AppTheme.primaryEmerald,
               ),
               _MetricCard(
-                label: 'Total HPP (COGS)',
+                label: 'Total Moving Average Cost',
                 value: CurrencyFormatter.formatRupiah(totalCogs),
                 sublabel: 'Moving Average Cost',
                 color: AppTheme.accentAmber,
@@ -191,7 +191,7 @@ class _OwnerAnalyticsScreenState extends ConsumerState<OwnerAnalyticsScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    'Pendapatan vs HPP vs Laba Kotor',
+                    'Pendapatan vs Biaya Pokok vs Laba Kotor',
                     style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 16),
@@ -214,7 +214,7 @@ class _OwnerAnalyticsScreenState extends ConsumerState<OwnerAnalyticsScreen> {
                                   case 0:
                                     return const Text('Omzet', style: TextStyle(fontSize: 12));
                                   case 1:
-                                    return const Text('HPP', style: TextStyle(fontSize: 12));
+                                    return const Text('Biaya Pokok', style: TextStyle(fontSize: 12));
                                   case 2:
                                     return const Text('Laba', style: TextStyle(fontSize: 12));
                                   default:

@@ -237,7 +237,7 @@ export const NeedsReviewPage: React.FC = () => {
                 <div>
                   <div className="font-semibold text-slate-900">{item.name}</div>
                   <div className="text-slate-500 mt-0.5">
-                    Batas Min: <strong>{item.min_stock} pcs</strong> • HPP: {formatRupiah(item.average_cost)}
+                    Batas Min: <strong>{item.min_stock} pcs</strong> • Moving Average Cost: {formatRupiah(item.average_cost)}
                   </div>
                 </div>
                 <div className="text-right">
@@ -282,7 +282,7 @@ export const NeedsReviewPage: React.FC = () => {
                   <div className="text-xs text-slate-400 mt-0.5 flex items-center gap-3">
                     <span>Kasir: {order.cashier_name || 'Kasir Offline'}</span>
                     <span>•</span>
-                    <span>Outlet: {order.store_name}</span>
+                    <span>Store: {order.store_name}</span>
                     <span>•</span>
                     <span>{new Date(order.created_at).toLocaleString('id-ID')}</span>
                   </div>
@@ -322,7 +322,7 @@ export const NeedsReviewPage: React.FC = () => {
                       </div>
 
                       <div className="text-right">
-                        <div className="text-[10px] text-slate-400 uppercase">Sisa Stok Outlet</div>
+                        <div className="text-[10px] text-slate-400 uppercase">Sisa Stok Store</div>
                         <div
                           className={`font-mono font-bold text-sm ${
                             item.current_stock < 0 ? 'text-red-600' : 'text-slate-700'
@@ -349,7 +349,7 @@ export const NeedsReviewPage: React.FC = () => {
                 <h3 className="text-lg font-bold text-slate-900">
                   Rekonsiliasi {resolvingOrder.invoice_number}
                 </h3>
-                <p className="text-xs text-slate-500">Outlet: {resolvingOrder.store_name}</p>
+                <p className="text-xs text-slate-500">Store: {resolvingOrder.store_name}</p>
               </div>
               <button
                 onClick={() => setResolvingOrder(null)}

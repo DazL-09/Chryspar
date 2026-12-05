@@ -110,7 +110,7 @@ export async function createUser(req: Request, res: Response): Promise<void> {
     });
   } catch (error: any) {
     console.error('[UserController.createUser] Error:', error);
-    res.status(500).json({ success: false, message: 'Gagal membuat akun staf: ' + error.message });
+    res.status(500).json({ success: false, message: 'Terjadi kesalahan internal server.' });
   }
 }
 
@@ -161,7 +161,7 @@ export async function updateUser(req: Request, res: Response): Promise<void> {
     });
   } catch (error: any) {
     console.error('[UserController.updateUser] Error:', error);
-    res.status(500).json({ success: false, message: 'Gagal memperbarui staf: ' + error.message });
+    res.status(500).json({ success: false, message: 'Terjadi kesalahan internal server.' });
   }
 }
 
@@ -192,6 +192,6 @@ export async function deleteUser(req: Request, res: Response): Promise<void> {
     });
   } catch (error: any) {
     console.error('[UserController.deleteUser] Error:', error);
-    res.status(500).json({ success: false, message: 'Gagal menonaktifkan staf: ' + error.message });
+    res.status(500).json({ success: false, message: 'Terjadi kesalahan internal server.' });
   }
 }

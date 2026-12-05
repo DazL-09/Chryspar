@@ -361,7 +361,7 @@ export async function resolveNeedsReviewOrder(req: Request, res: Response): Prom
   } catch (error: any) {
     await client.query('ROLLBACK');
     console.error('[ReportController.resolveNeedsReviewOrder] Error:', error);
-    res.status(500).json({ success: false, message: 'Gagal menyelesaikan anomali order: ' + error.message });
+    res.status(500).json({ success: false, message: 'Terjadi kesalahan internal server.' });
   } finally {
     client.release();
   }

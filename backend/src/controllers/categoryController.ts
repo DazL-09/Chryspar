@@ -61,7 +61,7 @@ export async function createCategory(req: Request, res: Response): Promise<void>
     });
   } catch (error: any) {
     console.error('[CategoryController.createCategory] Error:', error);
-    res.status(500).json({ success: false, message: 'Gagal menambahkan kategori: ' + error.message });
+    res.status(500).json({ success: false, message: 'Terjadi kesalahan internal server.' });
   }
 }
 
@@ -96,7 +96,7 @@ export async function updateCategory(req: Request, res: Response): Promise<void>
     });
   } catch (error: any) {
     console.error('[CategoryController.updateCategory] Error:', error);
-    res.status(500).json({ success: false, message: 'Gagal memperbarui kategori: ' + error.message });
+    res.status(500).json({ success: false, message: 'Terjadi kesalahan internal server.' });
   }
 }
 
@@ -121,6 +121,6 @@ export async function deleteCategory(req: Request, res: Response): Promise<void>
     });
   } catch (error: any) {
     console.error('[CategoryController.deleteCategory] Error:', error);
-    res.status(500).json({ success: false, message: 'Gagal menghapus kategori: ' + error.message });
+    res.status(500).json({ success: false, message: 'Terjadi kesalahan internal server.' });
   }
 }

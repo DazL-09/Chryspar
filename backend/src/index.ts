@@ -1,8 +1,10 @@
 import express from 'express';
 import cors from 'cors';
+import helmet from 'helmet';
 import path from 'path';
 import fs from 'fs';
 import { config } from './config/env';
+import { pool } from './config/db';
 import { runMigrations } from './db/migrate';
 import { errorHandler } from './middleware/errorHandler';
 
@@ -23,14 +25,22 @@ import deviceRoutes from './routes/deviceRoutes';
 const app = express();
 
 // Standard Middlewares
+app.use(helmet());
 app.use(cors());
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use('/uploads', express.static(path.resolve(process.cwd(), 'uploads')));
 
 // Health Check Endpoint
-app.get('/health', (req, res) => {
-  res.json({ status: 'ok', service: 'chryspar-backend', timestamp: new Date().toISOString() });
+app.get('/health', async (_req, res) => {
+  const timestamp = new Date().toISOString();
+  try {
+    await pool.query('SELECT 1');
+    res.json({ status: 'healthy', database: 'connected', timestamp });
+  } catch (error) {
+    console.error('[Health] Database check failed:', error);
+    res.status(503).json({ status: 'unhealthy', database: 'disconnected', timestamp });
+  }
 });
 
 // API Gateway v1 (ADR-013)

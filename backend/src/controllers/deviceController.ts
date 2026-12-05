@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { pool } from '../config/db';
+import { resolveStoreForCompany } from '../services/storeService';
 
 export async function bindDevice(req: Request, res: Response): Promise<void> {
   const companyId = req.user!.companyId;
@@ -14,30 +15,13 @@ export async function bindDevice(req: Request, res: Response): Promise<void> {
   }
 
   const deviceName = typeof req.body?.device_name === 'string' ? req.body.device_name.trim() || null : null;
-  let targetStoreId: string | null =
+  const candidateStoreId =
     (typeof req.body?.store_id === 'string' ? req.body.store_id.trim() : '') || req.user!.storeId || null;
 
   try {
-    if (!targetStoreId) {
-      const defaultStoreRes = await pool.query(
-        'SELECT id FROM stores WHERE company_id = $1 ORDER BY is_default DESC, created_at ASC LIMIT 1',
-        [companyId]
-      );
-      if (defaultStoreRes.rows.length > 0) {
-        targetStoreId = defaultStoreRes.rows[0].id;
-      }
-    }
+    const { storeId: targetStoreId, forbidden } = await resolveStoreForCompany(companyId, candidateStoreId);
 
-    if (!targetStoreId) {
-      res.status(404).json({ success: false, message: 'Store tidak ditemukan' });
-      return;
-    }
-
-    const storeCheck = await pool.query(
-      'SELECT id, name FROM stores WHERE id = $1 AND company_id = $2',
-      [targetStoreId, companyId]
-    );
-    if (storeCheck.rows.length === 0) {
+    if (forbidden || !targetStoreId) {
       res.status(404).json({ success: false, message: 'Store tidak ditemukan pada company ini' });
       return;
     }
@@ -69,7 +53,7 @@ export async function bindDevice(req: Request, res: Response): Promise<void> {
     });
   } catch (error: any) {
     console.error('[DeviceController.bindDevice] Error:', error);
-    res.status(500).json({ success: false, message: 'Gagal mengikat perangkat: ' + error.message });
+    res.status(500).json({ success: false, message: 'Terjadi kesalahan internal server.' });
   }
 }
 

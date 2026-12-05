@@ -150,7 +150,7 @@ export const ReportsPage: React.FC = () => {
             Laporan Finansial & Penjualan
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Ringkasan omzet, HPP snapshot, laba kotor, dan metode pembayaran
+            Ringkasan omzet, Moving Average Cost snapshot, laba kotor, dan metode pembayaran
           </p>
         </div>
         <button
@@ -283,11 +283,11 @@ export const ReportsPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Total HPP */}
+        {/* Total Moving Average Cost */}
         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm hover:shadow transition">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-              Total HPP (COGS Snapshot)
+              Total Moving Average Cost
             </span>
             <div className="p-2 bg-amber-50 text-amber-600 rounded-lg">
               <ShoppingBag className="w-5 h-5" />
@@ -318,7 +318,7 @@ export const ReportsPage: React.FC = () => {
               {formatCurrency(data?.gross_profit || 0)}
             </p>
             <p className="text-xs text-slate-500 mt-1">
-              Omzet dikurangi HPP terkunci
+              Omzet dikurangi Biaya Pokok terkunci
             </p>
           </div>
         </div>
@@ -349,7 +349,7 @@ export const ReportsPage: React.FC = () => {
         <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-base font-bold text-slate-800">
-              Grafik Pendapatan, HPP &amp; Laba Kotor
+              Grafik Pendapatan, Biaya Pokok &amp; Laba Kotor
             </h2>
             <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-purple-50 text-purple-700">
               Margin {(data?.profit_margin_pct ?? 0).toFixed(1)}%
@@ -360,7 +360,7 @@ export const ReportsPage: React.FC = () => {
               <BarChart
                 data={[
                   { name: 'Omzet', nilai: data?.gross_sales || 0 },
-                  { name: 'HPP (COGS)', nilai: data?.total_cogs || 0 },
+                  { name: 'Moving Average Cost', nilai: data?.total_cogs || 0 },
                   { name: 'Laba Kotor', nilai: data?.gross_profit || 0 },
                 ]}
               >

@@ -47,7 +47,7 @@ function extractBearerToken(req: Request): string | null {
 }
 
 /**
- * Verifies Firebase ID token without requiring tenant Custom Claims.
+ * Verifies Firebase ID token without requiring Company Custom Claims.
  * Used exclusively by POST /api/v1/auth/onboard before company/store claims exist.
  */
 export async function authenticateFirebaseIdentity(
@@ -127,10 +127,10 @@ export async function authenticateToken(req: Request, res: Response, next: NextF
   }
 }
 
-export function requireMfa(req: Request, res: Response, next: NextFunction): void {
+export function assertMfaVerified(req: Request, res: Response): boolean {
   if (!req.user) {
     res.status(401).json({ success: false, message: 'Kredensial tidak valid atau sesi kedaluwarsa' });
-    return;
+    return false;
   }
 
   if ((req.user.role === 'OWNER' || req.user.role === 'MANAGER') && !req.user.mfaVerified) {
@@ -139,6 +139,14 @@ export function requireMfa(req: Request, res: Response, next: NextFunction): voi
       code: 'MFA_REQUIRED',
       message: 'Verifikasi TOTP MFA diperlukan untuk mengakses rute manajemen.',
     });
+    return false;
+  }
+
+  return true;
+}
+
+export function requireMfa(req: Request, res: Response, next: NextFunction): void {
+  if (!assertMfaVerified(req, res)) {
     return;
   }
 
@@ -157,12 +165,7 @@ export function requireRole(allowedRoles: string[]) {
       return;
     }
 
-    if ((req.user.role === 'OWNER' || req.user.role === 'MANAGER') && !req.user.mfaVerified) {
-      res.status(403).json({
-        success: false,
-        code: 'MFA_REQUIRED',
-        message: 'Verifikasi TOTP MFA diperlukan untuk mengakses rute manajemen.',
-      });
+    if (!assertMfaVerified(req, res)) {
       return;
     }
 
@@ -187,7 +190,7 @@ export async function requireBoundDevice(req: Request, res: Response, next: Next
     res.status(403).json({
       success: false,
       code: 'DEVICE_NOT_BOUND',
-      message: 'Header X-Device-Fingerprint wajib disertakan untuk terminal POS.',
+      message: 'Header X-Device-Fingerprint wajib disertakan untuk Device POS.',
     });
     return;
   }

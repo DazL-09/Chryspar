@@ -10,6 +10,8 @@ export async function getOrders(req: Request, res: Response): Promise<void> {
   const shiftId = req.query.shift_id as string;
   const status = req.query.status as string;
   const needsReview = req.query.needs_review as string;
+  const from = req.query.from as string;
+  const to = req.query.to as string;
   const search = (req.query.search as string || '').trim().toLowerCase();
 
   try {
@@ -56,6 +58,18 @@ export async function getOrders(req: Request, res: Response): Promise<void> {
       queryText += ` AND o.needs_review = true`;
     } else if (needsReview === 'false') {
       queryText += ` AND o.needs_review = false`;
+    }
+
+    if (from) {
+      queryText += ` AND o.created_at >= $${paramIndex}`;
+      params.push(from);
+      paramIndex++;
+    }
+
+    if (to) {
+      queryText += ` AND o.created_at <= $${paramIndex}`;
+      params.push(to);
+      paramIndex++;
     }
 
     if (search) {
@@ -309,7 +323,7 @@ export async function voidOrder(req: Request, res: Response): Promise<void> {
   } catch (error: any) {
     await client.query('ROLLBACK');
     console.error('[OrderController.voidOrder] Error:', error);
-    res.status(500).json({ success: false, message: 'Gagal membatalkan pesanan: ' + error.message });
+    res.status(500).json({ success: false, message: 'Terjadi kesalahan internal server.' });
   } finally {
     client.release();
   }

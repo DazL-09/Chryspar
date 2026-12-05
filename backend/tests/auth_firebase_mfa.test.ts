@@ -1,67 +1,5 @@
-import crypto from 'crypto';
-import jwt from 'jsonwebtoken';
-import { request, generateUUID } from './test_helper';
-import { config } from '../src/config/env';
-
-function mintTestFirebaseToken(payload: {
-  uid: string;
-  email: string;
-  name?: string;
-  companyId?: string;
-  storeId?: string;
-  role?: 'OWNER' | 'MANAGER' | 'CASHIER';
-  mfaVerified?: boolean;
-}): string {
-  return jwt.sign(
-    {
-      sub: payload.uid,
-      uid: payload.uid,
-      email: payload.email,
-      name: payload.name || 'Test User',
-      ...(payload.companyId ? { companyId: payload.companyId } : {}),
-      ...(payload.storeId ? { storeId: payload.storeId } : {}),
-      ...(payload.role ? { role: payload.role } : {}),
-      ...(payload.mfaVerified !== undefined ? { mfaVerified: payload.mfaVerified } : {}),
-    },
-    config.jwtSecret,
-    { expiresIn: '1h' }
-  );
-}
-
-function generateTotpCode(base32Secret: string, timestampMs = Date.now()): string {
-  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-  const clean = base32Secret.replace(/=+$/, '').toUpperCase();
-  let bits = 0;
-  let value = 0;
-  const bytes: number[] = [];
-
-  for (const ch of clean) {
-    const idx = alphabet.indexOf(ch);
-    if (idx === -1) continue;
-    value = (value << 5) | idx;
-    bits += 5;
-    if (bits >= 8) {
-      bytes.push((value >>> (bits - 8)) & 0xff);
-      bits -= 8;
-    }
-  }
-
-  const key = Buffer.from(bytes);
-  const counter = Math.floor(timestampMs / 1000 / 30);
-  const buf = Buffer.alloc(8);
-  buf.writeUInt32BE(Math.floor(counter / 0x100000000), 0);
-  buf.writeUInt32BE(counter >>> 0, 4);
-
-  const hmac = crypto.createHmac('sha1', key).update(buf).digest();
-  const offset = hmac[hmac.length - 1] & 0x0f;
-  const code =
-    ((hmac[offset] & 0x7f) << 24) |
-    ((hmac[offset + 1] & 0xff) << 16) |
-    ((hmac[offset + 2] & 0xff) << 8) |
-    (hmac[offset + 3] & 0xff);
-
-  return String(code % 1_000_000).padStart(6, '0');
-}
+import { request, generateUUID, mintMockFirebaseToken, generateTotpCode } from './test_helper';
+import { validatePasswordPolicy } from '../src/utils/passwordPolicy';
 
 export async function runAuthFirebaseMfaTests(): Promise<void> {
   console.log('\n========================================');
@@ -77,25 +15,17 @@ export async function runAuthFirebaseMfaTests(): Promise<void> {
   }
   console.log('[T-AUTH-01] Generic 401 on invalid Firebase token: PASSED');
 
-  // 2. OWASP V2.1 Password validation on email/password signup
-  const weakPwdRes = await request('/api/v1/auth/register-owner', {
-    method: 'POST',
-    body: {
-      company_name: `Weak Pwd Co ${suffix}`,
-      name: 'Weak Owner',
-      email: `weak_${suffix}@chryspar.test`,
-      password: 'password123',
-    },
-  });
-  if (weakPwdRes.status !== 400) {
-    throw new Error(`[T-AUTH-02] Expected 400 for breached/weak password, got ${weakPwdRes.status}`);
+  // 2. OWASP V2.1 Password validation policy
+  const weakPwdCheck = validatePasswordPolicy('password123');
+  if (weakPwdCheck.valid) {
+    throw new Error('[T-AUTH-02] Expected weak/breached password to be rejected by validatePasswordPolicy');
   }
   console.log('[T-AUTH-02] OWASP V2.1 password policy rejection: PASSED');
 
   // 3. Atomic Owner Onboarding via POST /api/v1/auth/onboard
   const uidA = `fb-uid-${generateUUID()}`;
   const emailA = `onboard_${suffix}@chryspar.test`;
-  const preOnboardToken = mintTestFirebaseToken({ uid: uidA, email: emailA, name: 'Owner Onboard' });
+  const preOnboardToken = mintMockFirebaseToken({ uid: uidA, email: emailA, name: 'Owner Onboard' });
 
   // Before onboarding, accessing protected route must return 403 ONBOARDING_REQUIRED
   const preOnboardAccess = await request('/api/v1/auth/me', { token: preOnboardToken });
@@ -131,7 +61,7 @@ export async function runAuthFirebaseMfaTests(): Promise<void> {
   }
   console.log('[T-AUTH-03] POST /api/v1/auth/onboard atomic creation + Custom Claims: PASSED');
 
-  // 4. TOTP MFA Enforcement: Privileged route MUST return 403 before MFA verified
+  // 4. TOTP MFA Enforcement: Privileged route & management GETs MUST return 403 before MFA verified
   const beforeMfaCreate = await request('/api/v1/categories', {
     method: 'POST',
     token: preOnboardToken,
@@ -141,6 +71,15 @@ export async function runAuthFirebaseMfaTests(): Promise<void> {
     throw new Error(
       `[T-AUTH-04a] Expected 403 MFA_REQUIRED before MFA verify, got ${beforeMfaCreate.status} ${JSON.stringify(beforeMfaCreate.data)}`
     );
+  }
+
+  for (const mgmtGetPath of ['/api/v1/products', '/api/v1/inventory/stock', '/api/v1/orders', '/api/v1/stores']) {
+    const mgmtRes = await request(mgmtGetPath, { token: preOnboardToken });
+    if (mgmtRes.status !== 403 || mgmtRes.data?.code !== 'MFA_REQUIRED') {
+      throw new Error(
+        `[T-AUTH-04a] Expected 403 MFA_REQUIRED on GET ${mgmtGetPath} before MFA verify, got ${mgmtRes.status} ${JSON.stringify(mgmtRes.data)}`
+      );
+    }
   }
 
   // Setup TOTP MFA

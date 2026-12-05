@@ -57,7 +57,7 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
       setState(() {
         _isLockedOut = true;
         _remainingLockout = rem;
-        _errorMessage = 'Terminal terkunci karena 5x kesalahan PIN.';
+        _errorMessage = 'Device terkunci karena 5x kesalahan PIN.';
       });
       _startLockoutCountdown();
     } else {
@@ -173,7 +173,7 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
           _errorMessage = null;
         });
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Kunci terminal kasir dibuka oleh Owner/Manager.')),
+          const SnackBar(content: Text('Kunci Device kasir dibuka oleh Owner/Manager.')),
         );
       }
     } catch (_) {
