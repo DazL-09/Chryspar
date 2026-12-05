@@ -71,4 +71,15 @@ class AppDatabase extends _$AppDatabase {
           ..limit(1))
         .getSingleOrNull();
   }
+
+  /// Clear local POS cache and sync outbox on logout or tenant switch
+  Future<void> clearLocalSessionData() async {
+    await transaction(() async {
+      await delete(syncOutbox).go();
+      await delete(localOrderItems).go();
+      await delete(localOrders).go();
+      await delete(localShifts).go();
+      await delete(localProducts).go();
+    });
+  }
 }

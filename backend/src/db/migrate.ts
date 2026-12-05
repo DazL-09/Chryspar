@@ -4,7 +4,11 @@ import { pool } from '../config/db';
 
 export async function runMigrations() {
   console.log('[Migration] Starting database migration check...');
-  const schemaPath = path.resolve(__dirname, 'schema.sql');
+  const candidatePaths = [
+    path.resolve(__dirname, 'schema.sql'),
+    path.resolve(__dirname, '../../src/db/schema.sql'),
+  ];
+  const schemaPath = candidatePaths.find((p) => fs.existsSync(p)) || candidatePaths[0];
   const schemaSql = fs.readFileSync(schemaPath, 'utf-8');
 
   const client = await pool.connect();

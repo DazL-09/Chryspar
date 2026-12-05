@@ -1,5 +1,8 @@
 import { Router } from 'express';
 import {
+  onboardOwner,
+  setupTotpMfa,
+  verifyTotpMfa,
   registerOwner,
   login,
   getMe,
@@ -8,10 +11,13 @@ import {
   loginCashier,
   getStoreSyncProfile,
 } from '../controllers/authController';
-import { authenticateToken } from '../middleware/auth';
+import { authenticateFirebaseIdentity, authenticateToken } from '../middleware/auth';
 
 const router = Router();
 
+router.post('/onboard', authenticateFirebaseIdentity, onboardOwner);
+router.post('/mfa/setup', authenticateToken, setupTotpMfa);
+router.post('/mfa/verify', authenticateToken, verifyTotpMfa);
 router.post('/register-owner', registerOwner);
 router.post('/login', login);
 router.post('/login-cashier', loginCashier);

@@ -1,63 +1,159 @@
 import { Request, Response, NextFunction } from 'express';
-import jwt from 'jsonwebtoken';
-import { config } from '../config/env';
+import { pool } from '../config/db';
+import { getFirebaseAuthService } from '../services/firebaseAuthService';
 
 export interface AuthPayload {
   userId: string;
+  firebaseUid: string;
   companyId: string;
   storeId?: string | null;
   role: 'OWNER' | 'MANAGER' | 'CASHIER';
   email?: string;
   name: string;
+  mfaVerified: boolean;
+}
+
+export interface FirebaseIdentityPayload {
+  firebaseUid: string;
+  email?: string;
+  name?: string;
 }
 
 declare global {
   namespace Express {
     interface Request {
       user?: AuthPayload;
+      firebaseIdentity?: FirebaseIdentityPayload;
     }
   }
 }
 
-export function authenticateToken(req: Request, res: Response, next: NextFunction): void {
+function extractBearerToken(req: Request): string | null {
   const authHeader = req.headers['authorization'];
-  const token = authHeader && authHeader.split(' ')[1];
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    return null;
+  }
+  const token = authHeader.slice(7).trim();
+  return token || null;
+}
 
+/**
+ * Verifies Firebase ID token without requiring tenant Custom Claims.
+ * Used exclusively by POST /api/v1/auth/onboard before company/store claims exist.
+ */
+export async function authenticateFirebaseIdentity(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  const token = extractBearerToken(req);
   if (!token) {
-    res.status(401).json({ success: false, message: 'Authentication token required' });
+    res.status(401).json({ success: false, message: 'Kredensial tidak valid atau sesi kedaluwarsa' });
     return;
   }
 
-  jwt.verify(token, config.jwtSecret, (err, decoded) => {
-    if (err || !decoded) {
-      res.status(403).json({ success: false, message: 'Invalid or expired token' });
+  try {
+    const decoded = await getFirebaseAuthService().verifyIdToken(token);
+    req.firebaseIdentity = {
+      firebaseUid: decoded.uid,
+      email: decoded.email,
+      name: decoded.name,
+    };
+    next();
+  } catch {
+    res.status(401).json({ success: false, message: 'Kredensial tidak valid atau sesi kedaluwarsa' });
+  }
+}
+
+/**
+ * Verifies Firebase ID Token and extracts companyId, storeId, role exclusively from JWT claims.
+ */
+export async function authenticateToken(req: Request, res: Response, next: NextFunction): Promise<void> {
+  const token = extractBearerToken(req);
+  if (!token) {
+    res.status(401).json({ success: false, message: 'Kredensial tidak valid atau sesi kedaluwarsa' });
+    return;
+  }
+
+  try {
+    const decoded = await getFirebaseAuthService().verifyIdToken(token);
+
+    if (!decoded.companyId || !decoded.role) {
+      res.status(403).json({
+        success: false,
+        code: 'ONBOARDING_REQUIRED',
+        message: 'Akun belum menyelesaikan onboarding bisnis.',
+      });
       return;
     }
 
-    const payload = decoded as AuthPayload;
-    // ADR-003: Mandatory extraction from JWT claims
+    let userId = decoded.userId || '';
+    let userName = decoded.name || 'User';
+
+    if (!userId && decoded.uid) {
+      const userRes = await pool.query(
+        'SELECT id, name FROM users WHERE firebase_uid = $1 AND company_id = $2 LIMIT 1',
+        [decoded.uid, decoded.companyId]
+      );
+      if (userRes.rows.length > 0) {
+        userId = userRes.rows[0].id;
+        userName = userRes.rows[0].name || userName;
+      }
+    }
+
     req.user = {
-      userId: payload.userId,
-      companyId: payload.companyId,
-      storeId: payload.storeId || null,
-      role: payload.role,
-      email: payload.email,
-      name: payload.name,
+      userId: userId || decoded.uid,
+      firebaseUid: decoded.uid,
+      companyId: decoded.companyId,
+      storeId: decoded.storeId || null,
+      role: decoded.role,
+      email: decoded.email,
+      name: userName,
+      mfaVerified: Boolean(decoded.mfaVerified),
     };
 
     next();
-  });
+  } catch {
+    res.status(401).json({ success: false, message: 'Kredensial tidak valid atau sesi kedaluwarsa' });
+  }
+}
+
+export function requireMfa(req: Request, res: Response, next: NextFunction): void {
+  if (!req.user) {
+    res.status(401).json({ success: false, message: 'Kredensial tidak valid atau sesi kedaluwarsa' });
+    return;
+  }
+
+  if ((req.user.role === 'OWNER' || req.user.role === 'MANAGER') && !req.user.mfaVerified) {
+    res.status(403).json({
+      success: false,
+      code: 'MFA_REQUIRED',
+      message: 'Verifikasi TOTP MFA diperlukan untuk mengakses rute manajemen.',
+    });
+    return;
+  }
+
+  next();
 }
 
 export function requireRole(allowedRoles: string[]) {
   return (req: Request, res: Response, next: NextFunction): void => {
     if (!req.user) {
-      res.status(401).json({ success: false, message: 'Unauthorized' });
+      res.status(401).json({ success: false, message: 'Kredensial tidak valid atau sesi kedaluwarsa' });
       return;
     }
 
     if (!allowedRoles.includes(req.user.role)) {
       res.status(403).json({ success: false, message: 'Forbidden: Insufficient permissions' });
+      return;
+    }
+
+    if ((req.user.role === 'OWNER' || req.user.role === 'MANAGER') && !req.user.mfaVerified) {
+      res.status(403).json({
+        success: false,
+        code: 'MFA_REQUIRED',
+        message: 'Verifikasi TOTP MFA diperlukan untuk mengakses rute manajemen.',
+      });
       return;
     }
 

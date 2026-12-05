@@ -1,4 +1,9 @@
-import axios from 'axios';
+import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
+import { auth, getFirebaseIdToken } from '../config/firebase';
+
+interface RetryableRequestConfig extends InternalAxiosRequestConfig {
+  _retry?: boolean;
+}
 
 const api = axios.create({
   baseURL: '/api/v1',
@@ -7,10 +12,10 @@ const api = axios.create({
   },
 });
 
-// Interceptor to inject JWT token from localStorage
+// Request interceptor: attach Firebase ID Token (or stored session token)
 api.interceptors.request.use(
-  (config) => {
-    const token = localStorage.getItem('chryspar_token');
+  async (config) => {
+    const token = await getFirebaseIdToken(false);
     if (token) {
       config.headers['Authorization'] = `Bearer ${token}`;
     }
@@ -19,14 +24,29 @@ api.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
-// Interceptor to handle 401 / 403 response
+// Response interceptor: handle 401 via getIdToken(true) retry, then cleanup on failure
 api.interceptors.response.use(
   (response) => response,
-  (error) => {
-    if (error.response && error.response.status === 401) {
-      // If unauthorized, clean up and redirect to login if not already there
+  async (error: AxiosError) => {
+    const originalRequest = error.config as RetryableRequestConfig | undefined;
+
+    if (error.response?.status === 401 && originalRequest && !originalRequest._retry && auth.currentUser) {
+      originalRequest._retry = true;
+      try {
+        const freshToken = await getFirebaseIdToken(true);
+        if (freshToken) {
+          originalRequest.headers['Authorization'] = `Bearer ${freshToken}`;
+          return api(originalRequest);
+        }
+      } catch {
+        // Fall through to session cleanup
+      }
+    }
+
+    if (error.response?.status === 401) {
       if (!window.location.pathname.startsWith('/login') && !window.location.pathname.startsWith('/register')) {
         localStorage.removeItem('chryspar_token');
+        localStorage.removeItem('chryspar_refresh_token');
         localStorage.removeItem('chryspar_user');
         window.location.href = '/login';
       }

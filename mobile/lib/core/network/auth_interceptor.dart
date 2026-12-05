@@ -1,0 +1,75 @@
+import 'package:dio/dio.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import '../security/pin_security_service.dart';
+
+class AuthInterceptor extends Interceptor {
+  final Dio dio;
+  final PinSecurityService pinSecurityService;
+  final FirebaseAuth? firebaseAuth;
+
+  AuthInterceptor({
+    required this.dio,
+    required this.pinSecurityService,
+    this.firebaseAuth,
+  });
+
+  FirebaseAuth? get _auth {
+    if (firebaseAuth != null) return firebaseAuth;
+    try {
+      return FirebaseAuth.instance;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<void> onRequest(
+    RequestOptions options,
+    RequestInterceptorHandler handler,
+  ) async {
+    String? token;
+    final user = _auth?.currentUser;
+    if (user != null) {
+      token = await user.getIdToken(false);
+      if (token != null) {
+        await pinSecurityService.saveDeviceToken(token);
+      }
+    } else {
+      token = await pinSecurityService.getDeviceToken();
+    }
+
+    if (token != null && token.isNotEmpty) {
+      options.headers['Authorization'] = 'Bearer $token';
+    }
+    handler.next(options);
+  }
+
+  @override
+  Future<void> onError(
+    DioException err,
+    ErrorInterceptorHandler handler,
+  ) async {
+    final statusCode = err.response?.statusCode;
+    final alreadyRetried = err.requestOptions.extra['retried'] == true;
+    final user = _auth?.currentUser;
+
+    if (statusCode == 401 && !alreadyRetried && user != null) {
+      try {
+        final freshToken = await user.getIdToken(true);
+        if (freshToken != null && freshToken.isNotEmpty) {
+          await pinSecurityService.saveDeviceToken(freshToken);
+          final opts = err.requestOptions;
+          opts.extra['retried'] = true;
+          opts.headers['Authorization'] = 'Bearer $freshToken';
+          final response = await dio.fetch(opts);
+          handler.resolve(response);
+          return;
+        }
+      } catch (_) {
+        // Fall through to standard error handling
+      }
+    }
+
+    handler.next(err);
+  }
+}

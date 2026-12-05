@@ -137,6 +137,15 @@ class PinSecurityService {
     await _delete(_keyLockoutUntil);
   }
 
+  /// Clear all secure session and cached staff keys on logout or tenant switch
+  Future<void> clearAll() async {
+    if (_inMemory != null) {
+      _inMemory.clear();
+    } else {
+      await _storage!.deleteAll();
+    }
+  }
+
   /// Verify 6-digit PIN against cached offline cashier records
   /// Returns the matched Cashier profile if valid, or null if invalid.
   Future<Map<String, dynamic>?> verifyPinOffline(String pin) async {

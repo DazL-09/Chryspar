@@ -4,6 +4,11 @@ class ApiConstants {
   static const String defaultBaseUrl = 'http://localhost:8000';
   static const String apiPrefix = '/api/v1';
 
+  static const String onboard = '$apiPrefix/auth/onboard';
+  static const String logout = '$apiPrefix/auth/logout';
+  static const String me = '$apiPrefix/auth/me';
+  static const String mfaSetup = '$apiPrefix/auth/mfa/setup';
+  static const String mfaVerify = '$apiPrefix/auth/mfa/verify';
   static const String loginOwner = '$apiPrefix/auth/login';
   static const String loginCashier = '$apiPrefix/auth/login-cashier';
   static const String storeSyncProfile = '$apiPrefix/auth/store-sync-profile';

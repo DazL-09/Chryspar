@@ -1,4 +1,52 @@
+import crypto from 'crypto';
 import { request } from './test_helper';
+
+function generateTotp(base32Secret: string): string {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  const clean = base32Secret.replace(/=+$/, '').toUpperCase();
+  let bits = 0;
+  let value = 0;
+  const bytes: number[] = [];
+  for (const ch of clean) {
+    const idx = alphabet.indexOf(ch);
+    if (idx === -1) continue;
+    value = (value << 5) | idx;
+    bits += 5;
+    if (bits >= 8) {
+      bytes.push((value >>> (bits - 8)) & 0xff);
+      bits -= 8;
+    }
+  }
+  const key = Buffer.from(bytes);
+  const counter = Math.floor(Date.now() / 1000 / 30);
+  const buf = Buffer.alloc(8);
+  buf.writeUInt32BE(Math.floor(counter / 0x100000000), 0);
+  buf.writeUInt32BE(counter >>> 0, 4);
+  const hmac = crypto.createHmac('sha1', key).update(buf).digest();
+  const offset = hmac[hmac.length - 1] & 0x0f;
+  const code =
+    ((hmac[offset] & 0x7f) << 24) |
+    ((hmac[offset + 1] & 0xff) << 16) |
+    ((hmac[offset + 2] & 0xff) << 8) |
+    (hmac[offset + 3] & 0xff);
+  return String(code % 1_000_000).padStart(6, '0');
+}
+
+async function completeMfaForToken(token: string): Promise<void> {
+  const setup = await request('/api/v1/auth/mfa/setup', { method: 'POST', token });
+  if (!setup.data?.success) {
+    throw new Error('MFA setup failed: ' + JSON.stringify(setup.data));
+  }
+  const code = generateTotp(setup.data.data.secret);
+  const verify = await request('/api/v1/auth/mfa/verify', {
+    method: 'POST',
+    token,
+    body: { code },
+  });
+  if (!verify.data?.success) {
+    throw new Error('MFA verify failed: ' + JSON.stringify(verify.data));
+  }
+}
 
 export async function runE2ECmsTests() {
   console.log('\n========================================');
@@ -6,6 +54,7 @@ export async function runE2ECmsTests() {
   console.log('========================================');
 
   const uniqueSuffix = Date.now().toString().slice(-5);
+  const strongPassword = 'ChrysparStrong!2026';
 
   // 1. Register Owner Tenant A
   const regARes = await request('/api/v1/auth/register-owner', {
@@ -15,7 +64,7 @@ export async function runE2ECmsTests() {
       store_name: 'Outlet Alpha Dago',
       name: 'Owner Alpha',
       email: `alpha_${uniqueSuffix}@chryspar.test`,
-      password: 'password123',
+      password: strongPassword,
     },
   });
 
@@ -25,6 +74,7 @@ export async function runE2ECmsTests() {
 
   const tokenA = regARes.data.data.token;
   const storeAId = regARes.data.data.store.id;
+  await completeMfaForToken(tokenA);
 
   // 2. Register Owner Tenant B
   const regBRes = await request('/api/v1/auth/register-owner', {
@@ -34,18 +84,19 @@ export async function runE2ECmsTests() {
       store_name: 'Outlet Beta Riau',
       name: 'Owner Beta',
       email: `beta_${uniqueSuffix}@chryspar.test`,
-      password: 'password123',
+      password: strongPassword,
     },
   });
 
   const tokenB = regBRes.data.data.token;
+  await completeMfaForToken(tokenB);
 
   // 3. Login Owner A
   const loginRes = await request('/api/v1/auth/login', {
     method: 'POST',
     body: {
       email: `alpha_${uniqueSuffix}@chryspar.test`,
-      password: 'password123',
+      password: strongPassword,
     },
   });
 
