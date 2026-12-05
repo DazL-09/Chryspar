@@ -30,6 +30,7 @@ class SyncRepository {
   final Uuid _uuid = const Uuid();
   DateTime? _lastProductSyncAt;
   DateTime? _lastCategorySyncAt;
+  DateTime? _lastStockSyncAt;
 
   SyncRepository({
     required this.database,
@@ -395,5 +396,90 @@ class SyncRepository {
     } catch (e) {
       return 0;
     }
+  }
+
+  /// Incrementally sync real store stock from GET /api/v1/inventory/stock?store_id=&updated_since=
+  Future<List<Map<String, dynamic>>> refreshInventoryStockFromServer({
+    required String token,
+    required String storeId,
+    DateTime? updatedSince,
+  }) async {
+    try {
+      final since = updatedSince ?? _lastStockSyncAt;
+      final queryParams = <String, dynamic>{'store_id': storeId};
+      if (since != null) {
+        queryParams['updated_since'] = since.toUtc().toIso8601String();
+      }
+
+      final response = await dio.get(
+        '$baseUrl${ApiConstants.inventoryStock}',
+        queryParameters: queryParams,
+        options: Options(
+          headers: {'Authorization': 'Bearer $token'},
+        ),
+      );
+
+      final data = response.data;
+      if (data['success'] == true && data['data'] != null) {
+        final List<dynamic> list = data['data'];
+        await database.transaction(() async {
+          for (final item in list) {
+            final productId = item['product_id'] as String?;
+            final stock = (item['current_stock'] as num?)?.toInt();
+            if (productId != null && stock != null) {
+              await (database.update(database.localProducts)
+                    ..where((tbl) => tbl.id.equals(productId)))
+                  .write(LocalProductsCompanion(currentStock: Value(stock)));
+            }
+          }
+        });
+        _lastStockSyncAt = DateTime.now().toUtc();
+        return list.cast<Map<String, dynamic>>();
+      }
+      return [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  /// Submit Owner/Manager Stock Adjustment to POST /api/v1/inventory/adjustments
+  Future<Map<String, dynamic>> submitStockAdjustment({
+    required String token,
+    required String storeId,
+    required String productId,
+    int? actualQuantity,
+    int? quantityChange,
+    required String reason,
+  }) async {
+    final payload = <String, dynamic>{
+      'product_id': productId,
+      'store_id': storeId,
+      'reason': reason,
+    };
+    if (actualQuantity != null) {
+      payload['actual_quantity'] = actualQuantity;
+    }
+    if (quantityChange != null) {
+      payload['quantity_change'] = quantityChange;
+    }
+
+    final response = await dio.post(
+      '$baseUrl${ApiConstants.inventoryAdjustments}',
+      data: payload,
+      options: Options(
+        headers: {'Authorization': 'Bearer $token'},
+      ),
+    );
+
+    final data = response.data as Map<String, dynamic>;
+    if (data['success'] == true && data['data'] != null) {
+      final newStock = (data['data']['newStock'] as num?)?.toInt();
+      if (newStock != null) {
+        await (database.update(database.localProducts)
+              ..where((tbl) => tbl.id.equals(productId)))
+            .write(LocalProductsCompanion(currentStock: Value(newStock)));
+      }
+    }
+    return data;
   }
 }

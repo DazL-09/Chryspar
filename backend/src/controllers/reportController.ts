@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { pool } from '../config/db';
+import { applyMovingAverageRestock, recordStockAdjustment } from '../services/inventoryService';
 
 export async function getSummaryReport(req: Request, res: Response): Promise<void> {
   const companyId = req.user!.companyId;
@@ -128,9 +129,12 @@ export async function getSummaryReport(req: Request, res: Response): Promise<voi
     const varRes = await pool.query(varQuery, varParams);
 
     // Negative stock orders count
+    const needsReviewQuery = storeIdParam
+      ? `SELECT COUNT(id) AS count FROM orders WHERE company_id = $1 AND store_id = $2 AND needs_review = true`
+      : `SELECT COUNT(id) AS count FROM orders WHERE company_id = $1 AND needs_review = true`;
     const needsReviewCountRes = await pool.query(
-      `SELECT COUNT(id) AS count FROM orders WHERE company_id = $1 AND needs_review = true`,
-      [companyId]
+      needsReviewQuery,
+      storeIdParam ? [companyId, storeIdParam] : [companyId]
     );
 
     res.json({
@@ -175,7 +179,7 @@ export async function getNeedsReviewOrders(req: Request, res: Response): Promise
 
   try {
     const ordersRes = await pool.query(
-      `SELECT o.id, o.invoice_number, o.total_amount::text AS total_amount,
+      `SELECT o.id, o.store_id, o.invoice_number, o.total_amount::text AS total_amount,
               o.payment_method, o.status, o.created_at,
               s.name AS store_name,
               u.name AS cashier_name
@@ -187,21 +191,23 @@ export async function getNeedsReviewOrders(req: Request, res: Response): Promise
       [companyId]
     );
 
-    // For each order, fetch items and current inventory stock
+    // For each order, fetch items and current inventory stock scoped strictly to o.store_id
     const ordersWithItems = [];
     for (const order of ordersRes.rows) {
       const itemsRes = await pool.query(
         `SELECT oi.id, oi.product_id, oi.quantity, oi.unit_price::text AS unit_price,
-                p.name AS product_name, p.barcode,
+                p.name AS product_name, p.barcode, p.min_stock,
+                COALESCE(psc.average_cost::text, '0') AS average_cost,
                 COALESCE((
                   SELECT SUM(il.quantity)
                   FROM inventory_ledger il
-                  WHERE il.product_id = oi.product_id
+                  WHERE il.product_id = oi.product_id AND il.store_id = $2
                 ), 0) AS current_stock
          FROM order_items oi
          JOIN products p ON p.id = oi.product_id
+         LEFT JOIN product_store_costs psc ON psc.product_id = oi.product_id AND psc.store_id = $2
          WHERE oi.order_id = $1`,
-        [order.id]
+        [order.id, order.store_id]
       );
 
       ordersWithItems.push({
@@ -210,6 +216,8 @@ export async function getNeedsReviewOrders(req: Request, res: Response): Promise
         items: itemsRes.rows.map((item) => ({
           ...item,
           unit_price: parseInt(item.unit_price, 10),
+          min_stock: parseInt(item.min_stock, 10),
+          average_cost: parseInt(item.average_cost, 10),
           current_stock: parseInt(item.current_stock, 10),
         })),
       });
@@ -222,6 +230,122 @@ export async function getNeedsReviewOrders(req: Request, res: Response): Promise
   } catch (error: any) {
     console.error('[ReportController.getNeedsReviewOrders] Error:', error);
     res.status(500).json({ success: false, message: 'Gagal mengambil data review stok minus' });
+  }
+}
+
+export async function resolveNeedsReviewOrder(req: Request, res: Response): Promise<void> {
+  const companyId = req.user!.companyId;
+  const userId = req.user!.userId;
+  const { orderId } = req.params;
+  const { action, reason, items } = req.body || {};
+
+  const resolutionType = (action || 'ACKNOWLEDGE').toUpperCase();
+  if (!['ADJUSTMENT', 'RESTOCK', 'ACKNOWLEDGE'].includes(resolutionType)) {
+    res.status(400).json({ success: false, message: 'Tipe resolusi tidak valid (ADJUSTMENT, RESTOCK, ACKNOWLEDGE)' });
+    return;
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const orderRes = await client.query(
+      `SELECT id, store_id, invoice_number, needs_review
+       FROM orders
+       WHERE id = $1 AND company_id = $2
+       FOR UPDATE`,
+      [orderId, companyId]
+    );
+
+    if (orderRes.rows.length === 0) {
+      await client.query('ROLLBACK');
+      res.status(404).json({ success: false, message: 'Order tidak ditemukan' });
+      return;
+    }
+
+    const order = orderRes.rows[0];
+    if (!order.needs_review) {
+      await client.query('ROLLBACK');
+      res.status(400).json({ success: false, message: 'Order ini sudah direkonsiliasi sebelumnya' });
+      return;
+    }
+
+    const appliedMutations: any[] = [];
+    if (Array.isArray(items) && items.length > 0) {
+      for (const item of items) {
+        if (!item.product_id) continue;
+
+        if (resolutionType === 'RESTOCK' && Number(item.quantity) > 0) {
+          const restockRes = await applyMovingAverageRestock(
+            {
+              companyId,
+              storeId: order.store_id,
+              productId: item.product_id,
+              quantity: parseInt(item.quantity, 10),
+              unitCost: Math.max(0, Math.round(Number(item.unit_cost) || 0)),
+              userId,
+              notes: item.reason || reason || `Restock resolusi Needs Review (${order.invoice_number})`,
+            },
+            client
+          );
+          appliedMutations.push({ type: 'RESTOCK', product_id: item.product_id, ...restockRes });
+        } else if (item.actual_quantity !== undefined || item.quantity_change !== undefined) {
+          const adjRes = await recordStockAdjustment(
+            {
+              companyId,
+              storeId: order.store_id,
+              productId: item.product_id,
+              actualQuantity: item.actual_quantity !== undefined ? parseInt(item.actual_quantity, 10) : undefined,
+              quantityChange: item.quantity_change !== undefined ? parseInt(item.quantity_change, 10) : undefined,
+              userId,
+              reason: item.reason || reason || `Stock opname resolusi Needs Review (${order.invoice_number})`,
+            },
+            client
+          );
+          appliedMutations.push({ type: 'ADJUSTMENT', product_id: item.product_id, ...adjRes });
+        }
+      }
+    }
+
+    await client.query(
+      `UPDATE orders SET needs_review = false WHERE id = $1 AND company_id = $2`,
+      [orderId, companyId]
+    );
+
+    await client.query(
+      `INSERT INTO audit_logs (company_id, user_id, action, entity, entity_id, details)
+       VALUES ($1, $2, 'RESOLVE_NEEDS_REVIEW', 'ORDERS', $3, $4)`,
+      [
+        companyId,
+        userId,
+        orderId,
+        JSON.stringify({
+          store_id: order.store_id,
+          invoice_number: order.invoice_number,
+          resolution_type: resolutionType,
+          reason: reason || 'Rekonsiliasi anomali stok selesai',
+          mutations: appliedMutations,
+        }),
+      ]
+    );
+
+    await client.query('COMMIT');
+
+    res.json({
+      success: true,
+      message: `Anomali order ${order.invoice_number} berhasil diselesaikan`,
+      data: {
+        order_id: orderId,
+        needs_review: false,
+        mutations: appliedMutations,
+      },
+    });
+  } catch (error: any) {
+    await client.query('ROLLBACK');
+    console.error('[ReportController.resolveNeedsReviewOrder] Error:', error);
+    res.status(500).json({ success: false, message: 'Gagal menyelesaikan anomali order: ' + error.message });
+  } finally {
+    client.release();
   }
 }
 

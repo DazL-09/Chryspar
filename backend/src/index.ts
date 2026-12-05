@@ -8,6 +8,7 @@ import { errorHandler } from './middleware/errorHandler';
 
 import authRoutes from './routes/authRoutes';
 import productRoutes from './routes/productRoutes';
+import inventoryRoutes from './routes/inventoryRoutes';
 import categoryRoutes from './routes/categoryRoutes';
 import userRoutes from './routes/userRoutes';
 import storeRoutes from './routes/storeRoutes';
@@ -36,6 +37,7 @@ app.get('/health', (req, res) => {
 const apiRouter = express.Router();
 apiRouter.use('/auth', authRoutes);
 apiRouter.use('/products', productRoutes);
+apiRouter.use('/inventory', inventoryRoutes);
 apiRouter.use('/categories', categoryRoutes);
 apiRouter.use('/users', userRoutes);
 apiRouter.use('/stores', storeRoutes);

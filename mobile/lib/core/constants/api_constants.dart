@@ -18,4 +18,7 @@ class ApiConstants {
   static const String syncBatch = '$apiPrefix/sync/batch';
   static const String products = '$apiPrefix/products';
   static const String categories = '$apiPrefix/categories';
+  static const String inventoryStock = '$apiPrefix/inventory/stock';
+  static const String inventoryRestock = '$apiPrefix/inventory/restock';
+  static const String inventoryAdjustments = '$apiPrefix/inventory/adjustments';
 }

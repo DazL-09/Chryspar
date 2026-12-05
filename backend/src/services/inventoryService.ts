@@ -11,6 +11,7 @@ export interface LedgerMutationParams {
   quantity: number;
   unitCost?: number;
   referenceId?: string | null;
+  userId?: string | null;
   notes?: string | null;
 }
 
@@ -52,9 +53,9 @@ export async function recordLedgerMutation(
   const db = client || pool;
   const res = await db.query(
     `INSERT INTO inventory_ledger (
-       company_id, store_id, product_id, change_type, quantity, unit_cost, reference_id, notes
+       company_id, store_id, product_id, change_type, quantity, unit_cost, reference_id, user_id, notes
      )
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
      RETURNING id`,
     [
       params.companyId,
@@ -64,6 +65,7 @@ export async function recordLedgerMutation(
       params.quantity,
       params.unitCost || 0,
       params.referenceId || null,
+      params.userId || null,
       params.notes || null,
     ]
   );
@@ -86,19 +88,21 @@ export async function applyMovingAverageRestock(
     productId: string;
     quantity: number;
     unitCost: number;
+    userId?: string | null;
     notes?: string | null;
   },
   client?: PoolClient
 ): Promise<{ newStock: number; newAvgCost: number }> {
   const db = client || pool;
-  const currentStock = Math.max(0, await getCurrentStock(params.productId, params.storeId, client));
+  const rawStock = await getCurrentStock(params.productId, params.storeId, client);
+  const currentStock = Math.max(0, rawStock);
   const prevAvgCost = await getMovingAverageCost(params.productId, params.storeId, client);
 
   // Moving average formula: (currentStock * prevAvgCost + qty * cost) / (currentStock + qty)
-  const newTotalStock = currentStock + params.quantity;
+  const newTotalForAvg = currentStock + params.quantity;
   const newAvgCost =
-    newTotalStock > 0
-      ? Math.round((currentStock * prevAvgCost + params.quantity * params.unitCost) / newTotalStock)
+    newTotalForAvg > 0
+      ? Math.round((currentStock * prevAvgCost + params.quantity * params.unitCost) / newTotalForAvg)
       : params.unitCost;
 
   await db.query(
@@ -117,12 +121,13 @@ export async function applyMovingAverageRestock(
       changeType: 'RESTOCK',
       quantity: params.quantity,
       unitCost: params.unitCost,
+      userId: params.userId || null,
       notes: params.notes || 'Restock persediaan',
     },
     client
   );
 
-  return { newStock: newTotalStock, newAvgCost };
+  return { newStock: rawStock + params.quantity, newAvgCost };
 }
 
 export async function recordStockAdjustment(
@@ -130,15 +135,22 @@ export async function recordStockAdjustment(
     companyId: string;
     storeId: string;
     productId: string;
-    actualQuantity: number;
+    actualQuantity?: number;
+    quantityChange?: number;
     userId: string;
+    reason?: string | null;
     notes?: string | null;
   },
   client?: PoolClient
 ): Promise<{ oldStock: number; newStock: number; delta: number }> {
   const db = client || pool;
   const currentStock = await getCurrentStock(params.productId, params.storeId, client);
-  const delta = params.actualQuantity - currentStock;
+  const targetStock =
+    params.actualQuantity !== undefined
+      ? params.actualQuantity
+      : currentStock + (params.quantityChange ?? 0);
+  const delta = targetStock - currentStock;
+  const reasonText = (params.reason || params.notes || '').trim() || `Penyesuaian stok fisik: ${currentStock} -> ${targetStock}`;
 
   if (delta !== 0) {
     await recordLedgerMutation(
@@ -149,7 +161,8 @@ export async function recordStockAdjustment(
         changeType: 'ADJUSTMENT',
         quantity: delta,
         unitCost: await getMovingAverageCost(params.productId, params.storeId, client),
-        notes: params.notes || `Penyesuaian stok fisik: ${currentStock} -> ${params.actualQuantity}`,
+        userId: params.userId,
+        notes: reasonText,
       },
       client
     );
@@ -166,16 +179,108 @@ export async function recordStockAdjustment(
       JSON.stringify({
         store_id: params.storeId,
         old_stock: currentStock,
-        new_stock: params.actualQuantity,
+        new_stock: targetStock,
         delta,
-        notes: params.notes || null,
+        reason: reasonText,
+        notes: reasonText,
       }),
     ]
   );
 
   return {
     oldStock: currentStock,
-    newStock: params.actualQuantity,
+    newStock: targetStock,
     delta,
   };
+}
+
+export interface StoreStockItem {
+  product_id: string;
+  store_id: string;
+  name: string;
+  barcode: string | null;
+  category_id: string | null;
+  selling_price: number;
+  min_stock: number;
+  current_stock: number;
+  average_cost: number;
+  low_stock_alert: boolean;
+  is_active: boolean;
+  updated_at: string;
+}
+
+export async function getStoreInventoryStock(params: {
+  companyId: string;
+  storeId: string;
+  updatedSince?: string;
+}): Promise<StoreStockItem[]> {
+  const queryParams: any[] = [params.companyId, params.storeId];
+  let updatedFilter = '';
+
+  if (params.updatedSince) {
+    queryParams.push(new Date(params.updatedSince).toISOString());
+    updatedFilter = `
+      AND (
+        p.updated_at >= $3
+        OR psc.updated_at >= $3
+        OR EXISTS (
+          SELECT 1 FROM inventory_ledger il_u
+          WHERE il_u.product_id = p.id AND il_u.store_id = $2 AND il_u.created_at >= $3
+        )
+      )
+    `;
+  } else {
+    updatedFilter = 'AND p.is_active = true';
+  }
+
+  const res = await pool.query(
+    `SELECT p.id AS product_id,
+            $2::uuid AS store_id,
+            p.name,
+            p.barcode,
+            p.category_id,
+            p.selling_price::text AS selling_price,
+            p.min_stock,
+            p.is_active,
+            COALESCE(psc.average_cost::text, '0') AS average_cost,
+            COALESCE((
+              SELECT SUM(il.quantity)
+              FROM inventory_ledger il
+              WHERE il.product_id = p.id AND il.store_id = $2
+            ), 0) AS current_stock,
+            GREATEST(
+              p.updated_at,
+              COALESCE(psc.updated_at, p.updated_at),
+              COALESCE((
+                SELECT MAX(il_m.created_at)
+                FROM inventory_ledger il_m
+                WHERE il_m.product_id = p.id AND il_m.store_id = $2
+              ), p.updated_at)
+            ) AS updated_at
+     FROM products p
+     LEFT JOIN product_store_costs psc ON psc.product_id = p.id AND psc.store_id = $2
+     WHERE p.company_id = $1
+     ${updatedFilter}
+     ORDER BY p.name ASC`,
+    queryParams
+  );
+
+  return res.rows.map((row) => {
+    const currentStock = parseInt(row.current_stock, 10);
+    const minStock = parseInt(row.min_stock, 10);
+    return {
+      product_id: row.product_id,
+      store_id: row.store_id,
+      name: row.name,
+      barcode: row.barcode,
+      category_id: row.category_id,
+      selling_price: parseInt(row.selling_price, 10),
+      min_stock: minStock,
+      current_stock: currentStock,
+      average_cost: parseInt(row.average_cost, 10),
+      low_stock_alert: currentStock <= minStock,
+      is_active: Boolean(row.is_active),
+      updated_at: new Date(row.updated_at).toISOString(),
+    };
+  });
 }

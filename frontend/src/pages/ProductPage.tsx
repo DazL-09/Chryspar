@@ -246,7 +246,8 @@ export const ProductPage: React.FC = () => {
     if (!currentProduct) return;
 
     try {
-      const res = await api.post(`/products/${currentProduct.id}/restock`, {
+      const res = await api.post('/inventory/restock', {
+        product_id: currentProduct.id,
         quantity: Number(restockForm.quantity),
         unit_cost: Number(restockForm.unit_cost),
         notes: restockForm.notes,
