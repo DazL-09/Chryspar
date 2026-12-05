@@ -92,7 +92,7 @@ class SyncRepository {
         );
   }
 
-  /// Enqueue and save an Order locally (ADR-004 & ADR-005)
+  /// Enqueue and save an Order locally with atomic local stock deduction (ADR-004 & ADR-005)
   Future<void> saveAndEnqueueOrder({
     required String orderId,
     required String shiftId,
@@ -104,139 +104,191 @@ class SyncRepository {
     required DateTime createdAt,
     required List<Map<String, dynamic>> items,
   }) async {
-    // 1. Save Order to Drift SQLite
-    await database.into(database.localOrders).insert(
-          LocalOrdersCompanion.insert(
-            id: orderId,
-            shiftId: shiftId,
-            invoiceNumber: invoiceNumber,
-            totalAmount: totalAmount,
-            paymentMethod: paymentMethod,
-            paymentAmount: paymentAmount,
-            changeAmount: Value(changeAmount),
-            createdAt: createdAt,
-            isSynced: const Value(false),
-          ),
-        );
-
-    // 2. Save Order Items
-    for (final it in items) {
-      final itemId = it['id'] as String? ?? generateUUID();
-      await database.into(database.localOrderItems).insert(
-            LocalOrderItemsCompanion.insert(
-              id: itemId,
-              orderId: orderId,
-              productId: it['product_id'] as String,
-              productName: it['product_name'] as String,
-              quantity: (it['quantity'] as num).toInt(),
-              unitPrice: BigInt.from(it['unit_price'] as num),
-              subtotal: BigInt.from(it['subtotal'] as num),
+    await database.transaction(() async {
+      // 1. Save Order to Drift SQLite
+      await database.into(database.localOrders).insert(
+            LocalOrdersCompanion.insert(
+              id: orderId,
+              shiftId: shiftId,
+              invoiceNumber: invoiceNumber,
+              totalAmount: totalAmount,
+              paymentMethod: paymentMethod,
+              paymentAmount: paymentAmount,
+              changeAmount: Value(changeAmount),
+              createdAt: createdAt,
+              isSynced: const Value(false),
             ),
           );
-    }
 
-    // 3. Prepare payload matching POST /api/v1/sync/batch format
-    final payloadMap = {
-      'id': orderId,
-      'shift_id': shiftId,
-      'invoice_number': invoiceNumber,
-      'total_amount': totalAmount.toInt(),
-      'payment_method': paymentMethod,
-      'payment_amount': paymentAmount.toInt(),
-      'change_amount': changeAmount.toInt(),
-      'created_at_client': createdAt.toIso8601String(),
-      'items': items
-          .map((i) => {
-                'id': i['id'] ?? generateUUID(),
-                'product_id': i['product_id'],
-                'quantity': (i['quantity'] as num).toInt(),
-                'unit_price': (i['unit_price'] as num).toInt(),
-              })
-          .toList(),
-    };
+      // 2. Save Order Items & deduct local stock (FR-POS-03)
+      for (final it in items) {
+        final itemId = it['id'] as String? ?? generateUUID();
+        final qty = (it['quantity'] as num).toInt();
+        final productId = it['product_id'] as String;
+        await database.into(database.localOrderItems).insert(
+              LocalOrderItemsCompanion.insert(
+                id: itemId,
+                orderId: orderId,
+                productId: productId,
+                productName: it['product_name'] as String,
+                quantity: qty,
+                unitPrice: BigInt.from(it['unit_price'] as num),
+                subtotal: BigInt.from(it['subtotal'] as num),
+              ),
+            );
+        await database.deductLocalStock(productId, qty);
+      }
 
-    // 4. Enqueue to SyncOutbox (ADR-006)
-    await database.into(database.syncOutbox).insert(
-          SyncOutboxCompanion.insert(
-            recordId: orderId,
-            recordType: 'ORDER',
-            payloadJson: jsonEncode(payloadMap),
-            createdAt: DateTime.now(),
-          ),
-        );
+      // 3. Prepare payload matching POST /api/v1/sync/batch format
+      final payloadMap = {
+        'id': orderId,
+        'client_order_uuid': orderId,
+        'shift_id': shiftId,
+        'invoice_number': invoiceNumber,
+        'total_amount': totalAmount.toInt(),
+        'payment_method': paymentMethod,
+        'payment_amount': paymentAmount.toInt(),
+        'change_amount': changeAmount.toInt(),
+        'created_at_client': createdAt.toIso8601String(),
+        'items': items
+            .map((i) => {
+                  'id': i['id'] ?? generateUUID(),
+                  'product_id': i['product_id'],
+                  'quantity': (i['quantity'] as num).toInt(),
+                  'unit_price': (i['unit_price'] as num).toInt(),
+                })
+            .toList(),
+      };
+
+      // 4. Enqueue to SyncOutbox (ADR-006)
+      await database.into(database.syncOutbox).insert(
+            SyncOutboxCompanion.insert(
+              recordId: orderId,
+              recordType: 'ORDER',
+              payloadJson: jsonEncode(payloadMap),
+              createdAt: DateTime.now(),
+            ),
+          );
+    });
   }
 
-  /// Sync all pending outbox records to POST /api/v1/sync/batch (ADR-006)
+  /// Build ordered batch envelope: shifts(OPEN) -> orders -> shifts(CLOSED)
+  Map<String, dynamic> buildOrderedBatchEnvelope(
+    List<SyncOutboxData> chunk,
+    Map<String, String> idToTypeOut,
+  ) {
+    final openShifts = <Map<String, dynamic>>[];
+    final orders = <Map<String, dynamic>>[];
+    final closedShifts = <Map<String, dynamic>>[];
+
+    for (final item in chunk) {
+      try {
+        final decoded = jsonDecode(item.payloadJson) as Map<String, dynamic>;
+        idToTypeOut[item.recordId] = item.recordType;
+        if (item.recordType == 'SHIFT') {
+          final isClosed = decoded['status'] == 'CLOSED' || decoded['actual_cash'] != null;
+          if (isClosed) {
+            closedShifts.add(decoded);
+          } else {
+            openShifts.add(decoded);
+          }
+        } else if (item.recordType == 'ORDER') {
+          orders.add(decoded);
+        }
+      } catch (_) {}
+    }
+
+    return {
+      'shifts': [...openShifts, ...closedShifts],
+      'orders': orders,
+    };
+  }
+
+  /// Sync a single chunk (<= 50 records) to POST /api/v1/sync/batch
+  Future<SyncResult> syncChunk({
+    required List<SyncOutboxData> chunk,
+    required String token,
+  }) async {
+    final idToType = <String, String>{};
+    final body = buildOrderedBatchEnvelope(chunk, idToType);
+
+    final response = await dio.post(
+      '$baseUrl${ApiConstants.syncBatch}',
+      data: body,
+      options: Options(
+        headers: {
+          'Content-Type': 'application/json',
+          if (token.isNotEmpty) 'Authorization': 'Bearer $token',
+        },
+      ),
+    );
+
+    final data = response.data;
+    if (data['success'] == true) {
+      final accepted = List<String>.from(data['accepted'] ?? []);
+      final duplicate = List<String>.from(data['duplicate'] ?? []);
+      final rejected = List<Map<String, dynamic>>.from(data['rejected'] ?? []);
+
+      final recordsToRemove = [...accepted, ...duplicate];
+      for (final recId in recordsToRemove) {
+        await database.removeOutboxRecord(recId);
+        final type = idToType[recId];
+        if (type == 'ORDER') {
+          await database.markOrderSynced(recId);
+        } else if (type == 'SHIFT') {
+          await database.markShiftSynced(recId);
+        }
+      }
+
+      return SyncResult(
+        success: true,
+        processed: data['processed'] ?? (accepted.length + duplicate.length),
+        accepted: accepted,
+        duplicate: duplicate,
+        rejected: rejected,
+      );
+    }
+
+    return SyncResult(
+      success: false,
+      errorMessage: data['message'] ?? 'Sync batch gagal diproses server',
+    );
+  }
+
+  /// Sync all pending outbox records in chunks of max 50 records (ADR-006)
   Future<SyncResult> syncPendingBatch({required String token}) async {
     final pendingList = await database.getPendingOutbox();
     if (pendingList.isEmpty) {
       return SyncResult(success: true, processed: 0);
     }
 
-    final shiftsPayload = <Map<String, dynamic>>[];
-    final ordersPayload = <Map<String, dynamic>>[];
-    final idToType = <String, String>{};
-
-    for (final item in pendingList) {
-      try {
-        final decoded = jsonDecode(item.payloadJson) as Map<String, dynamic>;
-        idToType[item.recordId] = item.recordType;
-        if (item.recordType == 'SHIFT') {
-          shiftsPayload.add(decoded);
-        } else if (item.recordType == 'ORDER') {
-          ordersPayload.add(decoded);
-        }
-      } catch (_) {}
-    }
-
-    final body = {
-      'shifts': shiftsPayload,
-      'orders': ordersPayload,
-    };
+    const int maxBatchSize = 50;
+    final allAccepted = <String>[];
+    final allDuplicate = <String>[];
+    final allRejected = <Map<String, dynamic>>[];
+    int totalProcessed = 0;
 
     try {
-      final response = await dio.post(
-        '$baseUrl${ApiConstants.syncBatch}',
-        data: body,
-        options: Options(
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': 'Bearer $token',
-          },
-        ),
-      );
-
-      final data = response.data;
-      if (data['success'] == true) {
-        final accepted = List<String>.from(data['accepted'] ?? []);
-        final duplicate = List<String>.from(data['duplicate'] ?? []);
-        final rejected = List<Map<String, dynamic>>.from(data['rejected'] ?? []);
-
-        // Dequeue accepted and duplicate records (ADR-006)
-        final recordsToRemove = [...accepted, ...duplicate];
-        for (final recId in recordsToRemove) {
-          await database.removeOutboxRecord(recId);
-          final type = idToType[recId];
-          if (type == 'ORDER') {
-            await database.markOrderSynced(recId);
-          } else if (type == 'SHIFT') {
-            await database.markShiftSynced(recId);
-          }
+      for (var i = 0; i < pendingList.length; i += maxBatchSize) {
+        final end = (i + maxBatchSize < pendingList.length) ? i + maxBatchSize : pendingList.length;
+        final chunk = pendingList.sublist(i, end);
+        final res = await syncChunk(chunk: chunk, token: token);
+        if (!res.success) {
+          return res;
         }
-
-        return SyncResult(
-          success: true,
-          processed: data['processed'] ?? (accepted.length + duplicate.length),
-          accepted: accepted,
-          duplicate: duplicate,
-          rejected: rejected,
-        );
-      } else {
-        return SyncResult(
-          success: false,
-          errorMessage: data['message'] ?? 'Sync batch gagal diproses server',
-        );
+        totalProcessed += res.processed;
+        allAccepted.addAll(res.accepted);
+        allDuplicate.addAll(res.duplicate);
+        allRejected.addAll(res.rejected);
       }
+
+      return SyncResult(
+        success: true,
+        processed: totalProcessed,
+        accepted: allAccepted,
+        duplicate: allDuplicate,
+        rejected: allRejected,
+      );
     } catch (e) {
       return SyncResult(
         success: false,

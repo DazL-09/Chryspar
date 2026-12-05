@@ -2,6 +2,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/theme/app_theme.dart';
+import 'presentation/providers/app_providers.dart';
 import 'presentation/screens/pin_lock_screen.dart';
 
 Future<void> main() async {
@@ -18,11 +19,13 @@ Future<void> main() async {
   );
 }
 
-class ChrysparMobileApp extends StatelessWidget {
+class ChrysparMobileApp extends ConsumerWidget {
   const ChrysparMobileApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Keep connectivity-aware SyncWorker active across app lifecycle
+    ref.watch(syncWorkerProvider);
     return MaterialApp(
       title: 'Chryspar Mobile POS',
       debugShowCheckedModeBanner: false,

@@ -15,20 +15,14 @@ class _SyncStatusSheetState extends ConsumerState<SyncStatusSheet> {
   String? _statusMessage;
 
   Future<void> _triggerSync() async {
-    final cashier = ref.read(cashierProvider);
-    final syncRepo = ref.read(syncRepositoryProvider);
-    final pinSecurity = ref.read(pinSecurityProvider);
+    final syncWorker = ref.read(syncWorkerProvider);
 
     setState(() {
       _isSyncing = true;
       _statusMessage = 'Menghubungkan ke server...';
     });
 
-    var token = cashier.token;
-    if (token == null || token.isEmpty) {
-      token = await pinSecurity.getDeviceToken();
-    }
-    final result = await syncRepo.syncPendingBatch(token: token ?? '');
+    final result = await syncWorker.flushOutbox();
 
     if (mounted) {
       setState(() {

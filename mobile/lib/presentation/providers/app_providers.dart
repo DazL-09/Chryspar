@@ -5,6 +5,8 @@ import '../../data/repositories/sync_repository.dart';
 import '../../core/security/pin_security_service.dart';
 import '../../core/network/auth_interceptor.dart';
 import '../../core/auth/firebase_auth_repository.dart';
+import '../../services/receipt_service.dart';
+import '../../services/sync_worker.dart';
 
 // Database Provider
 final databaseProvider = Provider<AppDatabase>((ref) {
@@ -43,6 +45,35 @@ final syncRepositoryProvider = Provider<SyncRepository>((ref) {
   final db = ref.watch(databaseProvider);
   final dio = ref.watch(dioProvider);
   return SyncRepository(database: db, client: dio);
+});
+
+// Receipt Service Provider (FR-POS-04)
+final receiptServiceProvider = Provider<ReceiptService>((ref) {
+  return ReceiptService();
+});
+
+// Connectivity-Aware Batch Sync Worker Provider
+final syncWorkerProvider = Provider<SyncWorker>((ref) {
+  final db = ref.watch(databaseProvider);
+  final syncRepo = ref.watch(syncRepositoryProvider);
+  final pinSecurity = ref.watch(pinSecurityProvider);
+
+  final worker = SyncWorker(
+    database: db,
+    syncRepository: syncRepo,
+    tokenProvider: () async {
+      final cashier = ref.read(cashierProvider);
+      if (cashier.token != null && cashier.token!.isNotEmpty) {
+        return cashier.token;
+      }
+      return pinSecurity.getDeviceToken();
+    },
+  );
+  worker.start();
+  ref.onDispose(() {
+    worker.dispose();
+  });
+  return worker;
 });
 
 // Auth & Cashier State
