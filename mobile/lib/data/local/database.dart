@@ -9,6 +9,7 @@ import 'tables.dart';
 part 'database.g.dart';
 
 @DriftDatabase(tables: [
+  LocalCategories,
   LocalProducts,
   LocalShifts,
   LocalOrders,
@@ -19,7 +20,19 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? e]) : super(e ?? _openConnection());
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+        onCreate: (Migrator m) async {
+          await m.createAll();
+        },
+        onUpgrade: (Migrator m, int from, int to) async {
+          if (from < 2) {
+            await m.createTable(localCategories);
+          }
+        },
+      );
 
   static LazyDatabase _openConnection() {
     return LazyDatabase(() async {
@@ -31,11 +44,45 @@ class AppDatabase extends _$AppDatabase {
 
   // --- Convenience Helpers ---
 
+  /// Insert or replace categories from server sync
+  Future<void> upsertCategories(List<LocalCategory> categories) async {
+    await batch((b) {
+      b.insertAllOnConflictUpdate(localCategories, categories);
+    });
+  }
+
   /// Insert or replace products from server sync
   Future<void> upsertProducts(List<LocalProduct> products) async {
     await batch((b) {
       b.insertAllOnConflictUpdate(localProducts, products);
     });
+  }
+
+  /// Find active product by exact barcode for camera scanner
+  Future<LocalProduct?> findProductByBarcode(String barcode) {
+    return (select(localProducts)
+          ..where((tbl) => tbl.barcode.equals(barcode) & tbl.isActive.equals(true))
+          ..limit(1))
+        .getSingleOrNull();
+  }
+
+  /// Offline search by name or barcode, optionally filtered by categoryName
+  Future<List<LocalProduct>> searchProducts({String query = '', String? categoryName}) {
+    return (select(localProducts)
+          ..where((tbl) {
+            Expression<bool> cond = tbl.isActive.equals(true);
+            if (categoryName != null && categoryName.isNotEmpty) {
+              cond = cond & tbl.categoryName.equals(categoryName);
+            }
+            final q = query.trim().toLowerCase();
+            if (q.isNotEmpty) {
+              cond = cond &
+                  (tbl.name.lower().contains(q) | tbl.barcode.lower().contains(q));
+            }
+            return cond;
+          })
+          ..orderBy([(tbl) => OrderingTerm.asc(tbl.name)]))
+        .get();
   }
 
   /// Get pending outbox records
@@ -80,6 +127,7 @@ class AppDatabase extends _$AppDatabase {
       await delete(localOrders).go();
       await delete(localShifts).go();
       await delete(localProducts).go();
+      await delete(localCategories).go();
     });
   }
 }

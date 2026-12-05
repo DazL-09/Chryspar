@@ -11,6 +11,7 @@ import {
   AlertCircle,
   CheckCircle,
   X,
+  Upload,
 } from 'lucide-react';
 
 interface Product {
@@ -24,6 +25,7 @@ interface Product {
   selling_price: number;
   average_cost: number;
   min_stock: number;
+  image_url: string | null;
   current_stock: number;
   is_active: boolean;
 }
@@ -56,7 +58,9 @@ export const ProductPage: React.FC = () => {
     initial_stock: '0',
     initial_cost: '0',
     description: '',
+    image_url: '',
   });
+  const [uploadingImage, setUploadingImage] = useState(false);
 
   const [restockForm, setRestockForm] = useState({
     quantity: '10',
@@ -110,6 +114,7 @@ export const ProductPage: React.FC = () => {
       initial_stock: '0',
       initial_cost: '0',
       description: '',
+      image_url: '',
     });
     setShowAddModal(true);
   };
@@ -125,6 +130,7 @@ export const ProductPage: React.FC = () => {
       initial_stock: '0',
       initial_cost: '0',
       description: p.description || '',
+      image_url: p.image_url || '',
     });
     setShowEditModal(true);
   };
@@ -139,6 +145,34 @@ export const ProductPage: React.FC = () => {
     setShowRestockModal(true);
   };
 
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setUploadingImage(true);
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('Gagal membaca file gambar'));
+        reader.readAsDataURL(file);
+      });
+
+      const res = await api.post('/products/upload-image', {
+        file_name: file.name,
+        content_type: file.type || 'image/png',
+        data_base64: dataUrl,
+      });
+      if (res.data?.success && res.data?.data?.image_url) {
+        setForm((prev) => ({ ...prev, image_url: res.data.data.image_url }));
+      }
+    } catch (err: any) {
+      setMessage({ type: 'error', text: err.response?.data?.message || 'Gagal mengunggah gambar produk.' });
+    } finally {
+      setUploadingImage(false);
+    }
+  };
+
   const handleCreateProduct = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
@@ -151,6 +185,7 @@ export const ProductPage: React.FC = () => {
         initial_stock: Number(form.initial_stock),
         initial_cost: Number(form.initial_cost),
         description: form.description,
+        image_url: form.image_url || null,
       };
 
       const res = await api.post('/products', payload);
@@ -176,9 +211,10 @@ export const ProductPage: React.FC = () => {
         selling_price: Number(form.selling_price),
         min_stock: Number(form.min_stock),
         description: form.description,
+        image_url: form.image_url || null,
       };
 
-      const res = await api.put(`/products/${currentProduct.id}`, payload);
+      const res = await api.patch(`/products/${currentProduct.id}`, payload);
       if (res.data.success) {
         setMessage({ type: 'success', text: 'Produk berhasil diperbarui.' });
         setShowEditModal(false);
@@ -345,9 +381,24 @@ export const ProductPage: React.FC = () => {
                   return (
                     <tr key={p.id} className="hover:bg-slate-50 transition-colors">
                       <td className="px-6 py-4">
-                        <div className="font-semibold text-gray-900">{p.name}</div>
-                        <div className="text-xs text-gray-500 flex items-center space-x-2 mt-0.5">
-                          <span>Barcode: {p.barcode || '—'}</span>
+                        <div className="flex items-center space-x-3">
+                          {p.image_url ? (
+                            <img
+                              src={p.image_url}
+                              alt={p.name}
+                              className="w-10 h-10 rounded-lg object-cover border border-gray-200 flex-shrink-0"
+                            />
+                          ) : (
+                            <div className="w-10 h-10 rounded-lg bg-emerald-50 border border-emerald-100 flex items-center justify-center flex-shrink-0">
+                              <Package className="w-5 h-5 text-emerald-600" />
+                            </div>
+                          )}
+                          <div>
+                            <div className="font-semibold text-gray-900">{p.name}</div>
+                            <div className="text-xs text-gray-500 flex items-center space-x-2 mt-0.5">
+                              <span>Barcode: {p.barcode || '—'}</span>
+                            </div>
+                          </div>
                         </div>
                       </td>
                       <td className="px-6 py-4">
@@ -525,6 +576,37 @@ export const ProductPage: React.FC = () => {
                 </div>
               </div>
 
+              <div className="space-y-2">
+                <label className="block text-xs font-semibold uppercase text-gray-700">Foto Produk (product-images)</label>
+                <div className="flex items-center space-x-3">
+                  {form.image_url && (
+                    <img
+                      src={form.image_url}
+                      alt="Preview"
+                      className="w-12 h-12 rounded-lg object-cover border border-gray-200 flex-shrink-0"
+                    />
+                  )}
+                  <input
+                    type="text"
+                    value={form.image_url}
+                    onChange={(e) => setForm({ ...form, image_url: e.target.value })}
+                    placeholder="https://... atau upload file"
+                    className="flex-1 px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-emerald-500 focus:border-emerald-500"
+                  />
+                  <label className="inline-flex items-center px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold cursor-pointer">
+                    <Upload className="w-4 h-4 mr-1" />
+                    {uploadingImage ? 'Mengunggah...' : 'Upload'}
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      onChange={handleImageUpload}
+                      disabled={uploadingImage}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+              </div>
+
               <div className="flex justify-end space-x-3 pt-3">
                 <button
                   type="button"
@@ -619,6 +701,37 @@ export const ProductPage: React.FC = () => {
                     onChange={(e) => setForm({ ...form, min_stock: e.target.value })}
                     className="mt-1 block w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-emerald-500 focus:border-emerald-500"
                   />
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <label className="block text-xs font-semibold uppercase text-gray-700">Foto Produk (product-images)</label>
+                <div className="flex items-center space-x-3">
+                  {form.image_url && (
+                    <img
+                      src={form.image_url}
+                      alt="Preview"
+                      className="w-12 h-12 rounded-lg object-cover border border-gray-200 flex-shrink-0"
+                    />
+                  )}
+                  <input
+                    type="text"
+                    value={form.image_url}
+                    onChange={(e) => setForm({ ...form, image_url: e.target.value })}
+                    placeholder="https://... atau upload file"
+                    className="flex-1 px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-emerald-500 focus:border-emerald-500"
+                  />
+                  <label className="inline-flex items-center px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold cursor-pointer">
+                    <Upload className="w-4 h-4 mr-1" />
+                    {uploadingImage ? 'Mengunggah...' : 'Upload'}
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      onChange={handleImageUpload}
+                      disabled={uploadingImage}
+                      className="hidden"
+                    />
+                  </label>
                 </div>
               </div>
 

@@ -6,6 +6,7 @@ import { runVoidAndAuditTests } from './void_order.test';
 import { runReportsAndAuditTests } from './reports_audit.test';
 import { runSchemaRlsTests } from './schema_rls.test';
 import { runAuthFirebaseMfaTests } from './auth_firebase_mfa.test';
+import { runCatalogSyncTests } from './catalog_sync.test';
 import { runDevicePinLockoutTests } from './device_pin_lockout.test';
 import { request } from './test_helper';
 
@@ -34,6 +35,9 @@ async function main() {
 
     // 1b. Device Binding, Store Staff Sync, Argon2id PIN & 5-Attempt Lockout
     const deviceFingerprint = await runDevicePinLockoutTests(tokenA, storeAId, tokenB, storeBId);
+
+    // 1c. Catalog, Barcode & Delta Sync Tests
+    await runCatalogSyncTests(tokenA, storeAId, catAId);
 
     // Create a 2nd product for batch tests
     const prodA2Res = await request('/api/v1/products', {

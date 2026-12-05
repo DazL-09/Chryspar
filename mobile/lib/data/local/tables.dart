@@ -1,5 +1,15 @@
 import 'package:drift/drift.dart';
 
+/// Product Categories Table (Delta Sync)
+class LocalCategories extends Table {
+  TextColumn get id => text()();
+  TextColumn get name => text()();
+  DateTimeColumn get updatedAt => dateTime().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 /// Single-SKU Local Products Table (ADR-009)
 class LocalProducts extends Table {
   TextColumn get id => text()();
