@@ -6,6 +6,7 @@ import '../../core/utils/currency_formatter.dart';
 import '../../data/local/database.dart';
 import '../providers/app_providers.dart';
 import 'checkout_dialog.dart';
+import 'owner_analytics_screen.dart';
 import 'pin_lock_screen.dart';
 import 'shift_modal.dart';
 import 'sync_status_sheet.dart';
@@ -263,13 +264,23 @@ class _PosHomeScreenState extends ConsumerState<PosHomeScreen> {
             },
           ),
 
-          // Owner/Manager Stock Opname & Delta Stock Sync
-          if (cashier.role?.toUpperCase() == 'OWNER' || cashier.role?.toUpperCase() == 'MANAGER')
+          // Owner/Manager Stock Opname & Analytics Summary
+          if (cashier.role?.toUpperCase() == 'OWNER' || cashier.role?.toUpperCase() == 'MANAGER') ...[
+            IconButton(
+              tooltip: 'Ringkasan Analitik',
+              icon: const Icon(Icons.bar_chart_rounded),
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const OwnerAnalyticsScreen()),
+                );
+              },
+            ),
             IconButton(
               tooltip: 'Penyesuaian Stok (Opname)',
               icon: const Icon(Icons.inventory_outlined),
               onPressed: () => _openStockAdjustmentDialog(db),
             ),
+          ],
 
           // Lock screen
           IconButton(

@@ -4,8 +4,10 @@ import { reconcileShift } from '../services/shiftService';
 
 export async function getShifts(req: Request, res: Response): Promise<void> {
   const companyId = req.user!.companyId;
-  const storeId = req.query.store_id as string || req.user!.storeId;
+  const storeId = (req.query.store_id as string) || req.user!.storeId;
   const status = req.query.status as string;
+  const fromDate = req.query.from as string;
+  const toDate = req.query.to as string;
 
   try {
     let queryText = `
@@ -37,6 +39,18 @@ export async function getShifts(req: Request, res: Response): Promise<void> {
     if (status) {
       queryText += ` AND cs.status = $${paramIndex}`;
       params.push(status);
+      paramIndex++;
+    }
+
+    if (fromDate) {
+      queryText += ` AND cs.opened_at >= $${paramIndex}`;
+      params.push(fromDate);
+      paramIndex++;
+    }
+
+    if (toDate) {
+      queryText += ` AND cs.opened_at <= $${paramIndex}`;
+      params.push(toDate);
       paramIndex++;
     }
 

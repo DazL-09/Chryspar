@@ -153,7 +153,16 @@ export async function getOrderById(req: Request, res: Response): Promise<void> {
 export async function voidOrder(req: Request, res: Response): Promise<void> {
   const companyId = req.user!.companyId;
   const { id } = req.params;
-  const { reason } = req.body;
+  const { reason, items, order_items, item_ids } = req.body || {};
+
+  // Full-order reversal only: reject any partial void payload
+  if (items !== undefined || order_items !== undefined || item_ids !== undefined) {
+    res.status(400).json({
+      success: false,
+      message: 'Pembatalan parsial (partial void) tidak diizinkan. Void harus membatalkan seluruh pesanan.',
+    });
+    return;
+  }
 
   const client = await pool.connect();
   try {
@@ -161,7 +170,7 @@ export async function voidOrder(req: Request, res: Response): Promise<void> {
 
     // 1. Fetch Order and lock row
     const orderRes = await client.query(
-      `SELECT id, store_id, shift_id, invoice_number, status, total_amount
+      `SELECT id, store_id, shift_id, invoice_number, status, total_amount, payment_method
        FROM orders
        WHERE id = $1 AND company_id = $2
        FOR UPDATE`,
@@ -182,6 +191,29 @@ export async function voidOrder(req: Request, res: Response): Promise<void> {
       return;
     }
 
+    // 1b. Reject void if associated Cash Shift is CLOSED
+    let openShiftRow: { id: string; start_cash: string } | null = null;
+    if (order.shift_id) {
+      const shiftCheck = await client.query(
+        'SELECT id, start_cash, status FROM cash_shifts WHERE id = $1 FOR UPDATE',
+        [order.shift_id]
+      );
+      if (shiftCheck.rows.length > 0) {
+        const shiftRow = shiftCheck.rows[0];
+        if (shiftRow.status === 'CLOSED') {
+          await client.query('ROLLBACK');
+          res.status(409).json({
+            success: false,
+            message: 'Tidak dapat membatalkan pesanan pada shift kasir yang sudah ditutup (CLOSED)',
+          });
+          return;
+        }
+        openShiftRow = shiftRow;
+      }
+    }
+
+    const voidReason = reason || 'Dibatalkan oleh Owner';
+
     // 2. Fetch order items
     const itemsRes = await client.query(
       `SELECT product_id, quantity, unit_cost_snapshot
@@ -198,15 +230,21 @@ export async function voidOrder(req: Request, res: Response): Promise<void> {
            void_by = $2,
            void_at = NOW()
        WHERE id = $3`,
-      [reason || 'Dibatalkan oleh Owner', req.user!.userId, id]
+      [voidReason, req.user!.userId, id]
     );
 
     // 4. Insert VOID_REVERSAL into inventory_ledger (ADR-004 & Tahap 4)
+    const stockReversalEntries: Array<{
+      ledger_id: string;
+      product_id: string;
+      quantity: number;
+      unit_cost: number;
+    }> = [];
     for (const item of itemsRes.rows) {
       const qty = parseInt(item.quantity, 10);
       const cost = parseInt(item.unit_cost_snapshot, 10);
 
-      await recordLedgerMutation(
+      const ledgerId = await recordLedgerMutation(
         {
           companyId,
           storeId: order.store_id,
@@ -215,50 +253,46 @@ export async function voidOrder(req: Request, res: Response): Promise<void> {
           quantity: qty, // positive quantity to restore stock
           unitCost: cost,
           referenceId: id,
+          userId: req.user!.userId,
           notes: `Void pembalik transaksi pesanan #${order.invoice_number}`,
         },
         client
       );
+      stockReversalEntries.push({
+        ledger_id: ledgerId,
+        product_id: item.product_id,
+        quantity: qty,
+        unit_cost: cost,
+      });
     }
 
-    // 5. Audit Log (ADR-002, T-AUDT-01)
+    // 5. Audit Log (ADR-002, VOID_ORDER)
     await recordAuditLog(
       {
         companyId,
         userId: req.user!.userId,
-        action: 'ORDER_VOID',
+        action: 'VOID_ORDER',
         entity: 'ORDERS',
         entityId: id,
         details: {
+          order_id: id,
           invoice_number: order.invoice_number,
-          void_reason: reason || 'Dibatalkan oleh Owner',
-          reversed_items_count: itemsRes.rows.length,
-          total_amount: parseInt(order.total_amount, 10),
+          reason: voidReason,
+          reversed_total: parseInt(order.total_amount, 10),
+          stock_reversal_entries: stockReversalEntries,
         },
       },
       client
     );
 
-    // 6. Recalculate Shift variance if order was assigned to a shift
-    if (order.shift_id) {
-      const shiftCheck = await client.query(
-        'SELECT id, start_cash, actual_cash, status FROM cash_shifts WHERE id = $1',
-        [order.shift_id]
+    // 6. Update open Shift expected_cash for CASH orders
+    if (openShiftRow && order.payment_method === 'CASH') {
+      const activeCashSales = await calculateShiftCashSales(openShiftRow.id, client);
+      const startCash = parseInt(openShiftRow.start_cash, 10);
+      await client.query(
+        'UPDATE cash_shifts SET expected_cash = $1 WHERE id = $2',
+        [startCash + activeCashSales, openShiftRow.id]
       );
-      if (shiftCheck.rows.length > 0) {
-        const shiftRow = shiftCheck.rows[0];
-        if (shiftRow.status === 'CLOSED') {
-          await reconcileShift(order.shift_id, shiftRow.actual_cash, null, client);
-        } else {
-          // ADR-007: Shift is active (OPEN) -> immediately recalculate and reflect cash sales on open shift
-          const activeCashSales = await calculateShiftCashSales(order.shift_id, client);
-          const startCash = parseInt(shiftRow.start_cash, 10);
-          await client.query(
-            'UPDATE cash_shifts SET expected_cash = $1 WHERE id = $2',
-            [startCash + activeCashSales, order.shift_id]
-          );
-        }
-      }
     }
 
     await client.query('COMMIT');
@@ -269,7 +303,7 @@ export async function voidOrder(req: Request, res: Response): Promise<void> {
       data: {
         id,
         status: 'VOIDED',
-        void_reason: reason || 'Dibatalkan oleh Owner',
+        void_reason: voidReason,
       },
     });
   } catch (error: any) {
