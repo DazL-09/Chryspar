@@ -235,7 +235,7 @@ class _PairDeviceScreenState extends ConsumerState<PairDeviceScreen> {
           enabled: !_loading,
         ),
         const SizedBox(height: 16),
-        AuthPrimaryButton(
+        AuthSubmitButton(
           label: 'Pasangkan Perangkat',
           loading: _loading,
           onPressed: _submitPair,
