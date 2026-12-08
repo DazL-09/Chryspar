@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import crypto from 'crypto';
 import { pool } from '../config/db';
 import { resolveStoreForCompany } from '../services/storeService';
+import { getFirebaseAuthService, VerifiedFirebaseToken } from '../services/firebaseAuthService';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -28,6 +29,36 @@ export async function createPairingCode(req: Request, res: Response): Promise<vo
       return;
     }
 
+    const forceNew = req.body?.force_new === true;
+
+    if (!forceNew) {
+      const existingRes = await pool.query(
+        `SELECT id, company_id, store_id, code, expires_at, created_at
+         FROM device_pairing_codes
+         WHERE company_id = $1 AND store_id = $2 AND used_at IS NULL AND expires_at > NOW()
+         ORDER BY created_at DESC
+         LIMIT 1`,
+        [companyId, targetStoreId]
+      );
+
+      if (existingRes.rows.length > 0) {
+        const existing = existingRes.rows[0];
+        const qrPayload = JSON.stringify({ code: existing.code, store_id: existing.store_id });
+        res.status(200).json({
+          success: true,
+          message: 'Menggunakan kode pairing aktif yang tersedia.',
+          data: {
+            code: existing.code,
+            store_id: existing.store_id,
+            expires_at: existing.expires_at,
+            qr_payload: qrPayload,
+            reused: true,
+          },
+        });
+        return;
+      }
+    }
+
     const code = crypto.randomInt(0, 1_000_000).toString().padStart(6, '0');
     const insertRes = await pool.query(
       `INSERT INTO device_pairing_codes (company_id, store_id, code, created_by, expires_at)
@@ -47,6 +78,7 @@ export async function createPairingCode(req: Request, res: Response): Promise<vo
         store_id: row.store_id,
         expires_at: row.expires_at,
         qr_payload: qrPayload,
+        reused: false,
       },
     });
   } catch (error: any) {
@@ -70,6 +102,20 @@ export async function pairDevice(req: Request, res: Response): Promise<void> {
   if (!/^\d{6}$/.test(code)) {
     res.status(400).json({ success: false, message: 'Kode pairing harus berupa 6 digit angka' });
     return;
+  }
+
+  let firebaseUser: VerifiedFirebaseToken | null = null;
+  const authHeader = req.headers['authorization'];
+  if (typeof authHeader === 'string' && authHeader.startsWith('Bearer ')) {
+    const token = authHeader.slice(7).trim();
+    if (token && !token.startsWith('chrdev_')) {
+      try {
+        firebaseUser = await getFirebaseAuthService().verifyIdToken(token);
+      } catch {
+        res.status(401).json({ success: false, message: 'Token Firebase tidak valid atau kedaluwarsa' });
+        return;
+      }
+    }
   }
 
   const client = await pool.connect();
@@ -136,26 +182,95 @@ export async function pairDevice(req: Request, res: Response): Promise<void> {
       [pairing.store_id, pairing.company_id]
     );
 
+    let enrolledUser: { id: string; name: string; role: 'OWNER' | 'MANAGER' | 'CASHIER'; pin_hash: string | null } | null = null;
+    if (firebaseUser) {
+      const normalizedEmail = firebaseUser.email ? firebaseUser.email.trim().toLowerCase() : null;
+      const existingUserRes = await client.query(
+        `SELECT id, name, role, store_id, firebase_uid, pin_hash
+         FROM users
+         WHERE company_id = $1
+           AND (firebase_uid = $2 OR ($3::text IS NOT NULL AND LOWER(email) = $3))
+         ORDER BY (CASE WHEN firebase_uid = $2 THEN 0 ELSE 1 END)
+         LIMIT 1`,
+        [pairing.company_id, firebaseUser.uid, normalizedEmail]
+      );
+
+      if (existingUserRes.rows.length > 0) {
+        const existing = existingUserRes.rows[0];
+        const nextStoreId = existing.store_id || pairing.store_id;
+        const nextFbUid =
+          !existing.firebase_uid || String(existing.firebase_uid).startsWith('pending-')
+            ? firebaseUser.uid
+            : existing.firebase_uid;
+        const updatedRes = await client.query(
+          `UPDATE users
+           SET store_id = $1,
+               firebase_uid = $2,
+               updated_at = NOW()
+           WHERE id = $3
+           RETURNING id, name, role, pin_hash`,
+          [nextStoreId, nextFbUid, existing.id]
+        );
+        enrolledUser = updatedRes.rows[0];
+      } else {
+        const displayName =
+          (firebaseUser.name && firebaseUser.name.trim()) ||
+          (normalizedEmail ? normalizedEmail.split('@')[0] : 'Kasir');
+        const insertedRes = await client.query(
+          `INSERT INTO users (company_id, store_id, firebase_uid, name, email, auth_provider, role, is_active)
+           VALUES ($1, $2, $3, $4, $5, 'FIREBASE', 'CASHIER', true)
+           RETURNING id, name, role, pin_hash`,
+          [pairing.company_id, pairing.store_id, firebaseUser.uid, displayName, normalizedEmail]
+        );
+        enrolledUser = insertedRes.rows[0];
+      }
+    }
+
     await client.query('COMMIT');
 
+    if (firebaseUser && enrolledUser && (!firebaseUser.companyId || !firebaseUser.userId)) {
+      try {
+        await getFirebaseAuthService().setCustomUserClaims(firebaseUser.uid, {
+          companyId: pairing.company_id,
+          storeId: pairing.store_id,
+          role: enrolledUser.role,
+          userId: enrolledUser.id,
+        });
+      } catch (claimsErr) {
+        console.warn('[DeviceController.pairDevice] Failed to update custom claims:', claimsErr);
+      }
+    }
+
     const info = storeRes.rows[0];
+    const responseData: Record<string, any> = {
+      device_token: deviceToken,
+      device,
+      company: {
+        id: info.company_id,
+        name: info.company_name,
+      },
+      store: {
+        id: info.id,
+        name: info.name,
+        address: info.address,
+        phone: info.phone,
+      },
+    };
+
+    if (enrolledUser) {
+      responseData.needs_pin_setup = !enrolledUser.pin_hash;
+      responseData.current_user = {
+        id: enrolledUser.id,
+        name: enrolledUser.name,
+        role: enrolledUser.role,
+        pin_set: Boolean(enrolledUser.pin_hash),
+      };
+    }
+
     res.status(200).json({
       success: true,
       message: 'Perangkat POS berhasil dipasangkan ke toko.',
-      data: {
-        device_token: deviceToken,
-        device,
-        company: {
-          id: info.company_id,
-          name: info.company_name,
-        },
-        store: {
-          id: info.id,
-          name: info.name,
-          address: info.address,
-          phone: info.phone,
-        },
-      },
+      data: responseData,
     });
   } catch (error: any) {
     await client.query('ROLLBACK').catch(() => {});

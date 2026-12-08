@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { getUsers, createUser, updateUser, deleteUser } from '../controllers/userController';
+import { getUsers, createUser, updateUser, deleteUser, setMyPin } from '../controllers/userController';
 import { authenticateToken, requireRole } from '../middleware/auth';
 
 const router = Router();
@@ -7,6 +7,7 @@ const router = Router();
 router.use(authenticateToken);
 
 router.get('/', getUsers);
+router.post('/me/pin', setMyPin);
 router.post('/', requireRole(['OWNER', 'MANAGER']), createUser);
 router.patch('/:id', requireRole(['OWNER', 'MANAGER']), updateUser);
 router.put('/:id', requireRole(['OWNER', 'MANAGER']), updateUser);

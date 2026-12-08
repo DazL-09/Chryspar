@@ -1,6 +1,6 @@
 import assert from 'assert';
 import { Pool } from 'pg';
-import { request, generateUUID, onboardTestOwner } from './test_helper';
+import { request, generateUUID, onboardTestOwner, mintMockFirebaseToken } from './test_helper';
 
 export async function runDevicePinLockoutTests(
   tokenA: string,
@@ -381,6 +381,128 @@ export async function runDevicePinLockoutTests(
   );
 
   console.log('[T-DEV-06] Scoped Device Token Auth & Role-Aware Store Staff Sync: PASSED');
+
+  // T-DEV-07: Reusable Pairing Code (returns active code unless force_new: true)
+  const firstCodeRes = await request('/api/v1/devices/pairing-codes', {
+    method: 'POST',
+    token: tokenA,
+    body: { store_id: storeAId },
+  });
+  assert.strictEqual(firstCodeRes.status, 201, `Expected 201 on first pairing code, got ${firstCodeRes.status}`);
+  const firstCode = firstCodeRes.data?.data?.code;
+  assert.ok(firstCode && /^\d{6}$/.test(firstCode), 'Expected 6-digit pairing code');
+
+  const reusedCodeRes = await request('/api/v1/devices/pairing-codes', {
+    method: 'POST',
+    token: tokenA,
+    body: { store_id: storeAId },
+  });
+  assert.strictEqual(reusedCodeRes.status, 200, `Expected 200 on reused pairing code, got ${reusedCodeRes.status}`);
+  assert.strictEqual(reusedCodeRes.data?.data?.code, firstCode, 'Expected same active pairing code to be reused');
+  assert.strictEqual(reusedCodeRes.data?.data?.reused, true, 'Expected reused: true on reused pairing code');
+
+  const forcedCodeRes = await request('/api/v1/devices/pairing-codes', {
+    method: 'POST',
+    token: tokenA,
+    body: { store_id: storeAId, force_new: true },
+  });
+  assert.strictEqual(forcedCodeRes.status, 201, `Expected 201 on force_new pairing code, got ${forcedCodeRes.status}`);
+  assert.notStrictEqual(forcedCodeRes.data?.data?.code, firstCode, 'Expected force_new: true to generate a new code');
+  assert.strictEqual(forcedCodeRes.data?.data?.reused, false, 'Expected reused: false on force_new pairing code');
+
+  console.log('[T-DEV-07] Reusable Pairing Code & force_new: PASSED');
+
+  // T-DEV-08: Auto-Staff Enrollment on Pair (Firebase User) & Self-Service PIN Setup (POST /api/v1/users/me/pin)
+  const newCashierUid = `fb-cashier-${generateUUID()}`;
+  const newCashierEmail = `cashier_${Date.now()}@chryspar.test`;
+  const cashierFbToken = mintMockFirebaseToken({
+    uid: newCashierUid,
+    email: newCashierEmail,
+    name: 'Kasir Mandiri',
+  });
+
+  const enrollFp = `enroll-fp-${generateUUID()}`;
+  const enrollPairRes = await request('/api/v1/devices/pair', {
+    method: 'POST',
+    token: cashierFbToken,
+    headers: { 'X-Device-Fingerprint': enrollFp },
+    body: { code: forcedCodeRes.data.data.code, device_name: 'HP Kasir Mandiri' },
+  });
+  assert.strictEqual(
+    enrollPairRes.status,
+    200,
+    `Expected 200 on Firebase-authenticated device pair, got ${enrollPairRes.status}: ${JSON.stringify(enrollPairRes.data)}`
+  );
+  assert.strictEqual(enrollPairRes.data?.data?.needs_pin_setup, true, 'Expected needs_pin_setup: true for new cashier');
+  assert.strictEqual(enrollPairRes.data?.data?.current_user?.role, 'CASHIER', 'Expected auto-enrolled role CASHIER');
+  assert.strictEqual(enrollPairRes.data?.data?.current_user?.pin_set, false, 'Expected pin_set: false before setup');
+  const enrolledUserId = enrollPairRes.data?.data?.current_user?.id;
+  const enrollDeviceToken = enrollPairRes.data?.data?.device_token;
+  assert.ok(enrolledUserId && enrollDeviceToken, 'Expected enrolled current_user.id and device_token');
+
+  // Invalid PIN rejected (400)
+  const badSelfPinRes = await request('/api/v1/users/me/pin', {
+    method: 'POST',
+    token: enrollDeviceToken,
+    headers: { 'X-Device-Fingerprint': enrollFp },
+    body: { user_id: enrolledUserId, pin: '123' },
+  });
+  assert.strictEqual(badSelfPinRes.status, 400, `Expected 400 for non-6-digit PIN, got ${badSelfPinRes.status}`);
+
+  // Valid self-service PIN setup via Device Token
+  const selfPinRes = await request('/api/v1/users/me/pin', {
+    method: 'POST',
+    token: enrollDeviceToken,
+    headers: { 'X-Device-Fingerprint': enrollFp },
+    body: { user_id: enrolledUserId, pin: '246810' },
+  });
+  assert.strictEqual(
+    selfPinRes.status,
+    200,
+    `Expected 200 on POST /api/v1/users/me/pin, got ${selfPinRes.status}: ${JSON.stringify(selfPinRes.data)}`
+  );
+  assert.strictEqual(selfPinRes.data?.pin_set, true);
+
+  // Verify enrolled cashier appears in store staff sync and can log in with the new PIN
+  const enrolledStaffRes = await request(`/api/v1/stores/${storeAId}/staff`, {
+    token: enrollDeviceToken,
+    headers: { 'X-Device-Fingerprint': enrollFp },
+  });
+  assert.strictEqual(enrolledStaffRes.status, 200);
+  const syncedEnrolled = (enrolledStaffRes.data?.data || []).find((u: any) => u.id === enrolledUserId);
+  assert.ok(syncedEnrolled, 'Auto-enrolled cashier must appear in store staff list after setting PIN');
+
+  const enrolledLoginRes = await request('/api/v1/auth/login-cashier', {
+    method: 'POST',
+    headers: { 'X-Device-Fingerprint': enrollFp },
+    body: { store_id: storeAId, cashier_id: enrolledUserId, pin: '246810' },
+  });
+  assert.strictEqual(enrolledLoginRes.status, 200, `Expected 200 logging in with self-service PIN, got ${enrolledLoginRes.status}`);
+
+  // Existing Owner pairing preserves OWNER role & can set PIN via Firebase token
+  const ownerPairCodeRes = await request('/api/v1/devices/pairing-codes', {
+    method: 'POST',
+    token: tokenA,
+    body: { store_id: storeAId, force_new: true },
+  });
+  assert.strictEqual(ownerPairCodeRes.status, 201);
+  const ownerPairRes = await request('/api/v1/devices/pair', {
+    method: 'POST',
+    token: tokenA,
+    headers: { 'X-Device-Fingerprint': `owner-fp-${generateUUID()}` },
+    body: { code: ownerPairCodeRes.data.data.code, device_name: 'HP Owner' },
+  });
+  assert.strictEqual(ownerPairRes.status, 200);
+  assert.strictEqual(ownerPairRes.data?.data?.current_user?.role, 'OWNER', 'Existing Owner role must be preserved');
+
+  const ownerSelfPinRes = await request('/api/v1/users/me/pin', {
+    method: 'POST',
+    token: tokenA,
+    body: { pin: '135790' },
+  });
+  assert.strictEqual(ownerSelfPinRes.status, 200, `Expected 200 for Owner self-service PIN, got ${ownerSelfPinRes.status}`);
+
+  console.log('[T-DEV-08] Auto-Staff Enrollment on Pair & Self-Service PIN Setup: PASSED');
 
   return deviceFingerprint;
 }
