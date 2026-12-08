@@ -32,7 +32,8 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use('/uploads', express.static(path.resolve(process.cwd(), 'uploads')));
 
 // Health Check Endpoint
-app.get('/health', async (_req, res) => {
+// Local/Docker: /health. Vercel: /health (rewritten), /api/health and /api/v1/health.
+const healthCheck = async (_req: express.Request, res: express.Response) => {
   const timestamp = new Date().toISOString();
   try {
     await pool.query('SELECT 1');
@@ -41,7 +42,9 @@ app.get('/health', async (_req, res) => {
     console.error('[Health] Database check failed:', error);
     res.status(503).json({ status: 'unhealthy', database: 'disconnected', timestamp });
   }
-});
+};
+app.get('/health', healthCheck);
+app.get('/api/health', healthCheck);
 
 // API Gateway v1 (ADR-013)
 const apiRouter = express.Router();
@@ -58,6 +61,7 @@ apiRouter.use('/shifts', shiftRoutes);
 apiRouter.use('/reports', reportRoutes);
 apiRouter.use('/audit-logs', auditRoutes);
 apiRouter.use('/devices', deviceRoutes);
+apiRouter.get('/health', healthCheck);
 
 app.use('/api/v1', apiRouter);
 
@@ -111,6 +115,10 @@ async function startServer() {
   });
 }
 
-startServer();
+// On Vercel the Express app is exported and invoked by the serverless wrapper
+// (api/[...all].ts). Never bind a port or run migrations on a cold start.
+if (process.env.VERCEL !== '1' && require.main === module) {
+  startServer();
+}
 
 export default app;

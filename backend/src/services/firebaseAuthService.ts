@@ -170,7 +170,13 @@ export function getFirebaseAuthService(): FirebaseAuthService {
     process.env.GOOGLE_APPLICATION_CREDENTIALS || process.env.FIREBASE_SERVICE_ACCOUNT_JSON
   );
 
-  if (config.firebaseAuthMode === 'production' || (config.firebaseAuthMode === 'auto' && hasCredentials)) {
+  const mode = config.firebaseAuthMode;
+  const useProduction =
+    mode === 'production' ||
+    mode === 'firebase' ||
+    (mode === 'auto' && hasCredentials);
+
+  if (mode !== 'mock' && useProduction) {
     activeFirebaseAuthService = new ProductionFirebaseAuthService();
   } else {
     activeFirebaseAuthService = new MockFirebaseAuthService();
