@@ -10,6 +10,7 @@ import { runAuthFirebaseMfaTests } from './auth_firebase_mfa.test';
 import { runCatalogSyncTests } from './catalog_sync.test';
 import { runDevicePinLockoutTests } from './device_pin_lockout.test';
 import { runDeviceAutoRegisterTests } from './device_autoregister.test';
+import { runMediaUploadTests } from './media_upload.test';
 import { request } from './test_helper';
 
 async function main() {
@@ -78,6 +79,9 @@ async function main() {
 
     // 6. Navigation, Financial Reports & Audit Log System (T-NAV-01, T-REP-01, T-REP-02, T-AUD-01)
     await runReportsAndAuditTests(tokenA, storeAId, tokenB, storeBId);
+
+    // 7. Unified Media Upload & QRIS Proof Tests
+    await runMediaUploadTests(tokenA, storeAId, prodAId);
 
     const duration = ((Date.now() - startTime) / 1000).toFixed(2);
     console.log('\n======================================================================');

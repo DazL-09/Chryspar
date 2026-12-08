@@ -26,6 +26,7 @@ interface OrderItem {
   total_amount: number;
   total_cogs: number;
   payment_method: string;
+  qris_proof_url?: string | null;
   status: 'COMPLETED' | 'VOID' | 'VOIDED';
   needs_review: boolean;
   void_reason: string | null;
@@ -44,6 +45,7 @@ export const OrdersPage: React.FC = () => {
   const [showVoidModal, setShowVoidModal] = useState(false);
   const [voidReason, setVoidReason] = useState('');
   const [voidLoading, setVoidLoading] = useState(false);
+  const [qrisPreviewUrl, setQrisPreviewUrl] = useState<string | null>(null);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const fetchOrders = async () => {
@@ -265,10 +267,26 @@ export const OrdersPage: React.FC = () => {
                         <div className="text-xs text-slate-400">{o.store_name}</div>
                       </td>
                       <td className="px-5 py-4">
-                        <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-slate-100 text-slate-700">
-                          <CreditCard className="w-3 h-3 mr-1 text-slate-400" />
-                          {o.payment_method}
-                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-slate-100 text-slate-700">
+                            <CreditCard className="w-3 h-3 mr-1 text-slate-400" />
+                            {o.payment_method}
+                          </span>
+                          {o.qris_proof_url && (
+                            <button
+                              type="button"
+                              onClick={() => setQrisPreviewUrl(o.qris_proof_url!)}
+                              title="Lihat Bukti QRIS"
+                              className="group relative rounded border border-slate-200 overflow-hidden hover:ring-2 hover:ring-emerald-500 transition"
+                            >
+                              <img
+                                src={o.qris_proof_url}
+                                alt={`Bukti QRIS ${o.invoice_number}`}
+                                className="w-7 h-7 object-cover"
+                              />
+                            </button>
+                          )}
+                        </div>
                       </td>
                       <td className="px-5 py-4 text-right font-mono font-bold text-slate-900">
                         {formatRupiah(o.total_amount)}
@@ -391,6 +409,25 @@ export const OrdersPage: React.FC = () => {
                   {formatRupiah(selectedOrder.total_amount)}
                 </span>
               </div>
+
+              {selectedOrder.qris_proof_url && (
+                <div className="pt-2 border-t border-slate-100">
+                  <div className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
+                    Bukti Pembayaran QRIS
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setQrisPreviewUrl(selectedOrder.qris_proof_url)}
+                    className="block rounded-lg overflow-hidden border border-slate-200 hover:ring-2 hover:ring-emerald-500 transition"
+                  >
+                    <img
+                      src={selectedOrder.qris_proof_url}
+                      alt={`Bukti QRIS ${selectedOrder.invoice_number}`}
+                      className="max-h-40 w-auto object-contain bg-slate-50"
+                    />
+                  </button>
+                </div>
+              )}
             </div>
 
             <div className="pt-4 border-t border-slate-100 flex justify-end">
@@ -467,6 +504,37 @@ export const OrdersPage: React.FC = () => {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Preview Bukti QRIS */}
+      {qrisPreviewUrl && (
+        <div
+          className="fixed inset-0 bg-slate-900/75 backdrop-blur-sm z-[60] flex items-center justify-center p-4"
+          onClick={() => setQrisPreviewUrl(null)}
+        >
+          <div
+            className="bg-white rounded-2xl max-w-xl w-full p-4 shadow-2xl border border-slate-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex justify-between items-center pb-3 border-b border-slate-100">
+              <h3 className="text-sm font-bold text-slate-900">Bukti Pembayaran QRIS</h3>
+              <button
+                type="button"
+                onClick={() => setQrisPreviewUrl(null)}
+                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="py-4 flex justify-center bg-slate-50 rounded-lg mt-3">
+              <img
+                src={qrisPreviewUrl}
+                alt="Bukti Pembayaran QRIS"
+                className="max-h-[70vh] w-auto object-contain rounded"
+              />
+            </div>
           </div>
         </div>
       )}

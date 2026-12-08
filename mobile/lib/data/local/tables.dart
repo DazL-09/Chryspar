@@ -50,6 +50,7 @@ class LocalOrders extends Table {
   TextColumn get paymentMethod => text()(); // CASH or QRIS
   Int64Column get paymentAmount => int64()();
   Int64Column get changeAmount => int64().nullable()();
+  TextColumn get qrisProofUrl => text().nullable()();
   DateTimeColumn get createdAt => dateTime()();
   BoolColumn get isSynced => boolean().withDefault(const Constant(false))();
 

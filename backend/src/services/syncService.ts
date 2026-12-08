@@ -22,6 +22,7 @@ export interface BatchSyncOrder {
   payment_method?: string;
   payment_amount?: number;
   change_amount?: number;
+  qris_proof_url?: string | null;
   created_at_client?: string;
   created_at?: string;
   items: BatchSyncItem[];
@@ -218,6 +219,7 @@ async function processOrderRecord(
   const totalAmount = Math.max(0, Math.round(Number(o.total_amount) || 0));
   const paymentAmount = Math.round(Number(o.payment_amount ?? totalAmount));
   const changeAmount = Math.round(Number(o.change_amount ?? (paymentAmount - totalAmount)));
+  const qrisProofUrl = o.qris_proof_url ? String(o.qris_proof_url).trim() : null;
   const createdAt = o.created_at_client || o.created_at || new Date().toISOString();
 
   // ADR-006: Atomic Insert with ON CONFLICT (id) DO NOTHING
@@ -225,9 +227,9 @@ async function processOrderRecord(
     `INSERT INTO orders (
        id, company_id, store_id, cashier_id, shift_id, device_id, invoice_number,
        total_amount, total_cogs, payment_method, payment_amount, change_amount,
-       status, needs_review, created_at
+       qris_proof_url, status, needs_review, created_at
      )
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 0, $9, $10, $11, 'COMPLETED', false, $12)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 0, $9, $10, $11, $12, 'COMPLETED', false, $13)
      ON CONFLICT (id) DO NOTHING
      RETURNING id`,
     [
@@ -242,6 +244,7 @@ async function processOrderRecord(
       paymentMethod,
       paymentAmount,
       changeAmount,
+      qrisProofUrl,
       createdAt,
     ]
   );

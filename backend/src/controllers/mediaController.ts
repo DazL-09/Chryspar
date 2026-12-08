@@ -1,0 +1,29 @@
+import { Request, Response } from 'express';
+import { MediaValidationError, uploadMedia } from '../services/mediaService';
+
+export async function uploadMediaHandler(req: Request, res: Response): Promise<void> {
+  const companyId = req.user!.companyId;
+  const { folder, file_name, content_type, data_base64 } = req.body || {};
+
+  try {
+    const result = await uploadMedia({
+      companyId,
+      folder: typeof folder === 'string' ? folder : '',
+      fileName: typeof file_name === 'string' ? file_name : undefined,
+      contentType: typeof content_type === 'string' ? content_type : undefined,
+      dataBase64: data_base64,
+    });
+
+    res.status(201).json({
+      success: true,
+      data: result,
+    });
+  } catch (error: any) {
+    if (error instanceof MediaValidationError) {
+      res.status(400).json({ success: false, message: error.message });
+      return;
+    }
+    console.error('[MediaController.uploadMediaHandler] Error:', error);
+    res.status(500).json({ success: false, message: 'Terjadi kesalahan internal server.' });
+  }
+}

@@ -1,10 +1,7 @@
 import { Request, Response } from 'express';
-import fs from 'fs';
-import path from 'path';
-import crypto from 'crypto';
 import { pool } from '../config/db';
-import { config } from '../config/env';
 import { applyMovingAverageRestock, recordStockAdjustment } from '../services/inventoryService';
+import { MediaValidationError, uploadMedia } from '../services/mediaService';
 
 export async function getProducts(req: Request, res: Response): Promise<void> {
   const companyId = req.user!.companyId;
@@ -528,80 +525,28 @@ export async function adjustProductStock(req: Request, res: Response): Promise<v
   }
 }
 
-const ALLOWED_IMAGE_TYPES: Record<string, string> = {
-  'image/png': '.png',
-  'image/jpeg': '.jpg',
-  'image/jpg': '.jpg',
-  'image/webp': '.webp',
-};
-
 export async function uploadProductImage(req: Request, res: Response): Promise<void> {
   const companyId = req.user!.companyId;
-  const { file_name, content_type, data_base64 } = req.body;
-
-  if (!data_base64 || typeof data_base64 !== 'string') {
-    res.status(400).json({ success: false, message: 'Data gambar (base64) wajib diisi' });
-    return;
-  }
-
-  const mime = (content_type || 'image/png').toLowerCase();
-  const ext = ALLOWED_IMAGE_TYPES[mime];
-  if (!ext) {
-    res.status(400).json({ success: false, message: 'Format gambar harus PNG, JPEG, atau WebP' });
-    return;
-  }
-
-  const rawBase64 = data_base64.includes(',') ? data_base64.split(',')[1] : data_base64;
-  const buffer = Buffer.from(rawBase64, 'base64');
-  if (buffer.length === 0 || buffer.length > 5 * 1024 * 1024) {
-    res.status(400).json({ success: false, message: 'Ukuran gambar harus antara 1 byte dan 5 MB' });
-    return;
-  }
-
-  const safeBase = (file_name || 'product').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40) || 'product';
-  const objectName = `${safeBase}-${crypto.randomUUID().slice(0, 8)}${ext}`;
-  const objectPath = `${companyId}/${objectName}`;
+  const { file_name, content_type, data_base64 } = req.body || {};
 
   try {
-    if (config.supabaseUrl && config.supabaseServiceRoleKey) {
-      const uploadUrl = `${config.supabaseUrl.replace(/\/$/, '')}/storage/v1/object/product-images/${objectPath}`;
-      const uploadResp = await fetch(uploadUrl, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${config.supabaseServiceRoleKey}`,
-          'Content-Type': mime,
-          'x-upsert': 'true',
-        },
-        body: buffer,
-      });
-
-      if (!uploadResp.ok) {
-        const errText = await uploadResp.text();
-        throw new Error(`Supabase Storage upload failed (${uploadResp.status}): ${errText}`);
-      }
-
-      const publicUrl = `${config.supabaseUrl.replace(/\/$/, '')}/storage/v1/object/public/product-images/${objectPath}`;
-      res.status(201).json({
-        success: true,
-        data: { image_url: publicUrl, bucket: 'product-images', path: objectPath },
-      });
-      return;
-    }
-
-    // Local fallback when Supabase Storage is not configured (dev/test)
-    const dir = path.resolve(process.cwd(), 'uploads', 'product-images', companyId);
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, objectName), buffer);
+    const result = await uploadMedia({
+      companyId,
+      folder: 'products',
+      fileName: typeof file_name === 'string' ? file_name : undefined,
+      contentType: typeof content_type === 'string' ? content_type : undefined,
+      dataBase64: data_base64,
+    });
 
     res.status(201).json({
       success: true,
-      data: {
-        image_url: `/uploads/product-images/${objectPath}`,
-        bucket: 'product-images',
-        path: objectPath,
-      },
+      data: result,
     });
   } catch (error: any) {
+    if (error instanceof MediaValidationError) {
+      res.status(400).json({ success: false, message: error.message });
+      return;
+    }
     console.error('[ProductController.uploadProductImage] Error:', error);
     res.status(500).json({ success: false, message: 'Terjadi kesalahan internal server.' });
   }

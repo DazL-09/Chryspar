@@ -8,7 +8,7 @@ export async function getUsers(req: Request, res: Response): Promise<void> {
 
   try {
     const result = await pool.query(
-      `SELECT u.id, u.name, u.email, u.role, u.is_active, u.created_at,
+      `SELECT u.id, u.name, u.email, u.role, u.avatar_url, u.is_active, u.created_at,
               u.store_id, s.name AS store_name,
               u.pin_updated_at, u.failed_attempts, u.cooldown_count, u.locked_until, u.is_banned
        FROM users u
