@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import api from '../api/client';
+import { cachedGet } from '../api/cache';
+import { Skeleton } from '@/components/ui/skeleton';
 import {
   Clock,
   RefreshCw,
@@ -47,24 +49,27 @@ export const ShiftsPage: React.FC = () => {
   const [reconcileSuccess, setReconcileSuccess] = useState('');
 
   useEffect(() => {
-    api.get('/stores').then((res) => {
-      if (res.data.success) setStores(res.data.data);
+    cachedGet<Array<{ id: string; name: string }>>('/stores', (data) => {
+      setStores(data);
     }).catch((err) => console.error('Failed to load stores:', err));
   }, []);
 
   const fetchShifts = async () => {
     try {
-      setLoading(true);
-      const params: any = {};
+      const params: Record<string, string> = {};
       if (statusFilter) params.status = statusFilter;
       if (selectedStore) params.store_id = selectedStore;
       if (fromDate) params.from = `${fromDate}T00:00:00Z`;
       if (toDate) params.to = `${toDate}T23:59:59Z`;
 
-      const res = await api.get('/shifts', { params });
-      if (res.data.success) {
-        setShifts(res.data.data);
-      }
+      await cachedGet<ShiftItem[]>(
+        '/shifts',
+        (data) => {
+          setShifts(data);
+          setLoading(false);
+        },
+        { params }
+      );
     } catch (err: any) {
       console.error('Error fetching shifts:', err);
     } finally {
@@ -219,12 +224,18 @@ export const ShiftsPage: React.FC = () => {
             </thead>
             <tbody className="divide-y divide-slate-100">
               {loading ? (
-                <tr>
-                  <td colSpan={8} className="px-5 py-12 text-center text-slate-400">
-                    <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-emerald-500" />
-                    Memuat data shift kasir...
-                  </td>
-                </tr>
+                Array.from({ length: 5 }).map((_, idx) => (
+                  <tr key={idx}>
+                    <td className="px-5 py-4"><Skeleton className="h-4 w-32" /></td>
+                    <td className="px-5 py-4"><Skeleton className="h-4 w-36" /></td>
+                    <td className="px-5 py-4 text-right"><Skeleton className="h-4 w-20 ml-auto" /></td>
+                    <td className="px-5 py-4 text-right"><Skeleton className="h-4 w-20 ml-auto" /></td>
+                    <td className="px-5 py-4 text-right"><Skeleton className="h-4 w-20 ml-auto" /></td>
+                    <td className="px-5 py-4 text-center"><Skeleton className="h-5 w-20 mx-auto rounded-full" /></td>
+                    <td className="px-5 py-4 text-center"><Skeleton className="h-5 w-16 mx-auto rounded-full" /></td>
+                    <td className="px-5 py-4 text-right"><Skeleton className="h-4 w-16 ml-auto" /></td>
+                  </tr>
+                ))
               ) : shifts.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="px-5 py-12 text-center text-slate-400">

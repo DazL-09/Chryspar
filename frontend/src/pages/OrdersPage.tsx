@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import api from '../api/client';
+import { cachedGet } from '../api/cache';
+import { Skeleton } from '@/components/ui/skeleton';
 import {
   ShoppingBag,
   Search,
@@ -46,15 +48,18 @@ export const OrdersPage: React.FC = () => {
 
   const fetchOrders = async () => {
     try {
-      setLoading(true);
-      const params: any = {};
+      const params: Record<string, string> = {};
       if (search) params.search = search;
       if (statusFilter) params.status = statusFilter;
 
-      const res = await api.get('/orders', { params });
-      if (res.data.success) {
-        setOrders(res.data.data);
-      }
+      await cachedGet<OrderItem[]>(
+        '/orders',
+        (data) => {
+          setOrders(data);
+          setLoading(false);
+        },
+        { params }
+      );
     } catch (err: any) {
       console.error('Error fetching orders:', err);
     } finally {
@@ -216,12 +221,18 @@ export const OrdersPage: React.FC = () => {
             </thead>
             <tbody className="divide-y divide-slate-100">
               {loading ? (
-                <tr>
-                  <td colSpan={8} className="px-5 py-12 text-center text-slate-400">
-                    <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-emerald-500" />
-                    Memuat data transaksi pesanan...
-                  </td>
-                </tr>
+                Array.from({ length: 6 }).map((_, idx) => (
+                  <tr key={idx}>
+                    <td className="px-5 py-4"><Skeleton className="h-4 w-28" /></td>
+                    <td className="px-5 py-4"><Skeleton className="h-4 w-32" /></td>
+                    <td className="px-5 py-4"><Skeleton className="h-4 w-28" /></td>
+                    <td className="px-5 py-4"><Skeleton className="h-4 w-16" /></td>
+                    <td className="px-5 py-4 text-right"><Skeleton className="h-4 w-24 ml-auto" /></td>
+                    <td className="px-5 py-4 text-center"><Skeleton className="h-5 w-16 mx-auto rounded-full" /></td>
+                    <td className="px-5 py-4 text-center"><Skeleton className="h-5 w-16 mx-auto rounded-full" /></td>
+                    <td className="px-5 py-4 text-right"><Skeleton className="h-4 w-16 ml-auto" /></td>
+                  </tr>
+                ))
               ) : orders.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="px-5 py-12 text-center text-slate-400">

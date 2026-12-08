@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import api from '../api/client';
+import { cachedGet } from '../api/cache';
 import { useAuth } from '../context/AuthContext';
 import {
   Package,
@@ -51,10 +51,10 @@ export const DashboardPage: React.FC = () => {
   useEffect(() => {
     const fetchSummary = async () => {
       try {
-        const res = await api.get('/dashboard/summary');
-        if (res.data.success) {
-          setData(res.data.data);
-        }
+        await cachedGet<DashboardData>('/dashboard/summary', (summary) => {
+          setData(summary);
+          setLoading(false);
+        });
       } catch (err) {
         console.error('Failed to load dashboard summary:', err);
       } finally {

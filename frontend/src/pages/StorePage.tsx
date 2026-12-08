@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import api from '../api/client';
+import { cachedGet } from '../api/cache';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Store, Plus, CheckCircle, AlertCircle, X, MapPin, Phone, QrCode } from 'lucide-react';
 import { PairingCodeModal, PairingCodeData } from '../components/PairingCodeModal';
 
@@ -45,11 +47,10 @@ export const StorePage: React.FC = () => {
 
   const fetchStores = async () => {
     try {
-      setLoading(true);
-      const res = await api.get('/stores');
-      if (res.data.success) {
-        setStores(res.data.data);
-      }
+      await cachedGet<StoreItem[]>('/stores', (data) => {
+        setStores(data);
+        setLoading(false);
+      });
     } catch (err: any) {
       console.error(err);
     } finally {
@@ -148,7 +149,9 @@ export const StorePage: React.FC = () => {
 
         <div className="md:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4">
           {loading ? (
-            <div className="col-span-2 text-center py-10 text-gray-500">Memuat data cabang...</div>
+            Array.from({ length: 4 }).map((_, idx) => (
+              <Skeleton key={idx} className="h-44 rounded-xl" />
+            ))
           ) : (
             stores.map((s) => (
               <div key={s.id} className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm relative">

@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import api from '../api/client';
+import { cachedGet } from '../api/cache';
+import { Skeleton } from '@/components/ui/skeleton';
 import {
   AlertTriangle,
   RefreshCw,
@@ -63,18 +65,16 @@ export const NeedsReviewPage: React.FC = () => {
 
   const fetchData = async () => {
     try {
-      setLoading(true);
-      const [reviewRes, stockRes] = await Promise.all([
-        api.get('/reports/needs-review'),
-        api.get('/inventory/stock').catch(() => ({ data: { success: false, data: [] } })),
+      await Promise.all([
+        cachedGet<ReviewOrder[]>('/reports/needs-review', (data) => {
+          setOrders(data);
+          setLoading(false);
+        }),
+        cachedGet<LowStockItem[]>('/inventory/stock', (data) => {
+          const alerts = data.filter((i) => i.low_stock_alert);
+          setLowStockItems(alerts);
+        }).catch(() => null),
       ]);
-      if (reviewRes.data.success) {
-        setOrders(reviewRes.data.data);
-      }
-      if (stockRes.data.success) {
-        const alerts = (stockRes.data.data as LowStockItem[]).filter((i) => i.low_stock_alert);
-        setLowStockItems(alerts);
-      }
     } catch (err) {
       console.error('Error fetching review orders:', err);
     } finally {
@@ -253,9 +253,10 @@ export const NeedsReviewPage: React.FC = () => {
       {/* Orders List */}
       <div className="space-y-4">
         {loading ? (
-          <div className="p-12 text-center text-slate-400 bg-white rounded-xl border border-slate-200 shadow-sm">
-            <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-emerald-500" />
-            Memuat transaksi review stok...
+          <div className="space-y-4">
+            <Skeleton className="h-36 w-full rounded-xl" />
+            <Skeleton className="h-36 w-full rounded-xl" />
+            <Skeleton className="h-36 w-full rounded-xl" />
           </div>
         ) : orders.length === 0 ? (
           <div className="p-12 text-center text-slate-500 bg-white rounded-xl border border-slate-200 shadow-sm">
