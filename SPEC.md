@@ -114,10 +114,13 @@
 3. **Custom Claims & Supabase RLS:** Backend (`firebase-admin`) injects `companyId`, `storeId`, and `role` into Firebase Custom Claims. Client calls `user.getIdToken(true)` after onboarding/role change. PostgreSQL RLS extracts `companyId` via `public.current_company_id()` as defense-in-depth.
 4. **Device Binding & Offline Cashier PIN:**
    - Bound terminal registered in `devices` with `uq_company_device_fingerprint (company_id, device_fingerprint)`.
+   - Registration is claim-driven: the first authenticated `OWNER`/`MANAGER` request whose `X-Device-Fingerprint` has no row inserts it from the verified `companyId`/`storeId` claims, idempotently (`ON CONFLICT ... DO NOTHING`) so concurrent first requests still yield one row. The server never takes company or store ids from the client on that path. A deactivated device, or a device bound to another outlet, is still refused.
    - Staff list & Argon2id `pin_hash` synced to `flutter_secure_storage` / SQLCipher (Android Keystore / iOS Keychain).
    - Cashier identifies by picking their profile from the bound store's staff list + entering their 6-digit PIN (no `username` column required).
    - 5 consecutive failed PIN attempts trigger a **15-minute local cooldown** (`failed_attempts`, `locked_until`), or early override by `OWNER`/`MANAGER` online.
-5. **Secure Session Cleanup:** On logout or tenant/store switch, clear `FirebaseAuth.signOut()`, `GoogleSignIn.signOut()`, `flutter_secure_storage`, local POS cache, and `sync_outbox`.
+5. **Sign-Out vs. Re-Pairing:**
+   - Sign-out (`POST /api/v1/auth/logout`, `FirebaseAuth.signOut()`, `GoogleSignIn.signOut()`) clears the owner session only: the cached Firebase ID token and the in-memory cashier state. The device fingerprint/registration, store info, cached cashier PIN hashes, catalog, shifts, orders and `sync_outbox` all survive, so the PIN lock keeps authenticating and the outlet label survives a restart. Sync waits for the next owner sign-in because no valid token remains.
+   - Tenant data is discarded only when an owner moves the terminal to another outlet from the mobile **Perangkat & Outlet** screen: after `POST /api/v1/devices/bind` succeeds, cached cashiers, store info, catalog, shifts, orders and `sync_outbox` are cleared and the new outlet's staff and catalog are downloaded.
 6. **Generic Error Messages:** Login errors return generic copy (e.g., `"Kredensial tidak valid"`) to prevent user enumeration; API errors never expose SQL/stack traces.
 
 ---
@@ -187,7 +190,7 @@ All client reads and writes go exclusively through the Express.js `/api/v1/*` ga
   - `POST /api/v1/auth/onboard` — Atomic Owner + Company + default Store creation + Firebase Custom Claims (`companyId`, `storeId`, `role`)
   - `POST /api/v1/auth/logout` — Revoke server session / refresh state
 - **Device Binding & Staff:**
-  - `POST /api/v1/devices/bind` — Bind POS terminal (`device_fingerprint`) to `company_id` & `store_id` (requires MFA-verified Owner/Manager)
+  - `POST /api/v1/devices/bind` — Bind POS terminal (`device_fingerprint`) to `company_id` & `store_id` (requires MFA-verified Owner/Manager). An unknown fingerprint is also registered automatically by the first authenticated owner/manager request, from verified claims.
   - `GET /api/v1/stores/:storeId/staff` — Download active store cashiers + Argon2id `pin_hash` for offline login
   - `GET /api/v1/users` | `POST /api/v1/users` | `PATCH /api/v1/users/:id`
 - **Sync:**
