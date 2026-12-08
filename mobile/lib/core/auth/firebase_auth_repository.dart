@@ -13,6 +13,31 @@ class FirebaseAuthRepository {
     required this.pinSecurityService,
   });
 
+  /// Creates the Firebase account and sends the verification email.
+  /// Business onboarding happens afterwards through [onboardOwner].
+  Future<User?> signUpWithEmail(String email, String password) async {
+    final cred = await FirebaseAuth.instance.createUserWithEmailAndPassword(
+      email: email.trim(),
+      password: password,
+    );
+    await cred.user?.sendEmailVerification();
+    return cred.user;
+  }
+
+  /// Re-sends the verification email for the signed-in Firebase user.
+  Future<void> sendVerificationEmail() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user != null && !user.emailVerified) {
+      await user.sendEmailVerification();
+    }
+  }
+
+  /// Server-side profile for the signed-in owner (company, stores, MFA state).
+  Future<Map<String, dynamic>> fetchMe(String serverUrl) async {
+    final res = await dio.get('$serverUrl${ApiConstants.me}');
+    return Map<String, dynamic>.from(res.data['data']);
+  }
+
   Future<User?> signInWithEmail(String email, String password) async {
     final cred = await FirebaseAuth.instance.signInWithEmailAndPassword(
       email: email.trim(),

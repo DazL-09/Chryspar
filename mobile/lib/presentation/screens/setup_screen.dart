@@ -1,12 +1,15 @@
-import 'package:dio/dio.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/auth/auth_errors.dart';
 import '../../core/constants/api_constants.dart';
 import '../../core/theme/app_theme.dart';
 import '../providers/app_providers.dart';
+import '../widgets/app_ui.dart';
+import '../widgets/auth_ui.dart';
 import 'pin_lock_screen.dart';
 
+/// Device pairing only: binds this terminal to an outlet with the owner session
+/// that already signed in on [SignInScreen], then downloads staff and catalogue.
 class SetupScreen extends ConsumerStatefulWidget {
   const SetupScreen({super.key});
 
@@ -16,101 +19,26 @@ class SetupScreen extends ConsumerStatefulWidget {
 
 class _SetupScreenState extends ConsumerState<SetupScreen> {
   final TextEditingController _serverController = TextEditingController(text: ApiConstants.defaultBaseUrl);
-  final TextEditingController _emailController = TextEditingController();
-  final TextEditingController _passwordController = TextEditingController();
   bool _isLoading = false;
   String? _errorMessage;
 
   @override
+  void initState() {
+    super.initState();
+    _loadServerUrl();
+  }
+
+  @override
   void dispose() {
     _serverController.dispose();
-    _emailController.dispose();
-    _passwordController.dispose();
     super.dispose();
   }
 
-  Future<bool> _ensureMfaVerified(String serverUrl, Map<String, dynamic> meData) async {
-    final user = meData['user'] as Map<String, dynamic>?;
-    final role = user?['role'] as String?;
-    final mfaVerified = meData['mfa_verified'] == true;
-    final mfaEnabled = user?['mfa_enabled'] == true;
-
-    if ((role != 'OWNER' && role != 'MANAGER') || mfaVerified) {
-      return true;
+  Future<void> _loadServerUrl() async {
+    final stored = await ref.read(pinSecurityProvider).getServerUrl();
+    if (stored != null && stored.isNotEmpty && mounted) {
+      _serverController.text = stored;
     }
-
-    final authRepo = ref.read(firebaseAuthRepositoryProvider);
-    String? secret;
-    if (!mfaEnabled) {
-      final setupData = await authRepo.setupTotpMfa(serverUrl);
-      secret = setupData['secret'] as String?;
-    }
-
-    if (!mounted) return false;
-    final codeController = TextEditingController();
-    final verified = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) {
-        String? dialogError;
-        bool submitting = false;
-        return StatefulBuilder(
-          builder: (ctx, setDialogState) {
-            return AlertDialog(
-              title: const Text('Verifikasi TOTP MFA'),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('Role Owner/Manager wajib verifikasi 6-digit TOTP MFA.'),
-                  if (secret != null) ...[
-                    const SizedBox(height: 10),
-                    Text('Secret: $secret', style: const TextStyle(fontFamily: 'monospace', fontSize: 12)),
-                  ],
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: codeController,
-                    keyboardType: TextInputType.number,
-                    maxLength: 6,
-                    decoration: const InputDecoration(labelText: 'Kode TOTP 6-digit'),
-                  ),
-                  if (dialogError != null)
-                    Text(dialogError!, style: const TextStyle(color: Colors.red, fontSize: 12)),
-                ],
-              ),
-              actions: [
-                TextButton(
-                  onPressed: submitting ? null : () => Navigator.of(ctx).pop(false),
-                  child: const Text('Batal'),
-                ),
-                ElevatedButton(
-                  onPressed: submitting
-                      ? null
-                      : () async {
-                          setDialogState(() {
-                            submitting = true;
-                            dialogError = null;
-                          });
-                          try {
-                            await authRepo.verifyTotpMfa(serverUrl, codeController.text);
-                            if (ctx.mounted) Navigator.of(ctx).pop(true);
-                          } catch (_) {
-                            setDialogState(() {
-                              submitting = false;
-                              dialogError = 'Kode TOTP tidak valid.';
-                            });
-                          }
-                        },
-                  child: const Text('Verifikasi'),
-                ),
-              ],
-            );
-          },
-        );
-      },
-    );
-    codeController.dispose();
-    return verified == true;
   }
 
   Future<void> _completeStorePairing(String serverUrl, String token) async {
@@ -118,26 +46,18 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     final meRes = await dio.get('$serverUrl${ApiConstants.me}');
     final meData = Map<String, dynamic>.from(meRes.data['data']);
 
-    final mfaOk = await _ensureMfaVerified(serverUrl, meData);
-    if (!mfaOk) {
-      throw Exception('Verifikasi TOTP MFA dibatalkan.');
-    }
-
     final stores = (meData['stores'] as List<dynamic>? ?? []);
-    final storeId = meData['storeId'] as String? ?? (stores.isNotEmpty ? stores.first['id'] as String : '');
+    if (stores.isEmpty) {
+      throw const AuthFlowException('Akun owner ini belum memiliki outlet.');
+    }
+    final storeId = meData['storeId'] as String? ?? stores.first['id'] as String;
     final store = stores.firstWhere((s) => s['id'] == storeId, orElse: () => stores.first);
     final company = meData['company'] as Map<String, dynamic>;
-
-    // Drop the previous tenant's caches before a different business is bound
-    await ref.read(terminalPairingProvider).discardPreviousTenant(
-          storeId: store['id'] as String,
-          companyName: company['name'] as String,
-        );
 
     final pinSecurity = ref.read(pinSecurityProvider);
     final deviceFingerprint = await pinSecurity.getOrCreateDeviceFingerprint();
 
-    // Bind POS Device to (company_id, store_id) before syncing store staff
+    // Bind this POS terminal to (company_id, store_id) before syncing staff.
     await dio.post(
       '$serverUrl${ApiConstants.devicesBind}',
       data: {
@@ -183,21 +103,11 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
       storeId: store['id'],
     );
 
-    ref.read(cashierProvider.notifier).setLoggedInCashier(
-          id: 'setup-owner',
-          name: 'Kasir',
-          role: 'CASHIER',
-          storeId: store['id'],
-          storeName: store['name'],
-          companyName: company['name'],
-          token: token,
-        );
-
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          backgroundColor: AppTheme.primaryEmerald,
-          content: Text('Toko "${store['name']}" berhasil dipairing! Katalog & staf offline siap.'),
+          backgroundColor: AppTheme.success,
+          content: Text('Toko "${store['name']}" siap dipakai di perangkat ini.'),
         ),
       );
 
@@ -210,11 +120,8 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
 
   Future<void> _handlePairing() async {
     final serverUrl = _serverController.text.trim();
-    final email = _emailController.text.trim();
-    final password = _passwordController.text;
-
-    if (email.isEmpty || password.isEmpty) {
-      setState(() => _errorMessage = 'Email dan Password Owner wajib diisi.');
+    if (serverUrl.isEmpty) {
+      setState(() => _errorMessage = 'Server URL wajib diisi.');
       return;
     }
 
@@ -224,182 +131,83 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     });
 
     try {
-      final dio = ref.read(dioProvider);
-      final pinSecurity = ref.read(pinSecurityProvider);
-      String? token;
-
-      try {
-        final fbUser = await ref.read(firebaseAuthRepositoryProvider).signInWithEmail(email, password);
-        token = await fbUser?.getIdToken(true);
-      } on FirebaseAuthException {
-        rethrow;
-      } catch (_) {
-        // Fallback to backend login when Firebase client config is unavailable in local dev
-        final loginRes = await dio.post(
-          '$serverUrl${ApiConstants.loginOwner}',
-          data: {'email': email, 'password': password},
-        );
-        if (loginRes.data['success'] != true) {
-          throw Exception(loginRes.data['message'] ?? 'Kredensial tidak valid');
-        }
-        token = loginRes.data['data']['token'] as String;
-        await pinSecurity.saveDeviceToken(token);
-      }
-
+      final token = await ref.read(pinSecurityProvider).getDeviceToken();
       if (token == null || token.isEmpty) {
-        throw Exception('Kredensial tidak valid');
-      }
-
-      await _completeStorePairing(serverUrl, token);
-    } catch (e) {
-      setState(() {
-        _errorMessage = 'Gagal melakukan pairing: $e';
-      });
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
-    }
-  }
-
-  Future<void> _handleGooglePairing() async {
-    final serverUrl = _serverController.text.trim();
-    setState(() {
-      _isLoading = true;
-      _errorMessage = null;
-    });
-
-    try {
-      final fbUser = await ref.read(firebaseAuthRepositoryProvider).signInWithGoogle();
-      if (fbUser == null) {
-        if (mounted) setState(() => _isLoading = false);
-        return;
-      }
-      final token = await fbUser.getIdToken(true);
-      if (token == null || token.isEmpty) {
-        throw Exception('Token Firebase Google tidak tersedia.');
+        throw const AuthFlowException('Masuk sebagai owner terlebih dahulu sebelum pairing perangkat.');
       }
       await _completeStorePairing(serverUrl, token);
     } catch (e) {
-      setState(() {
-        _errorMessage = 'Gagal masuk dengan Google: $e';
-      });
+      if (!mounted) return;
+      setState(() => _errorMessage = 'Gagal melakukan pairing: $e');
     } finally {
       if (mounted) setState(() => _isLoading = false);
-    }
-  }
-
-  Future<void> _handleLogoutCleanup() async {
-    await ref.read(firebaseAuthRepositoryProvider).logout(serverUrl: _serverController.text.trim());
-    ref.read(cashierProvider.notifier).logout();
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Sesi, token, dan cache lokal dibersihkan.')),
-      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Pairing Toko & Perangkat'),
-        actions: [
-          IconButton(
-            onPressed: _isLoading ? null : _handleLogoutCleanup,
-            icon: const Icon(Icons.logout),
-            tooltip: 'Logout & Bersihkan Cache',
-          ),
-        ],
-      ),
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: Container(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Icon(Icons.storefront, size: 60, color: AppTheme.primaryEmerald),
-                  const SizedBox(height: 16),
-                  const Text(
-                    'Inisialisasi Toko Kasir',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: AppTheme.slateDark),
-                  ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Login sekali menggunakan akun Owner/Manager (Firebase + TOTP MFA) untuk mengunduh staf dan master katalog.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 13, color: AppTheme.slateMuted),
-                  ),
-                  const SizedBox(height: 24),
+    final identity = ref.watch(terminalIdentityProvider);
 
-                  if (_errorMessage != null) ...[
+    return Scaffold(
+      backgroundColor: AppTheme.canvas,
+      body: SafeArea(
+        child: Column(
+          children: [
+            ScreenHeader(
+              title: 'Pairing Perangkat',
+              onBack: () => Navigator.of(context).pop(),
+            ),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
                     Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: Colors.red.shade50,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: Colors.red.shade200),
+                      padding: const EdgeInsets.all(16),
+                      decoration: AppTheme.card(),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(identity.outletLabel, style: AppTheme.sectionTitle),
+                          const SizedBox(height: 4),
+                          Text(
+                            identity.isPaired
+                                ? 'Outlet aktif di perangkat ini.'
+                                : 'Perangkat ini belum terikat ke outlet mana pun.',
+                            style: AppTheme.meta,
+                          ),
+                        ],
                       ),
-                      child: Text(_errorMessage!, style: const TextStyle(color: Colors.red, fontSize: 13)),
                     ),
                     const SizedBox(height: 16),
+                    if (_errorMessage != null) ...[
+                      AuthErrorBanner(message: _errorMessage!),
+                      const SizedBox(height: 12),
+                    ],
+                    AuthField(
+                      controller: _serverController,
+                      label: 'Server URL',
+                      icon: Icons.dns_outlined,
+                      keyboardType: TextInputType.url,
+                      enabled: !_isLoading,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Pairing memakai sesi owner yang sedang aktif. Masuk lewat layar Masuk Owner bila belum.',
+                      style: AppTheme.meta,
+                    ),
+                    const SizedBox(height: 16),
+                    AuthSubmitButton(
+                      label: 'Pairing & Unduh Data',
+                      loading: _isLoading,
+                      onPressed: _handlePairing,
+                    ),
                   ],
-
-                  TextField(
-                    controller: _serverController,
-                    decoration: InputDecoration(
-                      labelText: 'Server URL',
-                      prefixIcon: const Icon(Icons.dns_outlined),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-
-                  TextField(
-                    controller: _emailController,
-                    keyboardType: TextInputType.emailAddress,
-                    decoration: InputDecoration(
-                      labelText: 'Email Owner / Manager',
-                      prefixIcon: const Icon(Icons.email_outlined),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-
-                  TextField(
-                    controller: _passwordController,
-                    obscureText: true,
-                    decoration: InputDecoration(
-                      labelText: 'Password',
-                      prefixIcon: const Icon(Icons.lock_outline),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-
-                  ElevatedButton(
-                    onPressed: _isLoading ? null : _handlePairing,
-                    child: _isLoading
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
-                          )
-                        : const Text('Pairing & Unduh Data'),
-                  ),
-                  const SizedBox(height: 12),
-
-                  OutlinedButton.icon(
-                    onPressed: _isLoading ? null : _handleGooglePairing,
-                    icon: const Icon(Icons.account_circle_outlined),
-                    label: const Text('Masuk dengan Google (Native)'),
-                  ),
-                ],
+                ),
               ),
             ),
-          ),
+          ],
         ),
       ),
     );

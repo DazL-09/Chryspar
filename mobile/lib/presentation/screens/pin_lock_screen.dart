@@ -7,7 +7,7 @@ import '../../core/theme/app_theme.dart';
 import '../providers/app_providers.dart';
 import '../widgets/app_ui.dart';
 import 'pos_shell.dart';
-import 'setup_screen.dart';
+import 'sign_in_screen.dart';
 
 class PinLockScreen extends ConsumerStatefulWidget {
   const PinLockScreen({super.key});
@@ -189,9 +189,9 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
     }
   }
 
-  void _openSetup() {
+  void _openSignIn() {
     Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const SetupScreen()),
+      MaterialPageRoute(builder: (_) => const SignInScreen()),
     );
   }
 
@@ -213,8 +213,8 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
                   Row(
                     children: [
                       IconButton(
-                        onPressed: _openSetup,
-                        tooltip: 'Akun & Perangkat',
+                        onPressed: _openSignIn,
+                        tooltip: 'Masuk Owner / Manager',
                         icon: const Icon(Icons.account_circle_outlined, color: Colors.white),
                       ),
                       Expanded(
@@ -326,9 +326,9 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
                       style: AppTheme.meta.copyWith(color: AppTheme.inkMuted),
                     ),
                     TextButton(
-                      onPressed: _openSetup,
+                      onPressed: _openSignIn,
                       child: Text(
-                        'SWITCH TO OWNER / GOOGLE LOGIN',
+                        'SWITCH TO OWNER / MANAGER LOGIN',
                         style: AppTheme.label.copyWith(
                           color: AppTheme.ink,
                           decoration: TextDecoration.underline,
