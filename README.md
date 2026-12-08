@@ -38,7 +38,7 @@ Menjalankan database PostgreSQL (`5432`) serta backend + Web CMS hasil build (`8
 docker compose up -d --build
 
 # Opsional: isi data demo awal
-docker compose exec app npm run seed
+docker compose exec app node dist/db/seed.js
 ```
 - **API & Web CMS**: `http://localhost:8000`
 - **Health Check**: `GET http://localhost:8000/health`
@@ -76,7 +76,7 @@ flutter pub get
 dart run build_runner build --delete-conflicting-outputs
 flutter run
 ```
-*(Untuk Android Emulator, arahkan URL server di layar setup ke `http://10.0.2.2:8000`.)*
+*(Untuk Android Emulator, atur `ApiConstants.defaultBaseUrl` ke `http://10.0.2.2:8000` sebelum build; lihat [DEPLOYMENT.md](DEPLOYMENT.md).)*
 
 ---
 
@@ -93,6 +93,7 @@ npm run test:pillars
 
 ## Dokumentasi Teknis
 
+- [DEPLOYMENT.md](DEPLOYMENT.md) — Tutorial setup Firebase, Supabase, dan deployment Vercel (termasuk konfigurasi Firebase untuk mobile)
 - [SPEC.md](SPEC.md) — Spesifikasi sistem lengkap
 - [GLOSSARY.md](GLOSSARY.md) — Istilah domain kanonis
 - [ADR-0001](docs/adr/0001-firebase-auth-express-gateway.md) — Firebase Auth + Express Gateway & Supabase RLS
