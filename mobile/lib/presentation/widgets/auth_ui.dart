@@ -1,5 +1,7 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
+import '../screens/legal_document_screen.dart';
 
 /// Dark brand header plus a form card, shared by Sign In and Sign Up.
 class AuthScaffold extends StatelessWidget {
@@ -205,6 +207,75 @@ class AuthSubmitButton extends StatelessWidget {
               child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
             )
           : Text(label),
+    );
+  }
+}
+
+/// Clickable consent notice linking offline-safe to Terms and Privacy Policy.
+class LegalConsentNotice extends StatefulWidget {
+  const LegalConsentNotice({super.key});
+
+  @override
+  State<LegalConsentNotice> createState() => _LegalConsentNoticeState();
+}
+
+class _LegalConsentNoticeState extends State<LegalConsentNotice> {
+  late final TapGestureRecognizer _termsRecognizer;
+  late final TapGestureRecognizer _privacyRecognizer;
+
+  @override
+  void initState() {
+    super.initState();
+    _termsRecognizer = TapGestureRecognizer()
+      ..onTap = () => _openLegal(LegalDocumentType.terms);
+    _privacyRecognizer = TapGestureRecognizer()
+      ..onTap = () => _openLegal(LegalDocumentType.privacy);
+  }
+
+  @override
+  void dispose() {
+    _termsRecognizer.dispose();
+    _privacyRecognizer.dispose();
+    super.dispose();
+  }
+
+  void _openLegal(LegalDocumentType type) {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => LegalDocumentScreen(initialType: type)),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final linkStyle = AppTheme.meta.copyWith(
+      color: AppTheme.success,
+      fontWeight: FontWeight.w600,
+      decoration: TextDecoration.underline,
+    );
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: Text.rich(
+        TextSpan(
+          style: AppTheme.meta,
+          children: [
+            const TextSpan(text: 'Dengan melanjutkan, Anda menyetujui '),
+            TextSpan(
+              text: 'Syarat & Ketentuan',
+              style: linkStyle,
+              recognizer: _termsRecognizer,
+            ),
+            const TextSpan(text: ' dan '),
+            TextSpan(
+              text: 'Kebijakan Privasi',
+              style: linkStyle,
+              recognizer: _privacyRecognizer,
+            ),
+            const TextSpan(text: ' Chryspar.'),
+          ],
+        ),
+        textAlign: TextAlign.center,
+      ),
     );
   }
 }

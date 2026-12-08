@@ -181,6 +181,8 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
         const SizedBox(height: 4),
         AuthSubmitButton(label: 'Daftar', loading: _loading, onPressed: _submit),
         const SizedBox(height: 16),
+        const LegalConsentNotice(),
+        const SizedBox(height: 8),
         TextButton(
           onPressed: _loading ? null : () => Navigator.of(context).pop(),
           child: Text(

@@ -14,6 +14,7 @@ export const RegisterPage: React.FC = () => {
   });
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [logoError, setLogoError] = useState(false);
 
   const { user, mfaRequired, registerOwnerWithEmail } = useAuth();
   const navigate = useNavigate();
@@ -50,9 +51,18 @@ export const RegisterPage: React.FC = () => {
     <div className="min-h-screen bg-slate-900 flex flex-col justify-center py-10 sm:px-6 lg:px-8">
       <div className="sm:mx-auto sm:w-full sm:max-w-lg">
         <div className="flex justify-center">
-          <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-emerald-500 to-teal-400 flex items-center justify-center shadow-xl shadow-emerald-500/25 text-white font-extrabold text-2xl">
-            C
-          </div>
+          {!logoError ? (
+            <img
+              src="/logo.png"
+              alt="Chryspar"
+              onError={() => setLogoError(true)}
+              className="w-14 h-14 rounded-2xl object-contain shadow-xl shadow-emerald-500/25"
+            />
+          ) : (
+            <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-emerald-500 to-teal-400 flex items-center justify-center shadow-xl shadow-emerald-500/25 text-white font-extrabold text-2xl">
+              C
+            </div>
+          )}
         </div>
         <h2 className="mt-4 text-center text-3xl font-extrabold tracking-tight text-white">
           Registrasi Bisnis Baru
@@ -198,7 +208,18 @@ export const RegisterPage: React.FC = () => {
             </form>
           )}
 
-          <div className="mt-6 pt-5 border-t border-gray-100 text-center">
+          <div className="mt-6 pt-5 border-t border-gray-100 text-center space-y-3">
+            <p className="text-xs text-gray-500 leading-relaxed">
+              Dengan melanjutkan, Anda menyetujui{' '}
+              <Link to="/terms" className="font-medium text-emerald-600 hover:underline">
+                Syarat &amp; Ketentuan
+              </Link>{' '}
+              dan{' '}
+              <Link to="/privacy" className="font-medium text-emerald-600 hover:underline">
+                Kebijakan Privasi
+              </Link>{' '}
+              Chryspar.
+            </p>
             <p className="text-sm text-gray-600">
               Sudah terdaftar?{' '}
               <Link to="/login" className="font-semibold text-emerald-600 hover:text-emerald-500">

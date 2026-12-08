@@ -187,6 +187,8 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
           label: const Text('Masuk dengan Google'),
         ),
         const SizedBox(height: 16),
+        const LegalConsentNotice(),
+        const SizedBox(height: 8),
         TextButton(
           onPressed: _loading ? null : _openSignUp,
           child: Text(
