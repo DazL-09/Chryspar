@@ -128,6 +128,19 @@ class AppDatabase extends _$AppDatabase {
         .getSingleOrNull();
   }
 
+  /// All local orders, newest first (Home and History dashboards).
+  Stream<List<LocalOrder>> watchOrders() {
+    return (select(localOrders)..orderBy([(tbl) => OrderingTerm.desc(tbl.createdAt)])).watch();
+  }
+
+  /// Active products at or below [threshold] units.
+  Stream<List<LocalProduct>> watchLowStock(int threshold) {
+    return (select(localProducts)
+          ..where((tbl) => tbl.isActive.equals(true) & tbl.currentStock.isSmallerOrEqualValue(threshold))
+          ..limit(10))
+        .watch();
+  }
+
   /// Clear local POS cache and sync outbox on logout or tenant switch
   Future<void> clearLocalSessionData() async {
     await transaction(() async {

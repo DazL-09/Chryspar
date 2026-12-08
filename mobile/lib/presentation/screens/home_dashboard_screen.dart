@@ -1,0 +1,348 @@
+import 'package:fl_chart/fl_chart.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/utils/currency_formatter.dart';
+import '../../data/local/database.dart';
+import '../providers/app_providers.dart';
+import '../widgets/app_ui.dart';
+
+/// Owner/cashier home dashboard. All numbers come from local Drift data.
+class HomeDashboardScreen extends ConsumerWidget {
+  const HomeDashboardScreen({super.key, this.onOpenInventory, this.onOpenHistory});
+
+  final VoidCallback? onOpenInventory;
+  final VoidCallback? onOpenHistory;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final cashier = ref.watch(cashierProvider);
+    final identity = ref.watch(terminalIdentityProvider);
+    final db = ref.watch(databaseProvider);
+    final today = DateTime.now();
+
+    return StreamBuilder<List<LocalOrder>>(
+      stream: db.watchOrders(),
+      builder: (context, orderSnapshot) {
+        final orders = orderSnapshot.data ?? [];
+        final todayOrders = orders.where((o) => _isSameDay(o.createdAt, today)).toList();
+        final cash = todayOrders.where((o) => o.paymentMethod == 'CASH').fold<BigInt>(BigInt.zero, (sum, o) => sum + o.totalAmount);
+        final transfer = todayOrders.where((o) => o.paymentMethod != 'CASH').fold<BigInt>(BigInt.zero, (sum, o) => sum + o.totalAmount);
+        final week = List.generate(7, (i) {
+          final day = today.subtract(Duration(days: 6 - i));
+          final total = orders
+              .where((o) => _isSameDay(o.createdAt, day))
+              .fold<BigInt>(BigInt.zero, (sum, o) => sum + o.totalAmount);
+          return total;
+        });
+        final weekTotal = week.fold<BigInt>(BigInt.zero, (sum, v) => sum + v);
+
+        return ListView(
+          padding: EdgeInsets.zero,
+          children: [
+            Container(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 44),
+              decoration: const BoxDecoration(
+                color: AppTheme.ink,
+                borderRadius: BorderRadius.vertical(bottom: Radius.circular(AppTheme.radiusSheet)),
+              ),
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      const CircleAvatar(
+                        radius: 26,
+                        backgroundColor: AppTheme.inkBorder,
+                        child: Icon(Icons.person_outline, color: Colors.white),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('HELLO,', style: AppTheme.label.copyWith(color: AppTheme.inkSubtle)),
+                            Text(
+                              (cashier.name ?? 'Kasir').toUpperCase(),
+                              style: AppTheme.pageTitle.copyWith(color: Colors.white),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '${identity.outletLabel} · ${identity.companyLabel}'.toUpperCase(),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTheme.label.copyWith(color: AppTheme.inkSubtle),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Container(
+                        width: 48,
+                        height: 48,
+                        decoration: BoxDecoration(
+                          color: AppTheme.inkBorder,
+                          borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                        ),
+                        child: const Icon(Icons.notifications_none, color: Colors.white),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Container(
+                    height: 48,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: AppTheme.inkBorder,
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: AppTheme.inkBorder),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Icon(Icons.calendar_today_outlined, size: 16, color: Colors.white),
+                        const SizedBox(width: 8),
+                        Text(
+                          DateFormat('yyyy/MM/dd').format(today),
+                          style: AppTheme.row.copyWith(color: Colors.white),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Transform.translate(
+              offset: const Offset(0, -28),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Container(
+                  decoration: AppTheme.card(),
+                  clipBehavior: Clip.antiAlias,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: _PaymentStat(
+                          icon: Icons.payments_outlined,
+                          label: 'Cash',
+                          value: CurrencyFormatter.formatBigInt(cash),
+                        ),
+                      ),
+                      Container(width: 1, height: 80, color: AppTheme.border),
+                      Expanded(
+                        child: _PaymentStat(
+                          icon: Icons.qr_code_2,
+                          label: 'Transfer',
+                          value: CurrencyFormatter.formatBigInt(transfer),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: SectionTitleRow(
+                title: 'Low Stock Product',
+                actionLabel: 'View all',
+                onAction: onOpenInventory,
+              ),
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              height: 196,
+              child: StreamBuilder<List<LocalProduct>>(
+                stream: db.watchLowStock(5),
+                builder: (context, productSnapshot) {
+                  final products = productSnapshot.data ?? [];
+                  if (products.isEmpty) {
+                    return const EmptyState(message: 'Tidak ada produk stok rendah.', icon: Icons.inventory_outlined);
+                  }
+                  return ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    itemCount: products.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 12),
+                    itemBuilder: (context, index) => _LowStockCard(product: products[index]),
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: 20),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: SectionTitleRow(
+                title: '7 Days Sales',
+                actionLabel: 'View all',
+                onAction: onOpenHistory,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+              child: Container(
+                padding: const EdgeInsets.all(16),
+                decoration: AppTheme.card(),
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(child: Text('Weekly Revenue Trend', style: AppTheme.meta)),
+                        Text(CurrencyFormatter.formatBigInt(weekTotal), style: AppTheme.row),
+                      ],
+                    ),
+                    const SizedBox(height: 20),
+                    SizedBox(height: 130, child: _WeekChart(week: week)),
+                    const SizedBox(height: 12),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        for (var i = 0; i < 7; i++)
+                          Text(
+                            DateFormat('E').format(today.subtract(Duration(days: 6 - i))),
+                            style: AppTheme.label.copyWith(
+                              color: i == 6 ? AppTheme.ink : AppTheme.inkMuted,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  static bool _isSameDay(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
+}
+
+class _PaymentStat extends StatelessWidget {
+  const _PaymentStat({required this.icon, required this.label, required this.value});
+
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 18, color: AppTheme.inkMuted),
+              const SizedBox(width: 6),
+              Text(label, style: AppTheme.label.copyWith(color: AppTheme.inkMuted)),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTheme.stat),
+        ],
+      ),
+    );
+  }
+}
+
+class _LowStockCard extends StatelessWidget {
+  const _LowStockCard({required this.product});
+
+  final LocalProduct product;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 173,
+      decoration: AppTheme.card(radius: AppTheme.radiusMd),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: Container(
+              color: AppTheme.fill,
+              child: const Icon(Icons.local_cafe_outlined, color: AppTheme.inkSubtle, size: 28),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 8, 8, 6),
+            child: Text(product.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTheme.row),
+          ),
+          Container(
+            color: AppTheme.warnSoft,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+            child: Row(
+              children: [
+                const Icon(Icons.warning_amber_rounded, size: 16, color: AppTheme.warn),
+                const SizedBox(width: 6),
+                Text(
+                  'Only ${product.currentStock} Left',
+                  style: AppTheme.label.copyWith(color: AppTheme.warn),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _WeekChart extends StatelessWidget {
+  const _WeekChart({required this.week});
+
+  final List<BigInt> week;
+
+  @override
+  Widget build(BuildContext context) {
+    final spots = [
+      for (var i = 0; i < week.length; i++) FlSpot(i.toDouble(), week[i].toDouble()),
+    ];
+    final maxY = week.fold<double>(0, (m, v) => v.toDouble() > m ? v.toDouble() : m);
+
+    return LineChart(
+      LineChartData(
+        minX: 0,
+        maxX: 6,
+        minY: 0,
+        maxY: maxY == 0 ? 1 : maxY * 1.2,
+        gridData: FlGridData(
+          show: true,
+          drawVerticalLine: false,
+          horizontalInterval: maxY == 0 ? 1 : maxY / 2,
+          getDrawingHorizontalLine: (value) => const FlLine(
+            color: AppTheme.border,
+            strokeWidth: 1,
+            dashArray: [4, 4],
+          ),
+        ),
+        titlesData: const FlTitlesData(show: false),
+        borderData: FlBorderData(show: false),
+        lineTouchData: const LineTouchData(enabled: false),
+        lineBarsData: [
+          LineChartBarData(
+            spots: spots,
+            isCurved: true,
+            color: AppTheme.ink,
+            barWidth: 2,
+            belowBarData: BarAreaData(show: true, color: AppTheme.fill),
+            dotData: FlDotData(
+              show: true,
+              getDotPainter: (spot, percent, bar, index) => FlDotCirclePainter(
+                radius: 4,
+                color: index == spots.length - 1 ? AppTheme.ink : AppTheme.surface,
+                strokeWidth: 2,
+                strokeColor: AppTheme.ink,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

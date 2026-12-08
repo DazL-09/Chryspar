@@ -1,0 +1,338 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/utils/currency_formatter.dart';
+import '../../data/local/database.dart';
+import '../providers/app_providers.dart';
+import '../widgets/app_ui.dart';
+
+/// Sale catalog: search, barcode scan, category pills and the 2-column grid.
+/// Reached from the shell's centre FAB.
+class PosCatalogScreen extends ConsumerStatefulWidget {
+  const PosCatalogScreen({super.key});
+
+  @override
+  ConsumerState<PosCatalogScreen> createState() => _PosCatalogScreenState();
+}
+
+class _PosCatalogScreenState extends ConsumerState<PosCatalogScreen> {
+  String _searchQuery = '';
+  String? _selectedCategoryName;
+
+  /// Figma marks 3 units as low stock. Keep the threshold in one place.
+  static const int lowStockThreshold = 5;
+
+  Future<void> _openBarcodeScanner(AppDatabase db) async {
+    bool handled = false;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Text('Scan Barcode Produk'),
+          content: SizedBox(
+            width: 320,
+            height: 280,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+              child: MobileScanner(
+                onDetect: (capture) async {
+                  if (handled) return;
+                  final barcodes = capture.barcodes;
+                  if (barcodes.isEmpty) return;
+                  final code = barcodes.first.rawValue?.trim();
+                  if (code == null || code.isEmpty) return;
+                  handled = true;
+                  Navigator.of(dialogContext).pop();
+
+                  final product = await db.findProductByBarcode(code);
+                  if (!mounted) return;
+                  if (product != null) {
+                    ref.read(cartProvider.notifier).addProduct(product);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Ditambahkan: ${product.name}')),
+                    );
+                  } else {
+                    setState(() => _searchQuery = code.toLowerCase());
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Barcode $code tidak ditemukan di katalog lokal')),
+                    );
+                  }
+                },
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Tutup'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final db = ref.watch(databaseProvider);
+
+    return Column(
+      children: [
+        Container(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+          decoration: const BoxDecoration(
+            color: AppTheme.canvas,
+            border: Border(bottom: BorderSide(color: AppTheme.border)),
+          ),
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      onChanged: (val) => setState(() => _searchQuery = val.trim().toLowerCase()),
+                      decoration: InputDecoration(
+                        hintText: 'Search product or SKU...',
+                        prefixIcon: const Icon(Icons.search, size: 20, color: AppTheme.inkMuted),
+                        contentPadding: const EdgeInsets.symmetric(vertical: 14),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(999),
+                          borderSide: const BorderSide(color: AppTheme.border),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(999),
+                          borderSide: const BorderSide(color: AppTheme.border),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(999),
+                          borderSide: const BorderSide(color: AppTheme.ink),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  GestureDetector(
+                    onTap: () => _openBarcodeScanner(db),
+                    child: Container(
+                      height: 48,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      decoration: BoxDecoration(
+                        color: AppTheme.ink,
+                        borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.qr_code_scanner, size: 20, color: Colors.white),
+                          const SizedBox(width: 4),
+                          Text(
+                            'SCAN',
+                            style: AppTheme.label.copyWith(color: Colors.white),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              StreamBuilder<List<LocalCategory>>(
+                stream: db.select(db.localCategories).watch(),
+                builder: (context, snapshot) {
+                  final categories = snapshot.data ?? [];
+                  return SizedBox(
+                    height: 36,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      children: [
+                        _categoryPill('All', selected: _selectedCategoryName == null, onTap: () {
+                          setState(() => _selectedCategoryName = null);
+                        }),
+                        for (final cat in categories)
+                          _categoryPill(cat.name, selected: _selectedCategoryName == cat.name, onTap: () {
+                            setState(() {
+                              _selectedCategoryName = _selectedCategoryName == cat.name ? null : cat.name;
+                            });
+                          }),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: StreamBuilder<List<LocalProduct>>(
+            stream: (db.select(db.localProducts)..where((tbl) => tbl.isActive.equals(true))).watch(),
+            builder: (context, snapshot) {
+              if (!snapshot.hasData) {
+                return const Center(child: CircularProgressIndicator());
+              }
+
+              var products = snapshot.data!;
+              if (_selectedCategoryName != null) {
+                products = products.where((p) => p.categoryName == _selectedCategoryName).toList();
+              }
+              if (_searchQuery.isNotEmpty) {
+                products = products.where((p) {
+                  final matchName = p.name.toLowerCase().contains(_searchQuery);
+                  final matchBarcode = p.barcode?.toLowerCase().contains(_searchQuery) ?? false;
+                  return matchName || matchBarcode;
+                }).toList();
+              }
+
+              if (products.isEmpty) {
+                return const EmptyState(
+                  message: 'Belum ada produk di database lokal.',
+                  icon: Icons.inventory_2_outlined,
+                );
+              }
+
+              return GridView.builder(
+                padding: const EdgeInsets.all(16),
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 2,
+                  mainAxisExtent: 187,
+                  crossAxisSpacing: 12,
+                  mainAxisSpacing: 12,
+                ),
+                itemCount: products.length,
+                itemBuilder: (context, index) {
+                  final product = products[index];
+                  return _ProductCard(
+                    product: product,
+                    lowStock: product.currentStock <= lowStockThreshold,
+                    onAdd: () => ref.read(cartProvider.notifier).addProduct(product),
+                  );
+                },
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _categoryPill(String label, {required bool selected, required VoidCallback onTap}) {
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: selected ? AppTheme.ink : AppTheme.surface,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: selected ? AppTheme.ink : AppTheme.border),
+          ),
+          child: Text(
+            label,
+            style: AppTheme.label.copyWith(color: selected ? Colors.white : AppTheme.inkMuted),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ProductCard extends StatelessWidget {
+  const _ProductCard({required this.product, required this.lowStock, required this.onAdd});
+
+  final LocalProduct product;
+  final bool lowStock;
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: AppTheme.card(
+        color: lowStock ? AppTheme.warnSoft : AppTheme.surface,
+        radius: AppTheme.radiusMd,
+        borderColor: lowStock ? AppTheme.warn : AppTheme.border,
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            height: 137,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Stack(
+                      children: [
+                        Positioned.fill(
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: AppTheme.fill,
+                              borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+                            ),
+                            child: const Icon(Icons.local_cafe_outlined, color: AppTheme.inkSubtle, size: 28),
+                          ),
+                        ),
+                        Positioned(
+                          top: 8,
+                          right: 8,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: lowStock ? AppTheme.warnSoft : AppTheme.surface,
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(color: lowStock ? AppTheme.warn : AppTheme.border),
+                            ),
+                            child: Text(
+                              '${product.currentStock} Unit',
+                              style: AppTheme.label.copyWith(
+                                color: lowStock ? AppTheme.warn : AppTheme.ink,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    product.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTheme.row,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Container(
+            height: 48,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            decoration: const BoxDecoration(color: AppTheme.fill),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    CurrencyFormatter.formatBigInt(product.sellingPrice),
+                    style: AppTheme.row,
+                  ),
+                ),
+                GestureDetector(
+                  onTap: onAdd,
+                  child: Container(
+                    width: 36,
+                    height: 36,
+                    decoration: const BoxDecoration(color: AppTheme.ink, shape: BoxShape.circle),
+                    child: const Icon(Icons.add, color: Colors.white, size: 20),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

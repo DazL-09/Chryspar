@@ -5,7 +5,8 @@ import '../../core/constants/api_constants.dart';
 import '../../core/security/pin_security_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../providers/app_providers.dart';
-import 'pos_home_screen.dart';
+import '../widgets/app_ui.dart';
+import 'pos_shell.dart';
 import 'setup_screen.dart';
 
 class PinLockScreen extends ConsumerStatefulWidget {
@@ -123,21 +124,21 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
 
     if (matchedCashier != null) {
       final deviceToken = await security.getDeviceToken();
-      final storeInfo = await security.getStoreInfo();
+      final identity = ref.read(terminalIdentityProvider);
 
       ref.read(cashierProvider.notifier).setLoggedInCashier(
             id: matchedCashier['id'],
             name: matchedCashier['name'],
             role: matchedCashier['role'] ?? 'CASHIER',
-            storeId: matchedCashier['store_id'] ?? storeInfo?['id'] ?? 'default-store',
-            storeName: matchedCashier['store_name'] ?? storeInfo?['name'] ?? 'Toko Utama',
-            companyName: matchedCashier['company_name'] ?? storeInfo?['company_name'] ?? 'Chryspar Company',
+            storeId: matchedCashier['store_id'] ?? identity.storeId ?? '',
+            storeName: identity.outletLabel,
+            companyName: identity.companyLabel,
             token: deviceToken,
           );
 
       if (mounted) {
         Navigator.of(context).pushReplacement(
-          MaterialPageRoute(builder: (_) => const PosHomeScreen()),
+          MaterialPageRoute(builder: (_) => const PosShell()),
         );
       }
     } else {
@@ -181,292 +182,266 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Gagal override online. Pastikan sesi Owner/Manager aktif dan terhubung ke internet.'),
-            backgroundColor: Colors.red,
+            backgroundColor: AppTheme.danger,
           ),
         );
       }
     }
   }
 
+  void _openSetup() {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const SetupScreen()),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final cashierState = ref.watch(cashierProvider);
+    final identity = ref.watch(terminalIdentityProvider);
 
     return Scaffold(
-      backgroundColor: AppTheme.bgSurface,
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                // Header Logo & Store info
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: AppTheme.emeraldSurface,
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    Icons.point_of_sale,
-                    size: 48,
-                    color: AppTheme.primaryEmerald,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  cashierState.storeName ?? 'Chryspar POS',
-                  style: const TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                    color: AppTheme.slateDark,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                const Text(
-                  'Pilih Profil Kasir & Masukkan 6-Digit PIN',
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: AppTheme.slateMuted,
-                  ),
-                ),
-                const SizedBox(height: 16),
-
-                // Cashier Profile Picker (Quick-Switch)
-                if (_cashiers.isNotEmpty) ...[
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    alignment: WrapAlignment.center,
-                    children: _cashiers.map((c) {
-                      final id = c['id'] as String?;
-                      final name = c['name'] as String? ?? 'Kasir';
-                      final selected = id == _selectedCashierId;
-                      return ChoiceChip(
-                        label: Text(name),
-                        selected: selected,
-                        selectedColor: AppTheme.emeraldSurface,
-                        onSelected: _isLockedOut
-                            ? null
-                            : (_) {
-                                setState(() {
-                                  _selectedCashierId = id;
-                                  _enteredPin = '';
-                                  _errorMessage = null;
-                                });
-                              },
-                      );
-                    }).toList(),
-                  ),
-                  const SizedBox(height: 16),
-                ] else ...[
-                  const SizedBox(height: 8),
-                ],
-
-                // Lockout Banner
-                if (_isLockedOut) ...[
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Colors.red.shade50,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: Colors.red.shade200),
-                    ),
-                    child: Column(
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            const Icon(Icons.lock_clock, color: Colors.red, size: 20),
-                            const SizedBox(width: 8),
-                            Text(
-                              'Terkunci 15 menit! Tunggu ${_remainingLockout.inMinutes}:${(_remainingLockout.inSeconds % 60).toString().padLeft(2, '0')}',
-                              style: const TextStyle(
-                                color: Colors.red,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 14,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        TextButton.icon(
-                          onPressed: _handleManagerOverride,
-                          icon: const Icon(Icons.admin_panel_settings, size: 16),
-                          label: const Text('Override Owner/Manager (Online)'),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                ],
-
-                // Error Message
-                if (_errorMessage != null && !_isLockedOut) ...[
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: Colors.amber.shade50,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: Colors.amber.shade300),
-                    ),
-                    child: Text(
-                      _errorMessage!,
-                      style: TextStyle(
-                        color: Colors.amber.shade900,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                ],
-
-                // 6 PIN Dots Indicator
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: List.generate(6, (index) {
-                    final isFilled = index < _enteredPin.length;
-                    return Container(
-                      margin: const EdgeInsets.symmetric(horizontal: 6),
-                      width: 16,
-                      height: 16,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: isFilled
-                            ? AppTheme.primaryEmerald
-                            : Colors.transparent,
-                        border: Border.all(
-                          color: isFilled
-                              ? AppTheme.primaryEmerald
-                              : AppTheme.slateMuted,
-                          width: 2,
-                        ),
-                      ),
-                    );
-                  }),
-                ),
-                const SizedBox(height: 32),
-
-                // Virtual Numeric Keypad
-                Container(
-                  constraints: const BoxConstraints(maxWidth: 300),
-                  child: Column(
+      backgroundColor: AppTheme.canvas,
+      body: Column(
+        children: [
+          Container(
+            color: AppTheme.ink,
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+            child: SafeArea(
+              bottom: false,
+              child: Column(
+                children: [
+                  Row(
                     children: [
-                      for (var row in [
-                        ['1', '2', '3'],
-                        ['4', '5', '6'],
-                        ['7', '8', '9'],
-                      ]) ...[
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                          children: row.map((d) => _buildNumpadButton(d)).toList(),
-                        ),
-                        const SizedBox(height: 12),
-                      ],
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                        children: [
-                          _buildActionKey(
-                            label: 'C',
-                            onTap: _onClear,
-                            color: Colors.red.shade400,
-                          ),
-                          _buildNumpadButton('0'),
-                          _buildActionKey(
-                            icon: Icons.backspace_outlined,
-                            onTap: _onBackspace,
-                            color: AppTheme.slateMuted,
-                          ),
-                        ],
+                      IconButton(
+                        onPressed: _openSetup,
+                        tooltip: 'Akun & Perangkat',
+                        icon: const Icon(Icons.account_circle_outlined, color: Colors.white),
                       ),
+                      Expanded(
+                        child: Center(
+                          child: StatusPill(
+                            label: identity.isPaired
+                                ? '${identity.outletLabel} · Device Bound'
+                                : identity.outletLabel,
+                            tone: identity.isPaired ? PillTone.success : PillTone.warn,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 48),
                     ],
                   ),
-                ),
-
-                const SizedBox(height: 28),
-                // Setup / Pairing link
-                TextButton.icon(
-                  onPressed: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const SetupScreen()),
-                    );
-                  },
-                  icon: const Icon(Icons.settings, size: 16),
-                  label: const Text('Pengaturan / Pairing Toko'),
-                  style: TextButton.styleFrom(
-                    foregroundColor: AppTheme.slateMuted,
+                  const SizedBox(height: 56),
+                  if (identity.isPaired) ...[
+                    Text(
+                      identity.companyLabel.toUpperCase(),
+                      textAlign: TextAlign.center,
+                      style: AppTheme.label.copyWith(color: AppTheme.inkSubtle),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                  Text(
+                    'Enter Your 6-Digit PIN',
+                    textAlign: TextAlign.center,
+                    style: AppTheme.pageTitle.copyWith(color: Colors.white),
                   ),
-                ),
-              ],
+                  const SizedBox(height: 16),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: List.generate(6, (index) {
+                      final filled = index < _enteredPin.length;
+                      return Container(
+                        width: 44,
+                        height: 44,
+                        margin: const EdgeInsets.symmetric(horizontal: 4),
+                        alignment: Alignment.center,
+                        decoration: filled
+                            ? const BoxDecoration(color: Colors.white, shape: BoxShape.circle)
+                            : null,
+                        child: filled
+                            ? null
+                            : Container(
+                                width: 16,
+                                height: 16,
+                                decoration: const BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: AppTheme.inkBorder,
+                                ),
+                              ),
+                      );
+                    }),
+                  ),
+                  if (_cashiers.length > 1) ...[
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      alignment: WrapAlignment.center,
+                      children: _cashiers.map((c) {
+                        final selected = c['id'] == _selectedCashierId;
+                        return GestureDetector(
+                          onTap: _isLockedOut
+                              ? null
+                              : () => setState(() {
+                                    _selectedCashierId = c['id'] as String?;
+                                    _enteredPin = '';
+                                    _errorMessage = null;
+                                  }),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: selected ? Colors.white : Colors.transparent,
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(
+                                color: selected ? Colors.white : AppTheme.inkBorder,
+                              ),
+                            ),
+                            child: Text(
+                              c['name'] as String? ?? 'Kasir',
+                              style: AppTheme.label.copyWith(
+                                color: selected ? AppTheme.ink : AppTheme.inkSubtle,
+                              ),
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ],
+                ],
+              ),
             ),
           ),
-        ),
+          Expanded(
+            child: Container(
+              width: double.infinity,
+              decoration: const BoxDecoration(
+                color: AppTheme.canvas,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(AppTheme.radiusSheet)),
+              ),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
+                child: Column(
+                  children: [
+                    Text(
+                      'Forgot PIN? Contact Manager',
+                      style: AppTheme.meta.copyWith(color: AppTheme.inkMuted),
+                    ),
+                    TextButton(
+                      onPressed: _openSetup,
+                      child: Text(
+                        'SWITCH TO OWNER / GOOGLE LOGIN',
+                        style: AppTheme.label.copyWith(
+                          color: AppTheme.ink,
+                          decoration: TextDecoration.underline,
+                        ),
+                      ),
+                    ),
+                    if (_isLockedOut || _errorMessage != null) ...[
+                      const SizedBox(height: 12),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: AppTheme.warnSoft,
+                          borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                          border: Border.all(color: AppTheme.warn.withValues(alpha: 0.4)),
+                        ),
+                        child: Column(
+                          children: [
+                            Text(
+                              _isLockedOut
+                                  ? 'Terkunci! Tunggu ${_remainingLockout.inMinutes}:${(_remainingLockout.inSeconds % 60).toString().padLeft(2, '0')}'
+                                  : _errorMessage!,
+                              textAlign: TextAlign.center,
+                              style: AppTheme.label.copyWith(color: AppTheme.warn),
+                            ),
+                            if (_isLockedOut)
+                              TextButton(
+                                onPressed: _handleManagerOverride,
+                                child: Text(
+                                  'Override Owner/Manager (Online)',
+                                  style: AppTheme.label.copyWith(color: AppTheme.warn),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 20),
+                    _buildKeypad(),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildKeypad() {
+    return SizedBox(
+      width: 280,
+      child: Column(
+        children: [
+          for (final row in [
+            ['1', '2', '3'],
+            ['4', '5', '6'],
+            ['7', '8', '9'],
+          ]) ...[
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: row.map((d) => _buildNumpadButton(d)).toList(),
+            ),
+            const SizedBox(height: 16),
+          ],
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              _buildActionKey(label: 'C', onTap: _onClear),
+              _buildNumpadButton('0'),
+              _buildActionKey(icon: Icons.backspace_outlined, onTap: _onBackspace),
+            ],
+          ),
+        ],
       ),
     );
   }
 
   Widget _buildNumpadButton(String digit) {
-    return InkWell(
+    return _keypadButton(
       onTap: _isLockedOut ? null : () => _onKeyPress(digit),
-      borderRadius: BorderRadius.circular(36),
-      child: Container(
-        width: 68,
-        height: 68,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: Colors.white,
-          border: Border.all(color: AppTheme.slateBorder),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.03),
-              blurRadius: 4,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        alignment: Alignment.center,
-        child: Text(
-          digit,
-          style: const TextStyle(
-            fontSize: 24,
-            fontWeight: FontWeight.bold,
-            color: AppTheme.slateDark,
-          ),
-        ),
-      ),
+      child: Text(digit, style: AppTheme.hero.copyWith(color: AppTheme.ink)),
     );
   }
 
-  Widget _buildActionKey({
-    String? label,
-    IconData? icon,
-    required VoidCallback onTap,
-    required Color color,
-  }) {
-    return InkWell(
+  Widget _buildActionKey({String? label, IconData? icon, required VoidCallback onTap}) {
+    return _keypadButton(
       onTap: _isLockedOut ? null : onTap,
-      borderRadius: BorderRadius.circular(36),
-      child: Container(
-        width: 68,
-        height: 68,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: Colors.white,
-          border: Border.all(color: AppTheme.slateBorder),
+      filled: false,
+      child: label != null
+          ? Text(label, style: AppTheme.hero.copyWith(color: AppTheme.inkMuted))
+          : Icon(icon, color: AppTheme.inkMuted, size: 24),
+    );
+  }
+
+  Widget _keypadButton({
+    required VoidCallback? onTap,
+    required Widget child,
+    bool filled = true,
+  }) {
+    return SizedBox(
+      width: 80,
+      height: 80,
+      child: Material(
+        color: filled ? AppTheme.surface : Colors.transparent,
+        shape: CircleBorder(
+          side: BorderSide(color: filled ? AppTheme.border : Colors.transparent),
         ),
-        alignment: Alignment.center,
-        child: label != null
-            ? Text(
-                label,
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                  color: color,
-                ),
-              )
-            : Icon(icon, color: color, size: 22),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Center(child: child),
+        ),
       ),
     );
   }

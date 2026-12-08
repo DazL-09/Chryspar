@@ -21,6 +21,49 @@ final pinSecurityProvider = Provider<PinSecurityService>((ref) {
   return PinSecurityService();
 });
 
+/// Store info read from secure storage in main(), before the first frame.
+final initialStoreInfoProvider = Provider<Map<String, dynamic>?>((ref) => null);
+
+/// Outlet/company identity of this terminal. It survives sign-out and restarts
+/// because it comes from persisted store info, never from the signed-in cashier.
+class TerminalIdentity {
+  final String? storeId;
+  final String? storeName;
+  final String? companyName;
+
+  const TerminalIdentity({this.storeId, this.storeName, this.companyName});
+
+  factory TerminalIdentity.fromStoreInfo(Map<String, dynamic>? info) {
+    return TerminalIdentity(
+      storeId: info?['id'] as String?,
+      storeName: info?['name'] as String?,
+      companyName: info?['company_name'] as String?,
+    );
+  }
+
+  bool get isPaired => (storeName ?? '').isNotEmpty;
+
+  /// Honest label for a terminal that has no pairing yet.
+  String get outletLabel => isPaired ? storeName! : 'Terminal belum dipairing';
+
+  String get companyLabel => (companyName ?? '').isNotEmpty ? companyName! : '-';
+}
+
+class TerminalIdentityNotifier extends Notifier<TerminalIdentity> {
+  @override
+  TerminalIdentity build() =>
+      TerminalIdentity.fromStoreInfo(ref.read(initialStoreInfoProvider));
+
+  /// Re-reads persisted store info after a pairing, without touching the session.
+  Future<void> refresh() async {
+    final info = await ref.read(pinSecurityProvider).getStoreInfo();
+    state = TerminalIdentity.fromStoreInfo(info);
+  }
+}
+
+final terminalIdentityProvider =
+    NotifierProvider<TerminalIdentityNotifier, TerminalIdentity>(TerminalIdentityNotifier.new);
+
 // Dio HTTP Client Provider with Firebase AuthInterceptor
 final dioProvider = Provider<Dio>((ref) {
   final dio = Dio();

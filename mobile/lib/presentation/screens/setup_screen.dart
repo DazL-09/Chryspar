@@ -174,6 +174,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
         'name': store['name'],
         'company_name': company['name'],
       });
+      await ref.read(terminalIdentityProvider.notifier).refresh();
     }
 
     final syncRepo = ref.read(syncRepositoryProvider);

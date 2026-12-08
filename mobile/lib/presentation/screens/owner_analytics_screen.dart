@@ -37,7 +37,7 @@ class _OwnerAnalyticsScreenState extends ConsumerState<OwnerAnalyticsScreen> {
       final dio = ref.read(dioProvider);
 
       final serverUrl = await security.getServerUrl() ?? ApiConstants.defaultBaseUrl;
-      final token = cashier.token ?? await security.getAccessToken() ?? '';
+      final token = cashier.token ?? await security.getDeviceToken() ?? '';
       final storeId = cashier.storeId ?? '';
 
       if (token.isEmpty) {
@@ -110,12 +110,12 @@ class _OwnerAnalyticsScreenState extends ConsumerState<OwnerAnalyticsScreen> {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(Icons.cloud_off, size: 48, color: AppTheme.textSecondary),
+                        const Icon(Icons.cloud_off, size: 48, color: AppTheme.slateMuted),
                         const SizedBox(height: 12),
                         Text(
                           _error!,
                           textAlign: TextAlign.center,
-                          style: const TextStyle(color: AppTheme.textSecondary),
+                          style: const TextStyle(color: AppTheme.slateMuted),
                         ),
                         const SizedBox(height: 16),
                         ElevatedButton.icon(
@@ -159,19 +159,19 @@ class _OwnerAnalyticsScreenState extends ConsumerState<OwnerAnalyticsScreen> {
             children: [
               _MetricCard(
                 label: 'Omzet Penjualan',
-                value: CurrencyFormatter.formatRupiah(grossSales),
+                value: CurrencyFormatter.format(grossSales),
                 sublabel: '$totalOrders transaksi selesai',
                 color: AppTheme.primaryEmerald,
               ),
               _MetricCard(
                 label: 'Total Moving Average Cost',
-                value: CurrencyFormatter.formatRupiah(totalCogs),
+                value: CurrencyFormatter.format(totalCogs),
                 sublabel: 'Moving Average Cost',
                 color: AppTheme.accentAmber,
               ),
               _MetricCard(
                 label: 'Laba Kotor',
-                value: CurrencyFormatter.formatRupiah(grossProfit),
+                value: CurrencyFormatter.format(grossProfit),
                 sublabel: 'Margin ${marginPct.toStringAsFixed(1)}%',
                 color: Colors.blue,
               ),
@@ -179,7 +179,7 @@ class _OwnerAnalyticsScreenState extends ConsumerState<OwnerAnalyticsScreen> {
                 label: 'Anomali Stok',
                 value: '$needsReview',
                 sublabel: 'Pesanan needs_review',
-                color: needsReview > 0 ? AppTheme.dangerRed : AppTheme.textSecondary,
+                color: needsReview > 0 ? AppTheme.accentRose : AppTheme.slateMuted,
               ),
             ],
           ),
@@ -284,7 +284,7 @@ class _OwnerAnalyticsScreenState extends ConsumerState<OwnerAnalyticsScreen> {
                       child: Center(
                         child: Text(
                           'Belum ada data pembayaran.',
-                          style: TextStyle(color: AppTheme.textSecondary),
+                          style: TextStyle(color: AppTheme.slateMuted),
                         ),
                       ),
                     )
@@ -333,14 +333,14 @@ class _OwnerAnalyticsScreenState extends ConsumerState<OwnerAnalyticsScreen> {
                               _LegendRow(
                                 color: AppTheme.primaryEmerald,
                                 label: 'Tunai (CASH)',
-                                amount: CurrencyFormatter.formatRupiah(cashTotal),
+                                amount: CurrencyFormatter.format(cashTotal),
                                 pct: '${cashPct.toStringAsFixed(1)}%',
                               ),
                               const SizedBox(height: 12),
                               _LegendRow(
                                 color: Colors.blue,
                                 label: 'QRIS Digital',
-                                amount: CurrencyFormatter.formatRupiah(qrisTotal),
+                                amount: CurrencyFormatter.format(qrisTotal),
                                 pct: '${qrisPct.toStringAsFixed(1)}%',
                               ),
                             ],
@@ -383,7 +383,7 @@ class _MetricCard extends StatelessWidget {
             children: [
               Text(
                 label,
-                style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                style: const TextStyle(fontSize: 12, color: AppTheme.slateMuted),
               ),
               const SizedBox(height: 6),
               Text(
@@ -393,7 +393,7 @@ class _MetricCard extends StatelessWidget {
               const SizedBox(height: 4),
               Text(
                 sublabel,
-                style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary),
+                style: const TextStyle(fontSize: 11, color: AppTheme.slateMuted),
               ),
             ],
           ),
@@ -431,7 +431,7 @@ class _LegendRow extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text('$label ($pct)', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-              Text(amount, style: const TextStyle(color: AppTheme.textSecondary, fontSize: 12)),
+              Text(amount, style: const TextStyle(color: AppTheme.slateMuted, fontSize: 12)),
             ],
           ),
         ),

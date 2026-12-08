@@ -4,16 +4,21 @@ import '../../core/theme/app_theme.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../services/receipt_service.dart';
 import '../providers/app_providers.dart';
+import 'receipt_screen.dart';
 
+/// Payment sheet opened from [BasketScreen]. Keeps the original checkout
+/// payload: order + outbox enqueue, then stock deduction happens server-side.
 class CheckoutDialog extends ConsumerStatefulWidget {
-  const CheckoutDialog({super.key});
+  const CheckoutDialog({super.key, this.paymentMethod = 'CASH'});
+
+  final String paymentMethod;
 
   @override
   ConsumerState<CheckoutDialog> createState() => _CheckoutDialogState();
 }
 
 class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
-  String _paymentMethod = 'CASH'; // 'CASH' or 'QRIS'
+  late String _paymentMethod = widget.paymentMethod;
   int _receivedAmount = 0;
   final TextEditingController _cashController = TextEditingController();
 
@@ -44,16 +49,18 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
     final total = totalBigInt.toInt();
     final activeShift = ref.read(activeShiftProvider);
     final syncRepo = ref.read(syncRepositoryProvider);
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
 
     if (activeShift == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      messenger.showSnackBar(
         const SnackBar(content: Text('Shift kasir belum dibuka! Silakan buka shift terlebih dahulu.')),
       );
       return;
     }
 
     if (_paymentMethod == 'CASH' && _receivedAmount < total) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      messenger.showSnackBar(
         const SnackBar(content: Text('Uang tunai yang diterima kurang dari total belanja!')),
       );
       return;
@@ -76,10 +83,9 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
     }).toList();
 
     final cashier = ref.read(cashierProvider);
-    final receiptService = ref.read(receiptServiceProvider);
     final paymentAmount = _paymentMethod == 'CASH' ? _receivedAmount : total;
     final receiptData = ReceiptData(
-      storeName: cashier.storeName ?? 'Chryspar POS',
+      storeName: ref.read(terminalIdentityProvider).outletLabel,
       cashierName: cashier.name ?? 'Kasir',
       invoiceNumber: invoiceNumber,
       createdAt: now,
@@ -112,56 +118,13 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
       items: itemsPayload,
     );
 
-    // Clear cart
     ref.read(cartProvider.notifier).clear();
 
-    if (mounted) {
-      Navigator.of(context).pop();
-      showDialog(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: Row(
-            children: const [
-              Icon(Icons.check_circle, color: AppTheme.primaryEmerald, size: 28),
-              SizedBox(width: 8),
-              Text('Transaksi Berhasil!'),
-            ],
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('No. Invoice: $invoiceNumber', style: const TextStyle(fontWeight: FontWeight.bold)),
-              const SizedBox(height: 8),
-              Text('Total: ${CurrencyFormatter.format(total)}'),
-              Text('Metode: $_paymentMethod'),
-              if (_paymentMethod == 'CASH') ...[
-                Text('Uang Diterima: ${CurrencyFormatter.format(_receivedAmount)}'),
-                Text('Kembalian: ${CurrencyFormatter.format(change)}',
-                    style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.primaryEmerald)),
-              ],
-            ],
-          ),
-          actions: [
-            TextButton.icon(
-              onPressed: () => receiptService.printReceipt(receiptData),
-              icon: const Icon(Icons.print_outlined, size: 18),
-              label: const Text('Cetak Struk'),
-            ),
-            TextButton.icon(
-              onPressed: () => receiptService.shareReceiptPdf(receiptData),
-              icon: const Icon(Icons.share_outlined, size: 18),
-              label: const Text('Bagikan PDF'),
-            ),
-            ElevatedButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('Selesai'),
-            ),
-          ],
-        ),
-      );
-    }
+    if (!mounted) return;
+    navigator.pop();
+    navigator.pushReplacement(
+      MaterialPageRoute(builder: (_) => ReceiptScreen(receipt: receiptData)),
+    );
   }
 
   @override
@@ -169,188 +132,143 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
     final total = ref.watch(cartProvider.notifier).totalAmount.toInt();
     final change = _receivedAmount >= total ? (_receivedAmount - total) : 0;
 
-    return Dialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      child: Container(
-        padding: const EdgeInsets.all(24),
-        constraints: const BoxConstraints(maxWidth: 480),
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: EdgeInsets.only(
+          left: 16,
+          right: 16,
+          top: 12,
+          bottom: 16 + MediaQuery.of(context).viewInsets.bottom,
+        ),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    'Pembayaran',
-                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: AppTheme.slateDark),
+              Center(
+                child: Container(
+                  width: 44,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppTheme.border,
+                    borderRadius: BorderRadius.circular(999),
                   ),
-                  IconButton(
-                    icon: const Icon(Icons.close),
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                ],
+                ),
               ),
-              const Divider(),
-              const SizedBox(height: 12),
-
-              // Total to pay
+              const SizedBox(height: 16),
+              Text('Payment', textAlign: TextAlign.center, style: AppTheme.pageTitle),
+              const SizedBox(height: 16),
               Container(
                 padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: AppTheme.emeraldSurface,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppTheme.emeraldLight.withValues(alpha: 0.3)),
-                ),
+                decoration: AppTheme.card(radius: AppTheme.radiusMd),
                 child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text('Total Tagihan', style: TextStyle(fontSize: 16, color: AppTheme.slateDark)),
-                    Text(
-                      CurrencyFormatter.format(total),
-                      style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: AppTheme.primaryEmerald),
-                    ),
+                    Expanded(child: Text('Total tagihan', style: AppTheme.meta)),
+                    Text(CurrencyFormatter.format(total), style: AppTheme.stat),
                   ],
                 ),
               ),
-              const SizedBox(height: 20),
-
-              // Payment method selector
-              const Text('Metode Pembayaran', style: TextStyle(fontWeight: FontWeight.bold, color: AppTheme.slateDark)),
-              const SizedBox(height: 8),
+              const SizedBox(height: 16),
               Row(
                 children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        backgroundColor: _paymentMethod == 'CASH' ? AppTheme.emeraldSurface : Colors.white,
-                        side: BorderSide(
-                          color: _paymentMethod == 'CASH' ? AppTheme.primaryEmerald : AppTheme.slateBorder,
-                          width: 2,
+                  for (final method in ['CASH', 'QRIS'])
+                    Expanded(
+                      child: Padding(
+                        padding: EdgeInsets.only(right: method == 'CASH' ? 8 : 0),
+                        child: GestureDetector(
+                          onTap: () => setState(() => _paymentMethod = method),
+                          child: Container(
+                            height: 48,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: _paymentMethod == method ? AppTheme.ink : AppTheme.surface,
+                              borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                              border: Border.all(
+                                color: _paymentMethod == method ? AppTheme.ink : AppTheme.border,
+                              ),
+                            ),
+                            child: Text(
+                              method == 'CASH' ? 'Tunai (CASH)' : 'QRIS Statis',
+                              style: AppTheme.label.copyWith(
+                                fontSize: 14,
+                                color: _paymentMethod == method ? Colors.white : AppTheme.inkMuted,
+                              ),
+                            ),
+                          ),
                         ),
-                        padding: const EdgeInsets.symmetric(vertical: 12),
                       ),
-                      onPressed: () => setState(() => _paymentMethod = 'CASH'),
-                      icon: Icon(Icons.money, color: _paymentMethod == 'CASH' ? AppTheme.primaryEmerald : AppTheme.slateMuted),
-                      label: Text('Tunai (CASH)',
-                          style: TextStyle(
-                            color: _paymentMethod == 'CASH' ? AppTheme.primaryEmerald : AppTheme.slateDark,
-                            fontWeight: FontWeight.bold,
-                          )),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        backgroundColor: _paymentMethod == 'QRIS' ? AppTheme.emeraldSurface : Colors.white,
-                        side: BorderSide(
-                          color: _paymentMethod == 'QRIS' ? AppTheme.primaryEmerald : AppTheme.slateBorder,
-                          width: 2,
-                        ),
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                      ),
-                      onPressed: () => setState(() => _paymentMethod = 'QRIS'),
-                      icon: Icon(Icons.qr_code, color: _paymentMethod == 'QRIS' ? AppTheme.primaryEmerald : AppTheme.slateMuted),
-                      label: Text('QRIS Statis',
-                          style: TextStyle(
-                            color: _paymentMethod == 'QRIS' ? AppTheme.primaryEmerald : AppTheme.slateDark,
-                            fontWeight: FontWeight.bold,
-                          )),
-                    ),
-                  ),
                 ],
               ),
-              const SizedBox(height: 20),
-
-              // Cash payment inputs
+              const SizedBox(height: 16),
               if (_paymentMethod == 'CASH') ...[
-                const Text('Uang Diterima', style: TextStyle(fontWeight: FontWeight.bold, color: AppTheme.slateDark)),
-                const SizedBox(height: 8),
                 TextField(
                   controller: _cashController,
                   keyboardType: TextInputType.number,
-                  decoration: InputDecoration(
-                    prefixText: 'Rp ',
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                  ),
-                  onChanged: (val) {
-                    setState(() {
-                      _receivedAmount = int.tryParse(val) ?? 0;
-                    });
-                  },
+                  decoration: const InputDecoration(prefixText: 'Rp ', labelText: 'Uang diterima'),
+                  onChanged: (val) => setState(() => _receivedAmount = int.tryParse(val) ?? 0),
                 ),
-                const SizedBox(height: 10),
-
-                // Quick money buttons
+                const SizedBox(height: 8),
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-                    ActionChip(
-                      label: const Text('Uang Pas'),
-                      onPressed: () => _setCashAmount(total),
-                    ),
-                    ActionChip(
-                      label: const Text('Rp 50.000'),
-                      onPressed: () => _setCashAmount(50000),
-                    ),
-                    ActionChip(
-                      label: const Text('Rp 100.000'),
-                      onPressed: () => _setCashAmount(100000),
-                    ),
+                    _quickAmount('Uang Pas', total),
+                    _quickAmount('Rp 50.000', 50000),
+                    _quickAmount('Rp 100.000', 100000),
                   ],
                 ),
-                const SizedBox(height: 16),
-
-                // Change display
+                const SizedBox(height: 12),
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text('Kembalian:', style: TextStyle(fontSize: 16, color: AppTheme.slateDark)),
-                    Text(
-                      CurrencyFormatter.format(change),
-                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppTheme.primaryEmerald),
-                    ),
+                    Expanded(child: Text('Kembalian', style: AppTheme.meta)),
+                    Text(CurrencyFormatter.format(change), style: AppTheme.stat),
                   ],
                 ),
-              ] else ...[
-                // QRIS static instruction
+              ] else
                 Container(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    color: Colors.blue.shade50,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: Colors.blue.shade200),
+                    color: AppTheme.fill,
+                    borderRadius: BorderRadius.circular(AppTheme.radiusMd),
                   ),
                   child: Row(
-                    children: const [
-                      Icon(Icons.info_outline, color: Colors.blue),
-                      SizedBox(width: 8),
+                    children: [
+                      const Icon(Icons.info_outline, size: 18, color: AppTheme.inkMuted),
+                      const SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           'Tunjukkan QRIS toko kepada pelanggan. Pastikan dana masuk sebelum menyelesaikan transaksi.',
-                          style: TextStyle(fontSize: 12, color: Colors.blue),
+                          style: AppTheme.meta,
                         ),
                       ),
                     ],
                   ),
                 ),
-              ],
-
-              const SizedBox(height: 24),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: _completeCheckout,
-                  child: const Text('Selesaikan Transaksi'),
-                ),
+              const SizedBox(height: 16),
+              ElevatedButton(
+                onPressed: _completeCheckout,
+                child: const Text('Selesaikan Transaksi'),
+              ),
+              const SizedBox(height: 8),
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: Text('Batal', style: AppTheme.label.copyWith(color: AppTheme.inkMuted)),
               ),
             ],
           ),
         ),
       ),
+    );
+  }
+
+  Widget _quickAmount(String label, int amount) {
+    return ActionChip(
+      label: Text(label, style: AppTheme.label),
+      backgroundColor: AppTheme.surface,
+      side: const BorderSide(color: AppTheme.border),
+      onPressed: () => _setCashAmount(amount),
     );
   }
 }
