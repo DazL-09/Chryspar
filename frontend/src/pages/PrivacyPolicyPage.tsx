@@ -4,28 +4,28 @@ import { ArrowLeft, Shield, Database, Camera, Server, Trash2 } from 'lucide-reac
 
 export const PrivacyPolicyPage: React.FC = () => {
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-800 flex flex-col">
-      <header className="bg-slate-900 text-white border-b border-slate-800">
+    <div className="min-h-screen bg-[#F9FAFB] text-[#18181B] flex flex-col">
+      <header className="bg-[#18181B] text-white border-b border-[#27272A]">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex items-center justify-between">
           <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-500 to-teal-400 flex items-center justify-center shadow-lg shadow-emerald-500/20 text-white font-extrabold text-lg">
+            <div className="w-10 h-10 rounded-xl bg-[#15803D] flex items-center justify-center text-white font-bold text-lg">
               C
             </div>
             <div>
               <h1 className="text-lg font-bold tracking-tight">Chryspar</h1>
-              <p className="text-xs text-slate-400">Kebijakan Privasi</p>
+              <p className="text-xs text-[#A1A1AA]">Kebijakan Privasi</p>
             </div>
           </div>
           <div className="flex items-center space-x-4 text-sm">
             <Link
               to="/terms"
-              className="text-slate-300 hover:text-white transition-colors"
+              className="text-[#A1A1AA] hover:text-white transition-colors"
             >
               Syarat &amp; Ketentuan
             </Link>
             <Link
               to="/login"
-              className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-400 font-medium transition-colors"
+              className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-[#27272A] hover:bg-[#3F3F46] text-[#4ADE80] font-medium transition-colors"
             >
               <ArrowLeft className="w-4 h-4" />
               <span>Kembali ke Login</span>
@@ -35,7 +35,7 @@ export const PrivacyPolicyPage: React.FC = () => {
       </header>
 
       <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-10">
-        <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 sm:p-10 space-y-8">
+        <div className="bg-white rounded-xl border border-[#E5E7EB] p-6 sm:p-10 space-y-8">
           <div className="border-b border-slate-100 pb-6">
             <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold mb-3">
               <Shield className="w-3.5 h-3.5" />

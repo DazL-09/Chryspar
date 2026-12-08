@@ -9,6 +9,9 @@ export default {
   ],
   theme: {
     extend: {
+      fontFamily: {
+        sans: ['Poppins', 'sans-serif'],
+      },
       colors: {
         brand: {
           50: '#f0fdf4',
@@ -19,6 +22,16 @@ export default {
           800: '#166534',
           900: '#14532d',
         },
+        canvas: '#F9FAFB',
+        ink: '#18181B',
+        'ink-muted': '#71717A',
+        hairline: '#E5E7EB',
+        'sage-emerald': '#15803D',
+        'sage-surface': '#F0FDF4',
+        'ochre-warning': '#B45309',
+        'ochre-surface': '#FFFBEB',
+        'rose-danger': '#B91C1C',
+        'rose-surface': '#FEF2F2',
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",

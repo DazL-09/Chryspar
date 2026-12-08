@@ -51,20 +51,20 @@ export const PairingCodeModal: React.FC<PairingCodeModalProps> = ({ data, onClos
   return (
     <Dialog open={Boolean(data)} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-w-sm">
-        <DialogHeader className="border-b border-gray-100 pb-3">
+        <DialogHeader className="border-b border-[#E5E7EB] pb-3">
           <DialogTitle>Kode Pairing Kasir</DialogTitle>
           <DialogDescription>{data?.storeName}</DialogDescription>
         </DialogHeader>
 
         {data && (
           <div className="flex flex-col items-center space-y-3 py-2">
-            <div className="p-3 rounded-xl border border-gray-200 bg-white">
+            <div className="p-3 rounded-xl border border-[#E5E7EB] bg-white">
               <QRCodeSVG value={data.qr_payload} size={180} level="M" />
             </div>
             <div className="text-center">
-              <p className="text-[11px] uppercase tracking-wider text-gray-400 font-semibold">Kode 6-Digit</p>
+              <p className="text-[11px] uppercase tracking-wider text-[#71717A] font-semibold">Kode 6-Digit</p>
               <div className="flex items-center justify-center space-x-2 mt-1">
-                <span className="text-3xl font-mono font-bold tracking-[0.25em] text-gray-900">
+                <span className="text-3xl font-bold tracking-[0.25em] text-[#18181B] tabular-nums">
                   {data.code}
                 </span>
                 <Button
@@ -73,9 +73,9 @@ export const PairingCodeModal: React.FC<PairingCodeModalProps> = ({ data, onClos
                   size="icon"
                   onClick={handleCopy}
                   title="Salin Kode"
-                  className="text-gray-500 hover:text-emerald-600 hover:bg-emerald-50"
+                  className="text-[#71717A] hover:text-[#15803D] hover:bg-[#F0FDF4]"
                 >
-                  {copied ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
+                  {copied ? <Check className="w-4 h-4 text-[#15803D]" /> : <Copy className="w-4 h-4" />}
                 </Button>
               </div>
             </div>

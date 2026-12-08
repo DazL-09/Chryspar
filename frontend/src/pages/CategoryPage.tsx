@@ -84,62 +84,64 @@ export const CategoryPage: React.FC = () => {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-gray-900 tracking-tight">Kategori Produk</h1>
-        <p className="text-sm text-gray-500">Kelompokkan produk ke dalam kategori untuk mempermudah pencarian kasir.</p>
+        <h1 className="text-2xl font-bold text-[#18181B] tracking-tight">Kategori Produk</h1>
+        <p className="text-sm text-[#71717A]">Kelompokkan produk ke dalam kategori untuk mempermudah pencarian kasir.</p>
       </div>
 
       {message && (
         <div
-          className={`p-4 rounded-xl flex items-center justify-between text-sm ${
-            message.type === 'success' ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-800'
+          className={`p-4 rounded-xl border flex items-center justify-between text-sm ${
+            message.type === 'success'
+              ? 'bg-[#F0FDF4] border-[#BBF7D0] text-[#15803D]'
+              : 'bg-[#FEF2F2] border-[#FECACA] text-[#B91C1C]'
           }`}
         >
           <div className="flex items-center space-x-2">
-            {message.type === 'success' ? <CheckCircle className="w-5 h-5 text-emerald-600" /> : <AlertCircle className="w-5 h-5 text-red-600" />}
+            {message.type === 'success' ? <CheckCircle className="w-5 h-5 text-[#15803D]" /> : <AlertCircle className="w-5 h-5 text-[#B91C1C]" />}
             <span>{message.text}</span>
           </div>
-          <button onClick={() => setMessage(null)} className="text-gray-400 hover:text-gray-600">
+          <button onClick={() => setMessage(null)} className="text-[#71717A] hover:text-[#18181B]">
             <X className="w-4 h-4" />
           </button>
         </div>
       )}
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm h-fit">
-          <h2 className="text-base font-bold text-gray-900 mb-3 flex items-center">
-            <Plus className="w-4 h-4 mr-1.5 text-emerald-600" /> Tambah Kategori
+        <div className="bg-white p-5 rounded-xl border border-[#E5E7EB] h-fit">
+          <h2 className="text-base font-bold text-[#18181B] mb-3 flex items-center">
+            <Plus className="w-4 h-4 mr-1.5 text-[#15803D]" /> Tambah Kategori
           </h2>
           <form onSubmit={handleCreate} className="space-y-4">
             <div>
-              <label className="block text-xs font-semibold uppercase text-gray-700">Nama Kategori *</label>
+              <label className="block text-xs font-semibold uppercase text-[#18181B]">Nama Kategori *</label>
               <input
                 type="text"
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Contoh: Makanan, Minuman, Snack"
-                className="mt-1 block w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-emerald-500 focus:border-emerald-500"
+                className="mt-1 block w-full px-3 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B]"
               />
             </div>
             <button
               type="submit"
-              className="w-full py-2 px-4 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-semibold shadow-sm transition-colors"
+              className="w-full py-2.5 px-4 bg-[#18181B] hover:bg-[#27272A] text-white rounded-xl text-sm font-semibold transition-colors"
             >
               Simpan Kategori
             </button>
           </form>
         </div>
 
-        <div className="md:col-span-2 bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-          <table className="min-w-full divide-y divide-gray-200 text-left text-sm">
-            <thead className="bg-gray-50 text-gray-600 font-semibold uppercase text-xs">
+        <div className="md:col-span-2 bg-white rounded-xl border border-[#E5E7EB] overflow-hidden">
+          <table className="min-w-full divide-y divide-[#E5E7EB] text-left text-sm">
+            <thead className="bg-[#F9FAFB] text-[#71717A] font-semibold uppercase text-xs">
               <tr>
                 <th className="px-6 py-3.5">Nama Kategori</th>
                 <th className="px-6 py-3.5">Jumlah Produk</th>
                 <th className="px-6 py-3.5 text-right">Aksi</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-200">
+            <tbody className="divide-y divide-[#E5E7EB]">
               {loading ? (
                 Array.from({ length: 4 }).map((_, idx) => (
                   <tr key={idx}>
@@ -150,12 +152,12 @@ export const CategoryPage: React.FC = () => {
                 ))
               ) : categories.length === 0 ? (
                 <tr>
-                  <td colSpan={3} className="text-center py-8 text-gray-400">Belum ada kategori yang dibuat.</td>
+                  <td colSpan={3} className="text-center py-8 text-[#71717A]">Belum ada kategori yang dibuat.</td>
                 </tr>
               ) : (
                 categories.map((c) => (
-                  <tr key={c.id} className="hover:bg-slate-50 transition-colors">
-                    <td className="px-6 py-4 font-semibold text-gray-900">
+                  <tr key={c.id} className="hover:bg-[#F9FAFB] transition-colors">
+                    <td className="px-6 py-4 font-semibold text-[#18181B]">
                       {editingId === c.id ? (
                         <input
                           type="text"
@@ -166,27 +168,27 @@ export const CategoryPage: React.FC = () => {
                             if (e.key === 'Escape') setEditingId(null);
                           }}
                           autoFocus
-                          className="px-2.5 py-1 text-sm border border-emerald-400 rounded-lg focus:ring-emerald-500 focus:border-emerald-500"
+                          className="px-2.5 py-1 text-sm border border-[#18181B] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B]"
                         />
                       ) : (
                         c.name
                       )}
                     </td>
-                    <td className="px-6 py-4 text-gray-600">{c.product_count} produk terdaftar</td>
+                    <td className="px-6 py-4 text-[#71717A] tabular-nums">{c.product_count} produk terdaftar</td>
                     <td className="px-6 py-4 text-right space-x-1">
                       {editingId === c.id ? (
                         <>
                           <button
                             onClick={() => handleUpdate(c.id)}
                             title="Simpan"
-                            className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-md transition-colors"
+                            className="p-1.5 text-[#15803D] hover:bg-[#F0FDF4] rounded-xl transition-colors"
                           >
                             <Check className="w-4 h-4" />
                           </button>
                           <button
                             onClick={() => setEditingId(null)}
                             title="Batal"
-                            className="p-1.5 text-gray-500 hover:bg-gray-100 rounded-md transition-colors"
+                            className="p-1.5 text-[#71717A] hover:bg-[#F4F4F5] rounded-xl transition-colors"
                           >
                             <X className="w-4 h-4" />
                           </button>
@@ -198,7 +200,7 @@ export const CategoryPage: React.FC = () => {
                             setEditingName(c.name);
                           }}
                           title="Edit Kategori"
-                          className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-md transition-colors"
+                          className="p-1.5 text-[#18181B] hover:bg-[#F4F4F5] rounded-xl transition-colors"
                         >
                           <Edit className="w-4 h-4" />
                         </button>
@@ -206,7 +208,7 @@ export const CategoryPage: React.FC = () => {
                       <button
                         onClick={() => handleDelete(c)}
                         title="Hapus Kategori"
-                        className="p-1.5 text-red-600 hover:bg-red-50 rounded-md transition-colors"
+                        className="p-1.5 text-[#B91C1C] hover:bg-[#FEF2F2] rounded-xl transition-colors"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>

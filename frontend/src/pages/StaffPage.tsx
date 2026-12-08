@@ -265,8 +265,8 @@ export const StaffPage: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900 tracking-tight">Manajemen Staf & Kasir</h1>
-          <p className="text-sm text-gray-500">
+          <h1 className="text-2xl font-bold text-[#18181B] tracking-tight">Manajemen Staf & Kasir</h1>
+          <p className="text-sm text-[#71717A]">
             Daftarkan staf kasir dengan PIN 6-digit untuk otentikasi login pada aplikasi kasir Android / POS terminal.
           </p>
         </div>
@@ -275,7 +275,7 @@ export const StaffPage: React.FC = () => {
             <select
               value={pairingStoreId || stores[0]?.id || ''}
               onChange={(e) => setPairingStoreId(e.target.value)}
-              className="px-3 py-2.5 border border-gray-300 rounded-lg text-sm bg-white text-gray-700"
+              className="px-3 py-2.5 border border-[#E5E7EB] rounded-xl text-sm bg-white text-[#18181B]"
             >
               {stores.map((s) => (
                 <option key={s.id} value={s.id}>
@@ -288,14 +288,14 @@ export const StaffPage: React.FC = () => {
             type="button"
             onClick={handleGeneratePairingCode}
             disabled={pairingLoading || stores.length === 0}
-            className="inline-flex items-center justify-center px-4 py-2.5 bg-slate-800 hover:bg-slate-900 text-white font-semibold text-sm rounded-lg shadow-sm transition-colors disabled:opacity-50"
+            className="inline-flex items-center justify-center px-4 py-2.5 bg-white hover:bg-[#F9FAFB] text-[#18181B] border border-[#E5E7EB] font-semibold text-sm rounded-xl transition-colors disabled:opacity-50"
           >
             <QrCode className="w-4 h-4 mr-2" />
             {pairingLoading ? 'Membuat Kode...' : 'Kode Pairing & QR'}
           </button>
           <button
             onClick={handleOpenAdd}
-            className="inline-flex items-center justify-center px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm rounded-lg shadow-sm transition-colors"
+            className="inline-flex items-center justify-center px-4 py-2.5 bg-[#18181B] hover:bg-[#27272A] text-white font-semibold text-sm rounded-xl transition-colors"
           >
             <UserPlus className="w-4 h-4 mr-2" />
             Tambah Kasir / Staf Baru
@@ -308,29 +308,29 @@ export const StaffPage: React.FC = () => {
         <div
           className={`p-4 rounded-xl flex items-center justify-between text-sm ${
             message.type === 'success'
-              ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-              : 'bg-red-50 text-red-800 border border-red-200'
+              ? 'bg-[#F0FDF4] text-[#15803D] border border-[#BBF7D0]'
+              : 'bg-[#FEF2F2] text-[#B91C1C] border border-[#FECACA]'
           }`}
         >
           <div className="flex items-center space-x-2">
             {message.type === 'success' ? (
-              <CheckCircle className="w-5 h-5 text-emerald-600" />
+              <CheckCircle className="w-5 h-5 text-[#15803D]" />
             ) : (
-              <AlertCircle className="w-5 h-5 text-red-600" />
+              <AlertCircle className="w-5 h-5 text-[#B91C1C]" />
             )}
             <span>{message.text}</span>
           </div>
-          <button onClick={() => setMessage(null)} className="text-gray-400 hover:text-gray-600">
+          <button onClick={() => setMessage(null)} className="text-[#71717A] hover:text-[#18181B]">
             <X className="w-4 h-4" />
           </button>
         </div>
       )}
 
       {/* Staff Table */}
-      <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+      <div className="bg-white rounded-xl border border-[#E5E7EB] overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-gray-200 text-left text-sm">
-            <thead className="bg-gray-50 text-gray-600 font-semibold uppercase text-xs tracking-wider">
+          <table className="min-w-full divide-y divide-[#E5E7EB] text-left text-sm">
+            <thead className="bg-[#F9FAFB] text-[#71717A] font-semibold uppercase text-xs tracking-wider">
               <tr>
                 <th className="px-6 py-3.5">Nama Staf</th>
                 <th className="px-6 py-3.5">Peran (Role)</th>
@@ -339,7 +339,7 @@ export const StaffPage: React.FC = () => {
                 <th className="px-6 py-3.5 text-right">Aksi</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-200">
+            <tbody className="divide-y divide-[#E5E7EB]">
               {loading ? (
                 Array.from({ length: 4 }).map((_, idx) => (
                   <tr key={idx}>
@@ -349,31 +349,31 @@ export const StaffPage: React.FC = () => {
                     </td>
                     <td className="px-6 py-4"><Skeleton className="h-5 w-20 rounded-full" /></td>
                     <td className="px-6 py-4"><Skeleton className="h-4 w-28" /></td>
-                    <td className="px-6 py-4"><Skeleton className="h-5 w-16 rounded" /></td>
+                    <td className="px-6 py-4"><Skeleton className="h-5 w-16 rounded-full" /></td>
                     <td className="px-6 py-4 text-right"><Skeleton className="h-4 w-16 ml-auto" /></td>
                   </tr>
                 ))
               ) : staffList.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="text-center py-12 text-gray-400">
+                  <td colSpan={5} className="text-center py-12 text-[#71717A]">
                     Belum ada staf kasir yang terdaftar.
                   </td>
                 </tr>
               ) : (
                 staffList.map((st) => (
-                  <tr key={st.id} className="hover:bg-slate-50 transition-colors">
+                  <tr key={st.id} className="hover:bg-[#F9FAFB] transition-colors">
                     <td className="px-6 py-4">
-                      <div className="font-semibold text-gray-900">{st.name}</div>
-                      {st.email && <div className="text-xs text-gray-500">{st.email}</div>}
+                      <div className="font-semibold text-[#18181B]">{st.name}</div>
+                      {st.email && <div className="text-xs text-[#71717A]">{st.email}</div>}
                     </td>
                     <td className="px-6 py-4">
                       <span
-                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border ${
                           st.role === 'OWNER'
-                            ? 'bg-purple-100 text-purple-800'
+                            ? 'bg-[#18181B] text-white border-[#18181B]'
                             : st.role === 'MANAGER'
-                            ? 'bg-blue-100 text-blue-800'
-                            : 'bg-emerald-100 text-emerald-800'
+                            ? 'bg-[#F4F4F5] text-[#18181B] border-[#E5E7EB]'
+                            : 'bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]'
                         }`}
                       >
                         {st.role === 'OWNER' ? (
@@ -384,27 +384,29 @@ export const StaffPage: React.FC = () => {
                         {st.role}
                       </span>
                     </td>
-                    <td className="px-6 py-4 text-gray-700">
+                    <td className="px-6 py-4 text-[#18181B]">
                       <div className="flex items-center space-x-1.5">
-                        <Store className="w-4 h-4 text-gray-400" />
+                        <Store className="w-4 h-4 text-[#71717A]" />
                         <span>{st.store_name || 'Semua Cabang'}</span>
                       </div>
                     </td>
                     <td className="px-6 py-4">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span
-                          className={`inline-block px-2 py-0.5 rounded text-xs font-medium ${
-                            st.is_active ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'
+                          className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-medium border ${
+                            st.is_active
+                              ? 'bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]'
+                              : 'bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]'
                           }`}
                         >
                           {st.is_active ? 'Aktif' : 'Nonaktif'}
                         </span>
                         {st.is_banned ? (
-                          <span className="inline-block px-2 py-0.5 rounded text-xs font-semibold bg-red-100 text-red-800">
+                          <span className="inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#FEF2F2] text-[#B91C1C] border border-[#FECACA]">
                             Banned
                           </span>
                         ) : st.locked_until && new Date(st.locked_until) > new Date() ? (
-                          <span className="inline-block px-2 py-0.5 rounded text-xs font-semibold bg-amber-100 text-amber-800">
+                          <span className="inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#FFFBEB] text-[#B45309] border border-[#FDE68A]">
                             Cooldown
                           </span>
                         ) : null}
@@ -417,7 +419,7 @@ export const StaffPage: React.FC = () => {
                         <button
                           onClick={() => handleUnlock(st)}
                           title="Unlock Akun PIN"
-                          className="p-1.5 text-amber-600 hover:bg-amber-50 rounded-md transition-colors"
+                          className="p-1.5 text-[#B45309] hover:bg-[#FFFBEB] rounded-xl transition-colors"
                         >
                           <Unlock className="w-4 h-4" />
                         </button>
@@ -425,7 +427,7 @@ export const StaffPage: React.FC = () => {
                       <button
                         onClick={() => handleOpenEdit(st)}
                         title="Edit / Reset PIN"
-                        className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-md transition-colors"
+                        className="p-1.5 text-[#18181B] hover:bg-[#F4F4F5] rounded-xl transition-colors"
                       >
                         <Edit2 className="w-4 h-4" />
                       </button>
@@ -433,7 +435,7 @@ export const StaffPage: React.FC = () => {
                         <button
                           onClick={() => handleOpenDelete(st)}
                           title="Hapus Staf"
-                          className="p-1.5 text-red-600 hover:bg-red-50 rounded-md transition-colors"
+                          className="p-1.5 text-[#B91C1C] hover:bg-[#FEF2F2] rounded-xl transition-colors"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -450,47 +452,47 @@ export const StaffPage: React.FC = () => {
       {/* Modal Add Staff */}
       {showAddModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl">
-            <div className="flex items-center justify-between pb-4 border-b border-gray-100 mb-4">
+          <div className="bg-white rounded-xl border border-[#E5E7EB] max-w-md w-full p-6">
+            <div className="flex items-center justify-between pb-4 border-b border-[#E5E7EB] mb-4">
               <div>
-                <h2 className="text-lg font-bold text-gray-900">Tambah Akun Kasir / Staf</h2>
-                <p className="text-xs text-gray-500">Kredensial PIN Kasir 6-Digit (ADR-008)</p>
+                <h2 className="text-lg font-bold text-[#18181B]">Tambah Akun Kasir / Staf</h2>
+                <p className="text-xs text-[#71717A]">Kredensial PIN Kasir 6-Digit (ADR-008)</p>
               </div>
-              <button onClick={() => setShowAddModal(false)} className="text-gray-400 hover:text-gray-600">
+              <button onClick={() => setShowAddModal(false)} className="text-[#71717A] hover:text-[#18181B]">
                 <X className="w-5 h-5" />
               </button>
             </div>
             <form onSubmit={handleCreateStaff} className="space-y-4">
               <div>
-                <label className="block text-xs font-semibold uppercase text-gray-700">Nama Lengkap Staf *</label>
+                <label className="block text-xs font-semibold uppercase text-[#18181B]">Nama Lengkap Staf *</label>
                 <input
                   type="text"
                   required
                   value={form.name}
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
                   placeholder="Contoh: Rian Kasir 1"
-                  className="mt-1 block w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-emerald-500 focus:border-emerald-500"
+                  className="mt-1 block w-full px-3 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B]"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold uppercase text-gray-700">Peran (Role) *</label>
+                  <label className="block text-xs font-semibold uppercase text-[#18181B]">Peran (Role) *</label>
                   <select
                     value={form.role}
                     onChange={(e) => setForm({ ...form, role: e.target.value as any })}
-                    className="mt-1 block w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-emerald-500 focus:border-emerald-500 bg-white"
+                    className="mt-1 block w-full px-3 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B] bg-white"
                   >
                     <option value="CASHIER">CASHIER (Kasir)</option>
                     <option value="MANAGER">MANAGER (Supervisor)</option>
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold uppercase text-gray-700">Gerai Cabang</label>
+                  <label className="block text-xs font-semibold uppercase text-[#18181B]">Gerai Cabang</label>
                   <select
                     value={form.store_id}
                     onChange={(e) => setForm({ ...form, store_id: e.target.value })}
-                    className="mt-1 block w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-emerald-500 focus:border-emerald-500 bg-white"
+                    className="mt-1 block w-full px-3 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B] bg-white"
                   >
                     {stores.map((s) => (
                       <option key={s.id} value={s.id}>
@@ -501,8 +503,8 @@ export const StaffPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="bg-amber-50 p-4 rounded-xl border border-amber-200">
-                <label className="block text-xs font-bold text-amber-900 uppercase">
+              <div className="bg-[#FFFBEB] p-4 rounded-xl border border-[#FDE68A]">
+                <label className="block text-xs font-bold text-[#B45309] uppercase">
                   PIN Akses Kasir (6 Digit Numerik — Opsional)
                 </label>
                 <input
@@ -512,9 +514,9 @@ export const StaffPage: React.FC = () => {
                   value={form.pin}
                   onChange={(e) => setForm({ ...form, pin: e.target.value.replace(/\D/g, '') })}
                   placeholder="123456"
-                  className="mt-1.5 block w-full px-3 py-2 text-base font-mono tracking-widest text-center border border-amber-300 rounded-lg focus:ring-amber-500 focus:border-amber-500 bg-white"
+                  className="mt-1.5 block w-full px-3 py-2 text-base font-mono tracking-widest text-center text-[#18181B] border border-[#FDE68A] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#B45309] bg-white tabular-nums"
                 />
-                <p className="mt-1.5 text-[11px] text-amber-800">
+                <p className="mt-1.5 text-[11px] text-[#B45309]">
                   Kosongkan jika kasir akan membuat PIN sendiri di aplikasi POS setelah pairing.
                 </p>
               </div>
@@ -522,23 +524,23 @@ export const StaffPage: React.FC = () => {
               {form.role === 'MANAGER' && (
                 <div className="space-y-3 pt-2">
                   <div>
-                    <label className="block text-xs font-semibold uppercase text-gray-700">Email Manager (Opsional)</label>
+                    <label className="block text-xs font-semibold uppercase text-[#18181B]">Email Manager (Opsional)</label>
                     <input
                       type="email"
                       value={form.email}
                       onChange={(e) => setForm({ ...form, email: e.target.value })}
                       placeholder="manager@toko.com"
-                      className="mt-1 block w-full px-3 py-2 text-sm border border-gray-300 rounded-lg"
+                      className="mt-1 block w-full px-3 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold uppercase text-gray-700">Password Manager</label>
+                    <label className="block text-xs font-semibold uppercase text-[#18181B]">Password Manager</label>
                     <input
                       type="password"
                       value={form.password}
                       onChange={(e) => setForm({ ...form, password: e.target.value })}
                       placeholder="••••••••"
-                      className="mt-1 block w-full px-3 py-2 text-sm border border-gray-300 rounded-lg"
+                      className="mt-1 block w-full px-3 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl"
                     />
                   </div>
                 </div>
@@ -548,13 +550,13 @@ export const StaffPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowAddModal(false)}
-                  className="px-4 py-2 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-50"
+                  className="px-4 py-2 border border-[#E5E7EB] rounded-xl text-sm font-medium text-[#18181B] hover:bg-[#F9FAFB]"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-semibold shadow-sm"
+                  className="px-4 py-2 bg-[#18181B] hover:bg-[#27272A] text-white rounded-xl text-sm font-semibold"
                 >
                   Daftarkan Staf
                 </button>
@@ -567,31 +569,31 @@ export const StaffPage: React.FC = () => {
       {/* Modal Edit Staff */}
       {showEditModal && targetStaff && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl">
-            <div className="flex items-center justify-between pb-4 border-b border-gray-100 mb-4">
-              <h2 className="text-lg font-bold text-gray-900">Ubah Data / Reset PIN Staf</h2>
-              <button onClick={() => setShowEditModal(false)} className="text-gray-400 hover:text-gray-600">
+          <div className="bg-white rounded-xl border border-[#E5E7EB] max-w-md w-full p-6">
+            <div className="flex items-center justify-between pb-4 border-b border-[#E5E7EB] mb-4">
+              <h2 className="text-lg font-bold text-[#18181B]">Ubah Data / Reset PIN Staf</h2>
+              <button onClick={() => setShowEditModal(false)} className="text-[#71717A] hover:text-[#18181B]">
                 <X className="w-5 h-5" />
               </button>
             </div>
             <form onSubmit={handleUpdateStaff} className="space-y-4">
               <div>
-                <label className="block text-xs font-semibold uppercase text-gray-700">Nama Staf</label>
+                <label className="block text-xs font-semibold uppercase text-[#18181B]">Nama Staf</label>
                 <input
                   type="text"
                   required
                   value={editForm.name}
                   onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
-                  className="mt-1 block w-full px-3 py-2 text-sm border border-gray-300 rounded-lg"
+                  className="mt-1 block w-full px-3 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold uppercase text-gray-700">Gerai Cabang</label>
+                <label className="block text-xs font-semibold uppercase text-[#18181B]">Gerai Cabang</label>
                 <select
                   value={editForm.store_id}
                   onChange={(e) => setEditForm({ ...editForm, store_id: e.target.value })}
-                  className="mt-1 block w-full px-3 py-2 text-sm border border-gray-300 rounded-lg bg-white"
+                  className="mt-1 block w-full px-3 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl bg-white"
                 >
                   {stores.map((s) => (
                     <option key={s.id} value={s.id}>
@@ -602,7 +604,7 @@ export const StaffPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold uppercase text-gray-700">
+                <label className="block text-xs font-semibold uppercase text-[#18181B]">
                   Ganti PIN 6-Digit (Kosongkan jika tidak diubah)
                 </label>
                 <input
@@ -612,7 +614,7 @@ export const StaffPage: React.FC = () => {
                   value={editForm.pin}
                   onChange={(e) => setEditForm({ ...editForm, pin: e.target.value.replace(/\D/g, '') })}
                   placeholder="Kosongkan jika tetap"
-                  className="mt-1 block w-full px-3 py-2 text-base font-mono tracking-widest text-center border border-gray-300 rounded-lg"
+                  className="mt-1 block w-full px-3 py-2 text-base font-mono tracking-widest text-center text-[#18181B] border border-[#E5E7EB] rounded-xl tabular-nums"
                 />
               </div>
 
@@ -622,9 +624,9 @@ export const StaffPage: React.FC = () => {
                   id="is_active"
                   checked={editForm.is_active}
                   onChange={(e) => setEditForm({ ...editForm, is_active: e.target.checked })}
-                  className="w-4 h-4 text-emerald-600 rounded border-gray-300"
+                  className="w-4 h-4 text-[#18181B] rounded border-[#E5E7EB]"
                 />
-                <label htmlFor="is_active" className="text-sm text-gray-700">
+                <label htmlFor="is_active" className="text-sm text-[#18181B]">
                   Akun aktif dapat mengakses aplikasi
                 </label>
               </div>
@@ -633,13 +635,13 @@ export const StaffPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowEditModal(false)}
-                  className="px-4 py-2 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-50"
+                  className="px-4 py-2 border border-[#E5E7EB] rounded-xl text-sm font-medium text-[#18181B] hover:bg-[#F9FAFB]"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-semibold shadow-sm"
+                  className="px-4 py-2 bg-[#18181B] hover:bg-[#27272A] text-white rounded-xl text-sm font-semibold"
                 >
                   Simpan Perubahan
                 </button>

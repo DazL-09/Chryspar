@@ -280,14 +280,14 @@ export const ProductPage: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900 tracking-tight">Katalog Master Produk</h1>
-          <p className="text-sm text-gray-500">
+          <h1 className="text-2xl font-bold text-[#18181B] tracking-tight">Katalog Master Produk</h1>
+          <p className="text-sm text-[#71717A]">
             Kelola data SKU produk, barcode unik, harga jual seragam, dan pemantauan stok real-time.
           </p>
         </div>
         <button
           onClick={handleOpenAdd}
-          className="inline-flex items-center justify-center px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm rounded-lg shadow-sm transition-colors"
+          className="inline-flex items-center justify-center px-4 py-2.5 bg-[#18181B] hover:bg-[#27272A] text-white font-semibold text-sm rounded-xl transition-colors"
         >
           <Plus className="w-4 h-4 mr-2" />
           Tambah Produk SKU
@@ -299,41 +299,41 @@ export const ProductPage: React.FC = () => {
         <div
           className={`p-4 rounded-xl flex items-center justify-between text-sm ${
             message.type === 'success'
-              ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-              : 'bg-red-50 text-red-800 border border-red-200'
+              ? 'bg-[#F0FDF4] text-[#15803D] border border-[#BBF7D0]'
+              : 'bg-[#FEF2F2] text-[#B91C1C] border border-[#FECACA]'
           }`}
         >
           <div className="flex items-center space-x-2">
             {message.type === 'success' ? (
-              <CheckCircle className="w-5 h-5 text-emerald-600" />
+              <CheckCircle className="w-5 h-5 text-[#15803D]" />
             ) : (
-              <AlertCircle className="w-5 h-5 text-red-600" />
+              <AlertCircle className="w-5 h-5 text-[#B91C1C]" />
             )}
             <span>{message.text}</span>
           </div>
-          <button onClick={() => setMessage(null)} className="text-gray-400 hover:text-gray-600">
+          <button onClick={() => setMessage(null)} className="text-[#71717A] hover:text-[#18181B]">
             <X className="w-4 h-4" />
           </button>
         </div>
       )}
 
       {/* Filter and Search Bar */}
-      <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-sm flex flex-col md:flex-row items-center gap-4">
+      <div className="bg-white p-4 rounded-xl border border-[#E5E7EB] flex flex-col md:flex-row items-center gap-4">
         <div className="relative flex-1 w-full">
-          <Search className="w-4 h-4 text-gray-400 absolute left-3 top-3.5" />
+          <Search className="w-4 h-4 text-[#71717A] absolute left-3 top-3" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Cari berdasarkan nama produk atau nomor barcode..."
-            className="w-full pl-9 pr-4 py-2 text-sm border border-gray-300 rounded-lg focus:ring-emerald-500 focus:border-emerald-500"
+            className="w-full pl-9 pr-4 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B]"
           />
         </div>
         <div className="w-full md:w-56">
           <select
             value={selectedCategory}
             onChange={(e) => setSelectedCategory(e.target.value)}
-            className="w-full py-2 px-3 text-sm border border-gray-300 rounded-lg focus:ring-emerald-500 focus:border-emerald-500 bg-white"
+            className="w-full py-2 px-3 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B] bg-white"
           >
             <option value="">Semua Kategori</option>
             {categories.map((c) => (
@@ -346,17 +346,17 @@ export const ProductPage: React.FC = () => {
         <button
           onClick={fetchProducts}
           title="Refresh Data"
-          className="p-2 border border-gray-200 rounded-lg hover:bg-gray-50 text-gray-600 transition-colors"
+          className="p-2 border border-[#E5E7EB] rounded-xl hover:bg-[#F9FAFB] text-[#71717A] hover:text-[#18181B] transition-colors"
         >
           <RefreshCw className="w-4 h-4" />
         </button>
       </div>
 
       {/* Table */}
-      <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+      <div className="bg-white rounded-xl border border-[#E5E7EB] overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-gray-200 text-left text-sm">
-            <thead className="bg-gray-50 text-gray-600 font-semibold uppercase text-xs tracking-wider">
+          <table className="min-w-full divide-y divide-[#E5E7EB] text-left text-sm">
+            <thead className="bg-[#F9FAFB] text-[#71717A] font-semibold uppercase text-xs tracking-wider">
               <tr>
                 <th className="px-6 py-3.5">Produk</th>
                 <th className="px-6 py-3.5">Kategori</th>
@@ -366,13 +366,13 @@ export const ProductPage: React.FC = () => {
                 <th className="px-6 py-3.5 text-right">Aksi</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-200">
+            <tbody className="divide-y divide-[#E5E7EB]">
               {loading ? (
                 Array.from({ length: 6 }).map((_, idx) => (
                   <tr key={idx}>
                     <td className="px-6 py-4">
                       <div className="flex items-center space-x-3">
-                        <Skeleton className="w-10 h-10 rounded-lg" />
+                        <Skeleton className="w-10 h-10 rounded-xl" />
                         <div className="space-y-2">
                           <Skeleton className="h-4 w-36" />
                           <Skeleton className="h-3 w-24" />
@@ -388,7 +388,7 @@ export const ProductPage: React.FC = () => {
                 ))
               ) : products.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="text-center py-12 text-gray-400">
+                  <td colSpan={6} className="text-center py-12 text-[#71717A]">
                     Belum ada produk yang cocok dengan pencarian atau kriteria Anda.
                   </td>
                 </tr>
@@ -396,55 +396,55 @@ export const ProductPage: React.FC = () => {
                 products.map((p) => {
                   const isLow = p.current_stock <= p.min_stock;
                   return (
-                    <tr key={p.id} className="hover:bg-slate-50 transition-colors">
+                    <tr key={p.id} className="hover:bg-[#F9FAFB] transition-colors">
                       <td className="px-6 py-4">
                         <div className="flex items-center space-x-3">
                           {p.image_url ? (
                             <img
                               src={p.image_url}
                               alt={p.name}
-                              className="w-10 h-10 rounded-lg object-cover border border-gray-200 flex-shrink-0"
+                              className="w-10 h-10 rounded-xl object-cover border border-[#E5E7EB] flex-shrink-0"
                             />
                           ) : (
-                            <div className="w-10 h-10 rounded-lg bg-emerald-50 border border-emerald-100 flex items-center justify-center flex-shrink-0">
-                              <Package className="w-5 h-5 text-emerald-600" />
+                            <div className="w-10 h-10 rounded-xl bg-[#F0FDF4] border border-[#BBF7D0] flex items-center justify-center flex-shrink-0">
+                              <Package className="w-5 h-5 text-[#15803D]" />
                             </div>
                           )}
                           <div>
-                            <div className="font-semibold text-gray-900">{p.name}</div>
-                            <div className="text-xs text-gray-500 flex items-center space-x-2 mt-0.5">
+                            <div className="font-semibold text-[#18181B]">{p.name}</div>
+                            <div className="text-xs text-[#71717A] flex items-center space-x-2 mt-0.5 tabular-nums">
                               <span>Barcode: {p.barcode || '—'}</span>
                             </div>
                           </div>
                         </div>
                       </td>
                       <td className="px-6 py-4">
-                        <span className="inline-block px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-700">
+                        <span className="inline-block px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#F4F4F5] text-[#18181B] border border-[#E5E7EB]">
                           {p.category_name || 'Tanpa Kategori'}
                         </span>
                       </td>
-                      <td className="px-6 py-4 font-semibold text-gray-900">
+                      <td className="px-6 py-4 font-semibold text-[#18181B] tabular-nums">
                         {formatRupiah(p.selling_price)}
                       </td>
-                      <td className="px-6 py-4 text-gray-600 text-xs">
+                      <td className="px-6 py-4 text-[#71717A] text-xs tabular-nums">
                         {formatRupiah(p.average_cost)}
                       </td>
                       <td className="px-6 py-4">
-                        <div className="flex items-center space-x-2">
+                        <div className="flex items-center space-x-2 tabular-nums">
                           <span
                             className={`font-bold ${
                               p.current_stock <= 0
-                                ? 'text-red-600'
+                                ? 'text-[#B91C1C]'
                                 : isLow
-                                ? 'text-amber-600'
-                                : 'text-emerald-700'
+                                ? 'text-[#B45309]'
+                                : 'text-[#15803D]'
                             }`}
                           >
                             {p.current_stock}
                           </span>
-                          <span className="text-xs text-gray-400">/ min {p.min_stock}</span>
+                          <span className="text-xs text-[#71717A]">/ min {p.min_stock}</span>
                           {isLow && (
-                            <span className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-amber-100 text-amber-800">
+                            <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-[#FFFBEB] text-[#B45309] border border-[#FDE68A]">
                               LOW
                             </span>
                           )}
@@ -454,21 +454,21 @@ export const ProductPage: React.FC = () => {
                         <button
                           onClick={() => handleOpenRestock(p)}
                           title="Restock Masuk"
-                          className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-md transition-colors"
+                          className="p-1.5 text-[#15803D] hover:bg-[#F0FDF4] rounded-xl transition-colors"
                         >
                           <ArrowUpDown className="w-4 h-4" />
                         </button>
                         <button
                           onClick={() => handleOpenEdit(p)}
                           title="Edit Produk"
-                          className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-md transition-colors"
+                          className="p-1.5 text-[#18181B] hover:bg-[#F4F4F5] rounded-xl transition-colors"
                         >
                           <Edit className="w-4 h-4" />
                         </button>
                         <button
                           onClick={() => handleDeleteProduct(p)}
                           title="Hapus Produk (Soft Delete)"
-                          className="p-1.5 text-red-600 hover:bg-red-50 rounded-md transition-colors"
+                          className="p-1.5 text-[#B91C1C] hover:bg-[#FEF2F2] rounded-xl transition-colors"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -485,43 +485,43 @@ export const ProductPage: React.FC = () => {
       {/* Modal Add Product */}
       {showAddModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-4 border-b border-gray-100 mb-4">
-              <h2 className="text-lg font-bold text-gray-900">Tambah Produk SKU Baru</h2>
-              <button onClick={() => setShowAddModal(false)} className="text-gray-400 hover:text-gray-600">
+          <div className="bg-white rounded-xl border border-[#E5E7EB] max-w-lg w-full p-6 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-4 border-b border-[#E5E7EB] mb-4">
+              <h2 className="text-lg font-bold text-[#18181B]">Tambah Produk SKU Baru</h2>
+              <button onClick={() => setShowAddModal(false)} className="text-[#71717A] hover:text-[#18181B]">
                 <X className="w-5 h-5" />
               </button>
             </div>
             <form onSubmit={handleCreateProduct} className="space-y-4">
               <div>
-                <label className="block text-xs font-semibold uppercase text-gray-700">Nama Produk *</label>
+                <label className="block text-xs font-semibold uppercase text-[#18181B]">Nama Produk *</label>
                 <input
                   type="text"
                   required
                   value={form.name}
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
                   placeholder="Contoh: Kopi Susu Aren 250ml"
-                  className="mt-1 block w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-emerald-500 focus:border-emerald-500"
+                  className="mt-1 block w-full px-3 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B]"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold uppercase text-gray-700">Barcode / SKU</label>
+                  <label className="block text-xs font-semibold uppercase text-[#18181B]">Barcode / SKU</label>
                   <input
                     type="text"
                     value={form.barcode}
                     onChange={(e) => setForm({ ...form, barcode: e.target.value })}
                     placeholder="Contoh: 89912345678"
-                    className="mt-1 block w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-emerald-500 focus:border-emerald-500"
+                    className="mt-1 block w-full px-3 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B] tabular-nums"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold uppercase text-gray-700">Kategori</label>
+                  <label className="block text-xs font-semibold uppercase text-[#18181B]">Kategori</label>
                   <select
                     value={form.category_id}
                     onChange={(e) => setForm({ ...form, category_id: e.target.value })}
-                    className="mt-1 block w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-emerald-500 focus:border-emerald-500 bg-white"
+                    className="mt-1 block w-full px-3 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B] bg-white"
                   >
                     <option value="">Pilih Kategori...</option>
                     {categories.map((c) => (
@@ -535,7 +535,7 @@ export const ProductPage: React.FC = () => {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold uppercase text-gray-700">
+                  <label className="block text-xs font-semibold uppercase text-[#18181B]">
                     Harga Jual (Rp) *
                   </label>
                   <input
@@ -545,11 +545,11 @@ export const ProductPage: React.FC = () => {
                     value={form.selling_price}
                     onChange={(e) => setForm({ ...form, selling_price: e.target.value })}
                     placeholder="25000"
-                    className="mt-1 block w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-emerald-500 focus:border-emerald-500"
+                    className="mt-1 block w-full px-3 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B] tabular-nums"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold uppercase text-gray-700">
+                  <label className="block text-xs font-semibold uppercase text-[#18181B]">
                     Batas Minimum Stok
                   </label>
                   <input
@@ -558,49 +558,49 @@ export const ProductPage: React.FC = () => {
                     value={form.min_stock}
                     onChange={(e) => setForm({ ...form, min_stock: e.target.value })}
                     placeholder="5"
-                    className="mt-1 block w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-emerald-500 focus:border-emerald-500"
+                    className="mt-1 block w-full px-3 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B] tabular-nums"
                   />
                 </div>
               </div>
 
-              <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200">
-                <span className="block text-xs font-bold text-slate-700 uppercase mb-2">
+              <div className="bg-[#F9FAFB] p-3.5 rounded-xl border border-[#E5E7EB]">
+                <span className="block text-xs font-bold text-[#18181B] uppercase mb-2">
                   Saldo Awal Persediaan (Opsional)
                 </span>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-[11px] text-gray-600">Stok Awal (pcs)</label>
+                    <label className="block text-[11px] text-[#71717A]">Stok Awal (pcs)</label>
                     <input
                       type="number"
                       min={0}
                       value={form.initial_stock}
                       onChange={(e) => setForm({ ...form, initial_stock: e.target.value })}
                       placeholder="0"
-                      className="mt-1 block w-full px-3 py-1.5 text-sm border border-gray-300 rounded-lg focus:ring-emerald-500 focus:border-emerald-500"
+                      className="mt-1 block w-full px-3 py-1.5 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B] tabular-nums"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] text-gray-600">Harga Pokok / Modal (Rp)</label>
+                    <label className="block text-[11px] text-[#71717A]">Harga Pokok / Modal (Rp)</label>
                     <input
                       type="number"
                       min={0}
                       value={form.initial_cost}
                       onChange={(e) => setForm({ ...form, initial_cost: e.target.value })}
                       placeholder="0"
-                      className="mt-1 block w-full px-3 py-1.5 text-sm border border-gray-300 rounded-lg focus:ring-emerald-500 focus:border-emerald-500"
+                      className="mt-1 block w-full px-3 py-1.5 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B] tabular-nums"
                     />
                   </div>
                 </div>
               </div>
 
               <div className="space-y-2">
-                <label className="block text-xs font-semibold uppercase text-gray-700">Foto Produk (product-images)</label>
+                <label className="block text-xs font-semibold uppercase text-[#18181B]">Foto Produk (product-images)</label>
                 <div className="flex items-center space-x-3">
                   {form.image_url && (
                     <img
                       src={form.image_url}
                       alt="Preview"
-                      className="w-12 h-12 rounded-lg object-cover border border-gray-200 flex-shrink-0"
+                      className="w-12 h-12 rounded-xl object-cover border border-[#E5E7EB] flex-shrink-0"
                     />
                   )}
                   <input
@@ -608,9 +608,9 @@ export const ProductPage: React.FC = () => {
                     value={form.image_url}
                     onChange={(e) => setForm({ ...form, image_url: e.target.value })}
                     placeholder="https://... atau upload file"
-                    className="flex-1 px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-emerald-500 focus:border-emerald-500"
+                    className="flex-1 px-3 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B]"
                   />
-                  <label className="inline-flex items-center px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold cursor-pointer">
+                  <label className="inline-flex items-center px-3 py-2 bg-[#F4F4F5] hover:bg-[#E5E7EB] text-[#18181B] rounded-xl text-xs font-semibold cursor-pointer">
                     <Upload className="w-4 h-4 mr-1" />
                     {uploadingImage ? 'Mengunggah...' : 'Upload'}
                     <input
@@ -628,13 +628,13 @@ export const ProductPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowAddModal(false)}
-                  className="px-4 py-2 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-50"
+                  className="px-4 py-2 border border-[#E5E7EB] rounded-xl text-sm font-medium text-[#18181B] hover:bg-[#F9FAFB]"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-semibold shadow-sm"
+                  className="px-4 py-2 bg-[#18181B] hover:bg-[#27272A] text-white rounded-xl text-sm font-semibold"
                 >
                   Simpan Produk
                 </button>
@@ -647,41 +647,41 @@ export const ProductPage: React.FC = () => {
       {/* Modal Edit Product */}
       {showEditModal && currentProduct && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-4 border-b border-gray-100 mb-4">
-              <h2 className="text-lg font-bold text-gray-900">Edit Data Produk</h2>
-              <button onClick={() => setShowEditModal(false)} className="text-gray-400 hover:text-gray-600">
+          <div className="bg-white rounded-xl border border-[#E5E7EB] max-w-lg w-full p-6 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-4 border-b border-[#E5E7EB] mb-4">
+              <h2 className="text-lg font-bold text-[#18181B]">Edit Data Produk</h2>
+              <button onClick={() => setShowEditModal(false)} className="text-[#71717A] hover:text-[#18181B]">
                 <X className="w-5 h-5" />
               </button>
             </div>
             <form onSubmit={handleUpdateProduct} className="space-y-4">
               <div>
-                <label className="block text-xs font-semibold uppercase text-gray-700">Nama Produk *</label>
+                <label className="block text-xs font-semibold uppercase text-[#18181B]">Nama Produk *</label>
                 <input
                   type="text"
                   required
                   value={form.name}
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  className="mt-1 block w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-emerald-500 focus:border-emerald-500"
+                  className="mt-1 block w-full px-3 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B]"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold uppercase text-gray-700">Barcode / SKU</label>
+                  <label className="block text-xs font-semibold uppercase text-[#18181B]">Barcode / SKU</label>
                   <input
                     type="text"
                     value={form.barcode}
                     onChange={(e) => setForm({ ...form, barcode: e.target.value })}
-                    className="mt-1 block w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-emerald-500 focus:border-emerald-500"
+                    className="mt-1 block w-full px-3 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B] tabular-nums"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold uppercase text-gray-700">Kategori</label>
+                  <label className="block text-xs font-semibold uppercase text-[#18181B]">Kategori</label>
                   <select
                     value={form.category_id}
                     onChange={(e) => setForm({ ...form, category_id: e.target.value })}
-                    className="mt-1 block w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-emerald-500 focus:border-emerald-500 bg-white"
+                    className="mt-1 block w-full px-3 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B] bg-white"
                   >
                     <option value="">Pilih Kategori...</option>
                     {categories.map((c) => (
@@ -695,7 +695,7 @@ export const ProductPage: React.FC = () => {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold uppercase text-gray-700">
+                  <label className="block text-xs font-semibold uppercase text-[#18181B]">
                     Harga Jual (Rp) *
                   </label>
                   <input
@@ -704,11 +704,11 @@ export const ProductPage: React.FC = () => {
                     min={0}
                     value={form.selling_price}
                     onChange={(e) => setForm({ ...form, selling_price: e.target.value })}
-                    className="mt-1 block w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-emerald-500 focus:border-emerald-500"
+                    className="mt-1 block w-full px-3 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B] tabular-nums"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold uppercase text-gray-700">
+                  <label className="block text-xs font-semibold uppercase text-[#18181B]">
                     Batas Minimum Stok
                   </label>
                   <input
@@ -716,19 +716,19 @@ export const ProductPage: React.FC = () => {
                     min={0}
                     value={form.min_stock}
                     onChange={(e) => setForm({ ...form, min_stock: e.target.value })}
-                    className="mt-1 block w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-emerald-500 focus:border-emerald-500"
+                    className="mt-1 block w-full px-3 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B] tabular-nums"
                   />
                 </div>
               </div>
 
               <div className="space-y-2">
-                <label className="block text-xs font-semibold uppercase text-gray-700">Foto Produk (product-images)</label>
+                <label className="block text-xs font-semibold uppercase text-[#18181B]">Foto Produk (product-images)</label>
                 <div className="flex items-center space-x-3">
                   {form.image_url && (
                     <img
                       src={form.image_url}
                       alt="Preview"
-                      className="w-12 h-12 rounded-lg object-cover border border-gray-200 flex-shrink-0"
+                      className="w-12 h-12 rounded-xl object-cover border border-[#E5E7EB] flex-shrink-0"
                     />
                   )}
                   <input
@@ -736,9 +736,9 @@ export const ProductPage: React.FC = () => {
                     value={form.image_url}
                     onChange={(e) => setForm({ ...form, image_url: e.target.value })}
                     placeholder="https://... atau upload file"
-                    className="flex-1 px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-emerald-500 focus:border-emerald-500"
+                    className="flex-1 px-3 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B]"
                   />
-                  <label className="inline-flex items-center px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold cursor-pointer">
+                  <label className="inline-flex items-center px-3 py-2 bg-[#F4F4F5] hover:bg-[#E5E7EB] text-[#18181B] rounded-xl text-xs font-semibold cursor-pointer">
                     <Upload className="w-4 h-4 mr-1" />
                     {uploadingImage ? 'Mengunggah...' : 'Upload'}
                     <input
@@ -756,13 +756,13 @@ export const ProductPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowEditModal(false)}
-                  className="px-4 py-2 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-50"
+                  className="px-4 py-2 border border-[#E5E7EB] rounded-xl text-sm font-medium text-[#18181B] hover:bg-[#F9FAFB]"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-semibold shadow-sm"
+                  className="px-4 py-2 bg-[#18181B] hover:bg-[#27272A] text-white rounded-xl text-sm font-semibold"
                 >
                   Perbarui Produk
                 </button>
@@ -775,34 +775,34 @@ export const ProductPage: React.FC = () => {
       {/* Modal Restock Moving Average */}
       {showRestockModal && currentProduct && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl">
-            <div className="flex items-center justify-between pb-4 border-b border-gray-100 mb-4">
+          <div className="bg-white rounded-xl border border-[#E5E7EB] max-w-md w-full p-6">
+            <div className="flex items-center justify-between pb-4 border-b border-[#E5E7EB] mb-4">
               <div>
-                <h2 className="text-lg font-bold text-gray-900">Restock Barang Masuk</h2>
-                <p className="text-xs text-gray-500">Perhitungan HPP Moving Average (ADR-005)</p>
+                <h2 className="text-lg font-bold text-[#18181B]">Restock Barang Masuk</h2>
+                <p className="text-xs text-[#71717A]">Perhitungan HPP Moving Average (ADR-005)</p>
               </div>
-              <button onClick={() => setShowRestockModal(false)} className="text-gray-400 hover:text-gray-600">
+              <button onClick={() => setShowRestockModal(false)} className="text-[#71717A] hover:text-[#18181B]">
                 <X className="w-5 h-5" />
               </button>
             </div>
             <form onSubmit={handleRestock} className="space-y-4">
-              <div className="bg-slate-50 p-3 rounded-lg text-xs space-y-1">
+              <div className="bg-[#F9FAFB] border border-[#E5E7EB] p-3 rounded-xl text-xs space-y-1">
                 <div>
-                  <span className="text-gray-500">Produk:</span>{' '}
-                  <strong className="text-gray-800">{currentProduct.name}</strong>
+                  <span className="text-[#71717A]">Produk:</span>{' '}
+                  <strong className="text-[#18181B]">{currentProduct.name}</strong>
                 </div>
                 <div>
-                  <span className="text-gray-500">Stok Saat Ini:</span>{' '}
-                  <span className="font-semibold text-emerald-600">{currentProduct.current_stock} pcs</span>
+                  <span className="text-[#71717A]">Stok Saat Ini:</span>{' '}
+                  <span className="font-semibold text-[#15803D] tabular-nums">{currentProduct.current_stock} pcs</span>
                 </div>
                 <div>
-                  <span className="text-gray-500">HPP Rata-Rata Berjalan:</span>{' '}
-                  <span className="font-semibold text-gray-800">{formatRupiah(currentProduct.average_cost)}</span>
+                  <span className="text-[#71717A]">HPP Rata-Rata Berjalan:</span>{' '}
+                  <span className="font-semibold text-[#18181B] tabular-nums">{formatRupiah(currentProduct.average_cost)}</span>
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold uppercase text-gray-700">
+                <label className="block text-xs font-semibold uppercase text-[#18181B]">
                   Jumlah Tambahan Stok (pcs) *
                 </label>
                 <input
@@ -811,12 +811,12 @@ export const ProductPage: React.FC = () => {
                   min={1}
                   value={restockForm.quantity}
                   onChange={(e) => setRestockForm({ ...restockForm, quantity: e.target.value })}
-                  className="mt-1 block w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-emerald-500 focus:border-emerald-500"
+                  className="mt-1 block w-full px-3 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B] tabular-nums"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold uppercase text-gray-700">
+                <label className="block text-xs font-semibold uppercase text-[#18181B]">
                   Harga Beli Satuan Baru (Rp) *
                 </label>
                 <input
@@ -825,18 +825,18 @@ export const ProductPage: React.FC = () => {
                   min={0}
                   value={restockForm.unit_cost}
                   onChange={(e) => setRestockForm({ ...restockForm, unit_cost: e.target.value })}
-                  className="mt-1 block w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-emerald-500 focus:border-emerald-500"
+                  className="mt-1 block w-full px-3 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B] tabular-nums"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold uppercase text-gray-700">Catatan / Supplier</label>
+                <label className="block text-xs font-semibold uppercase text-[#18181B]">Catatan / Supplier</label>
                 <input
                   type="text"
                   value={restockForm.notes}
                   onChange={(e) => setRestockForm({ ...restockForm, notes: e.target.value })}
                   placeholder="Contoh: Faktur No. 129 Supplier XYZ"
-                  className="mt-1 block w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-emerald-500 focus:border-emerald-500"
+                  className="mt-1 block w-full px-3 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B]"
                 />
               </div>
 
@@ -844,13 +844,13 @@ export const ProductPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowRestockModal(false)}
-                  className="px-4 py-2 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-50"
+                  className="px-4 py-2 border border-[#E5E7EB] rounded-xl text-sm font-medium text-[#18181B] hover:bg-[#F9FAFB]"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-semibold shadow-sm"
+                  className="px-4 py-2 bg-[#15803D] hover:bg-[#166534] text-white rounded-xl text-sm font-semibold"
                 >
                   Konfirmasi Restock
                 </button>

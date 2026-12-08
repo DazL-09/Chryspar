@@ -81,66 +81,68 @@ export const StorePage: React.FC = () => {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-gray-900 tracking-tight">Gerai & Cabang Toko</h1>
-        <p className="text-sm text-gray-500">Kelola gerai fisik usaha Anda di bawah satu tenant perusahaan.</p>
+        <h1 className="text-2xl font-bold text-[#18181B] tracking-tight">Gerai & Cabang Toko</h1>
+        <p className="text-sm text-[#71717A]">Kelola gerai fisik usaha Anda di bawah satu tenant perusahaan.</p>
       </div>
 
       {message && (
         <div
-          className={`p-4 rounded-xl flex items-center justify-between text-sm ${
-            message.type === 'success' ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-800'
+          className={`p-4 rounded-xl border flex items-center justify-between text-sm ${
+            message.type === 'success'
+              ? 'bg-[#F0FDF4] border-[#BBF7D0] text-[#15803D]'
+              : 'bg-[#FEF2F2] border-[#FECACA] text-[#B91C1C]'
           }`}
         >
           <div className="flex items-center space-x-2">
-            {message.type === 'success' ? <CheckCircle className="w-5 h-5 text-emerald-600" /> : <AlertCircle className="w-5 h-5 text-red-600" />}
+            {message.type === 'success' ? <CheckCircle className="w-5 h-5 text-[#15803D]" /> : <AlertCircle className="w-5 h-5 text-[#B91C1C]" />}
             <span>{message.text}</span>
           </div>
-          <button onClick={() => setMessage(null)} className="text-gray-400 hover:text-gray-600">
+          <button onClick={() => setMessage(null)} className="text-[#71717A] hover:text-[#18181B]">
             <X className="w-4 h-4" />
           </button>
         </div>
       )}
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm h-fit">
-          <h2 className="text-base font-bold text-gray-900 mb-3 flex items-center">
-            <Plus className="w-4 h-4 mr-1.5 text-emerald-600" /> Tambah Cabang Toko
+        <div className="bg-white p-5 rounded-xl border border-[#E5E7EB] h-fit">
+          <h2 className="text-base font-bold text-[#18181B] mb-3 flex items-center">
+            <Plus className="w-4 h-4 mr-1.5 text-[#15803D]" /> Tambah Cabang Toko
           </h2>
           <form onSubmit={handleCreate} className="space-y-3">
             <div>
-              <label className="block text-xs font-semibold uppercase text-gray-700">Nama Toko *</label>
+              <label className="block text-xs font-semibold uppercase text-[#18181B]">Nama Toko *</label>
               <input
                 type="text"
                 required
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
                 placeholder="Contoh: Cabang Dago, Cabang Sudirman"
-                className="mt-1 block w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-emerald-500 focus:border-emerald-500"
+                className="mt-1 block w-full px-3 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B]"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold uppercase text-gray-700">Alamat Fisik</label>
+              <label className="block text-xs font-semibold uppercase text-[#18181B]">Alamat Fisik</label>
               <textarea
                 value={form.address}
                 onChange={(e) => setForm({ ...form, address: e.target.value })}
                 placeholder="Jl. Merdeka No. 10..."
                 rows={2}
-                className="mt-1 block w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-emerald-500 focus:border-emerald-500"
+                className="mt-1 block w-full px-3 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B]"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold uppercase text-gray-700">No. Telepon</label>
+              <label className="block text-xs font-semibold uppercase text-[#18181B]">No. Telepon</label>
               <input
                 type="text"
                 value={form.phone}
                 onChange={(e) => setForm({ ...form, phone: e.target.value })}
                 placeholder="08123456789"
-                className="mt-1 block w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-emerald-500 focus:border-emerald-500"
+                className="mt-1 block w-full px-3 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B]"
               />
             </div>
             <button
               type="submit"
-              className="w-full py-2 px-4 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-semibold shadow-sm transition-colors"
+              className="w-full py-2.5 px-4 bg-[#18181B] hover:bg-[#27272A] text-white rounded-xl text-sm font-semibold transition-colors"
             >
               Simpan Cabang
             </button>
@@ -154,31 +156,31 @@ export const StorePage: React.FC = () => {
             ))
           ) : (
             stores.map((s) => (
-              <div key={s.id} className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm relative">
+              <div key={s.id} className="bg-white p-5 rounded-xl border border-[#E5E7EB] relative">
                 {s.is_default && (
-                  <span className="absolute top-4 right-4 px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-100 text-emerald-800">
+                  <span className="absolute top-4 right-4 px-2.5 py-0.5 text-[10px] font-bold rounded-full bg-[#F0FDF4] text-[#15803D] border border-[#BBF7D0]">
                     GERAI UTAMA
                   </span>
                 )}
-                <div className="flex items-center space-x-2 text-emerald-700 font-bold text-base mb-2">
-                  <Store className="w-5 h-5" />
+                <div className="flex items-center space-x-2 text-[#18181B] font-bold text-base mb-2">
+                  <Store className="w-5 h-5 text-[#15803D]" />
                   <span>{s.name}</span>
                 </div>
                 {s.address && (
-                  <div className="flex items-start text-xs text-gray-500 mb-1">
-                    <MapPin className="w-3.5 h-3.5 mr-1 mt-0.5 flex-shrink-0 text-gray-400" />
+                  <div className="flex items-start text-xs text-[#71717A] mb-1">
+                    <MapPin className="w-3.5 h-3.5 mr-1 mt-0.5 flex-shrink-0 text-[#71717A]" />
                     <span>{s.address}</span>
                   </div>
                 )}
                 {s.phone && (
-                  <div className="flex items-center text-xs text-gray-500 mb-2">
-                    <Phone className="w-3.5 h-3.5 mr-1 flex-shrink-0 text-gray-400" />
+                  <div className="flex items-center text-xs text-[#71717A] mb-2 tabular-nums">
+                    <Phone className="w-3.5 h-3.5 mr-1 flex-shrink-0 text-[#71717A]" />
                     <span>{s.phone}</span>
                   </div>
                 )}
-                <div className="mt-4 pt-3 border-t border-gray-100 flex items-center justify-between text-xs text-gray-500">
-                  <span>{s.staff_count} kasir bertugas</span>
-                  <span className="text-[11px] text-gray-400">
+                <div className="mt-4 pt-3 border-t border-[#E5E7EB] flex items-center justify-between text-xs text-[#71717A]">
+                  <span className="tabular-nums">{s.staff_count} kasir bertugas</span>
+                  <span className="text-[11px] text-[#71717A] tabular-nums">
                     Dibuat: {new Date(s.created_at).toLocaleDateString('id-ID')}
                   </span>
                 </div>
@@ -186,7 +188,7 @@ export const StorePage: React.FC = () => {
                   type="button"
                   onClick={() => handleGeneratePairingCode(s)}
                   disabled={pairingLoadingId === s.id}
-                  className="mt-3 w-full inline-flex items-center justify-center px-3 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg text-xs font-semibold transition-colors disabled:opacity-50"
+                  className="mt-3 w-full inline-flex items-center justify-center px-3 py-2 bg-[#F0FDF4] hover:bg-[#DCFCE7] text-[#15803D] border border-[#BBF7D0] rounded-xl text-xs font-semibold transition-colors disabled:opacity-50"
                 >
                   <QrCode className="w-4 h-4 mr-1.5" />
                   {pairingLoadingId === s.id ? 'Membuat Kode...' : 'Buat Kode Pairing Kasir'}
