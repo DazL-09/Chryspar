@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { AlertCircle, CheckCircle, ShieldAlert, Trash2, UserCog, Building2, Save } from 'lucide-react';
+import { AlertCircle, CheckCircle, ShieldAlert, Trash2, UserCog, Building2, Save, Upload } from 'lucide-react';
 import api from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { Button } from '@/components/ui/button';
@@ -21,6 +21,7 @@ export const AccountSettingsPage: React.FC = () => {
   const [avatarUrl, setAvatarUrl] = useState(user?.avatar_url || '');
   const [companyName, setCompanyName] = useState(company?.name || '');
   const [saving, setSaving] = useState(false);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
@@ -35,6 +36,54 @@ export const AccountSettingsPage: React.FC = () => {
 
   const isOwner = user?.role === 'OWNER';
   const canConfirmDelete = confirmText.trim() === 'HAPUS';
+
+  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!['image/png', 'image/jpeg', 'image/jpg', 'image/webp'].includes(file.type)) {
+      setMessage({ type: 'error', text: 'Format avatar harus PNG, JPEG, atau WebP.' });
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setMessage({ type: 'error', text: 'Ukuran avatar maksimal 5 MB.' });
+      return;
+    }
+
+    setUploadingAvatar(true);
+    setMessage(null);
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('Gagal membaca file gambar'));
+        reader.readAsDataURL(file);
+      });
+
+      const uploadRes = await api.post('/media/upload', {
+        folder: 'avatars',
+        file_name: file.name,
+        content_type: file.type || 'image/png',
+        data_base64: dataUrl,
+      });
+
+      const uploadedUrl = uploadRes.data?.data?.image_url;
+      if (uploadRes.data?.success && uploadedUrl) {
+        setAvatarUrl(uploadedUrl);
+        const patchRes = await api.patch('/auth/me', { avatar_url: uploadedUrl });
+        if (patchRes.data?.success) {
+          await refreshProfile();
+          setMessage({ type: 'success', text: 'Foto avatar berhasil diunggah dan disimpan.' });
+        }
+      }
+    } catch (err: any) {
+      setMessage({
+        type: 'error',
+        text: err.response?.data?.message || 'Gagal mengunggah avatar.',
+      });
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -146,13 +195,39 @@ export const AccountSettingsPage: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">URL Avatar (Opsional)</label>
-              <Input
-                type="url"
-                value={avatarUrl}
-                onChange={(e) => setAvatarUrl(e.target.value)}
-                placeholder="https://example.com/avatar.png"
-              />
+              <label className="block text-sm font-medium text-gray-700 mb-1">Foto Avatar (Opsional)</label>
+              <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                {avatarUrl ? (
+                  <img
+                    src={avatarUrl}
+                    alt={name || 'Avatar'}
+                    className="w-12 h-12 rounded-full object-cover border border-gray-200 flex-shrink-0"
+                  />
+                ) : (
+                  <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center font-semibold text-sm flex-shrink-0">
+                    {(name || user?.email || 'U').slice(0, 2).toUpperCase()}
+                  </div>
+                )}
+                <div className="flex-1 flex flex-col sm:flex-row gap-2">
+                  <Input
+                    type="text"
+                    value={avatarUrl}
+                    onChange={(e) => setAvatarUrl(e.target.value)}
+                    placeholder="https://example.com/avatar.png atau /uploads/avatars/..."
+                  />
+                  <label className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md cursor-pointer hover:bg-gray-50 flex-shrink-0">
+                    <Upload className="w-4 h-4" />
+                    <span>{uploadingAvatar ? 'Mengunggah...' : 'Unggah Foto'}</span>
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      className="hidden"
+                      disabled={uploadingAvatar}
+                      onChange={handleAvatarUpload}
+                    />
+                  </label>
+                </div>
+              </div>
             </div>
 
             <div>

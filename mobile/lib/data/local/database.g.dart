@@ -1433,6 +1433,17 @@ class $LocalOrdersTable extends LocalOrders
     type: DriftSqlType.bigInt,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _qrisProofUrlMeta = const VerificationMeta(
+    'qrisProofUrl',
+  );
+  @override
+  late final GeneratedColumn<String> qrisProofUrl = GeneratedColumn<String>(
+    'qris_proof_url',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -1468,6 +1479,7 @@ class $LocalOrdersTable extends LocalOrders
     paymentMethod,
     paymentAmount,
     changeAmount,
+    qrisProofUrl,
     createdAt,
     isSynced,
   ];
@@ -1549,6 +1561,15 @@ class $LocalOrdersTable extends LocalOrders
         ),
       );
     }
+    if (data.containsKey('qris_proof_url')) {
+      context.handle(
+        _qrisProofUrlMeta,
+        qrisProofUrl.isAcceptableOrUnknown(
+          data['qris_proof_url']!,
+          _qrisProofUrlMeta,
+        ),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -1600,6 +1621,10 @@ class $LocalOrdersTable extends LocalOrders
         DriftSqlType.bigInt,
         data['${effectivePrefix}change_amount'],
       ),
+      qrisProofUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}qris_proof_url'],
+      ),
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -1625,6 +1650,7 @@ class LocalOrder extends DataClass implements Insertable<LocalOrder> {
   final String paymentMethod;
   final BigInt paymentAmount;
   final BigInt? changeAmount;
+  final String? qrisProofUrl;
   final DateTime createdAt;
   final bool isSynced;
   const LocalOrder({
@@ -1635,6 +1661,7 @@ class LocalOrder extends DataClass implements Insertable<LocalOrder> {
     required this.paymentMethod,
     required this.paymentAmount,
     this.changeAmount,
+    this.qrisProofUrl,
     required this.createdAt,
     required this.isSynced,
   });
@@ -1649,6 +1676,9 @@ class LocalOrder extends DataClass implements Insertable<LocalOrder> {
     map['payment_amount'] = Variable<BigInt>(paymentAmount);
     if (!nullToAbsent || changeAmount != null) {
       map['change_amount'] = Variable<BigInt>(changeAmount);
+    }
+    if (!nullToAbsent || qrisProofUrl != null) {
+      map['qris_proof_url'] = Variable<String>(qrisProofUrl);
     }
     map['created_at'] = Variable<DateTime>(createdAt);
     map['is_synced'] = Variable<bool>(isSynced);
@@ -1666,6 +1696,9 @@ class LocalOrder extends DataClass implements Insertable<LocalOrder> {
       changeAmount: changeAmount == null && nullToAbsent
           ? const Value.absent()
           : Value(changeAmount),
+      qrisProofUrl: qrisProofUrl == null && nullToAbsent
+          ? const Value.absent()
+          : Value(qrisProofUrl),
       createdAt: Value(createdAt),
       isSynced: Value(isSynced),
     );
@@ -1684,6 +1717,7 @@ class LocalOrder extends DataClass implements Insertable<LocalOrder> {
       paymentMethod: serializer.fromJson<String>(json['paymentMethod']),
       paymentAmount: serializer.fromJson<BigInt>(json['paymentAmount']),
       changeAmount: serializer.fromJson<BigInt?>(json['changeAmount']),
+      qrisProofUrl: serializer.fromJson<String?>(json['qrisProofUrl']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       isSynced: serializer.fromJson<bool>(json['isSynced']),
     );
@@ -1699,6 +1733,7 @@ class LocalOrder extends DataClass implements Insertable<LocalOrder> {
       'paymentMethod': serializer.toJson<String>(paymentMethod),
       'paymentAmount': serializer.toJson<BigInt>(paymentAmount),
       'changeAmount': serializer.toJson<BigInt?>(changeAmount),
+      'qrisProofUrl': serializer.toJson<String?>(qrisProofUrl),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'isSynced': serializer.toJson<bool>(isSynced),
     };
@@ -1712,6 +1747,7 @@ class LocalOrder extends DataClass implements Insertable<LocalOrder> {
     String? paymentMethod,
     BigInt? paymentAmount,
     Value<BigInt?> changeAmount = const Value.absent(),
+    Value<String?> qrisProofUrl = const Value.absent(),
     DateTime? createdAt,
     bool? isSynced,
   }) => LocalOrder(
@@ -1722,6 +1758,7 @@ class LocalOrder extends DataClass implements Insertable<LocalOrder> {
     paymentMethod: paymentMethod ?? this.paymentMethod,
     paymentAmount: paymentAmount ?? this.paymentAmount,
     changeAmount: changeAmount.present ? changeAmount.value : this.changeAmount,
+    qrisProofUrl: qrisProofUrl.present ? qrisProofUrl.value : this.qrisProofUrl,
     createdAt: createdAt ?? this.createdAt,
     isSynced: isSynced ?? this.isSynced,
   );
@@ -1744,6 +1781,9 @@ class LocalOrder extends DataClass implements Insertable<LocalOrder> {
       changeAmount: data.changeAmount.present
           ? data.changeAmount.value
           : this.changeAmount,
+      qrisProofUrl: data.qrisProofUrl.present
+          ? data.qrisProofUrl.value
+          : this.qrisProofUrl,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       isSynced: data.isSynced.present ? data.isSynced.value : this.isSynced,
     );
@@ -1759,6 +1799,7 @@ class LocalOrder extends DataClass implements Insertable<LocalOrder> {
           ..write('paymentMethod: $paymentMethod, ')
           ..write('paymentAmount: $paymentAmount, ')
           ..write('changeAmount: $changeAmount, ')
+          ..write('qrisProofUrl: $qrisProofUrl, ')
           ..write('createdAt: $createdAt, ')
           ..write('isSynced: $isSynced')
           ..write(')'))
@@ -1774,6 +1815,7 @@ class LocalOrder extends DataClass implements Insertable<LocalOrder> {
     paymentMethod,
     paymentAmount,
     changeAmount,
+    qrisProofUrl,
     createdAt,
     isSynced,
   );
@@ -1788,6 +1830,7 @@ class LocalOrder extends DataClass implements Insertable<LocalOrder> {
           other.paymentMethod == this.paymentMethod &&
           other.paymentAmount == this.paymentAmount &&
           other.changeAmount == this.changeAmount &&
+          other.qrisProofUrl == this.qrisProofUrl &&
           other.createdAt == this.createdAt &&
           other.isSynced == this.isSynced);
 }
@@ -1800,6 +1843,7 @@ class LocalOrdersCompanion extends UpdateCompanion<LocalOrder> {
   final Value<String> paymentMethod;
   final Value<BigInt> paymentAmount;
   final Value<BigInt?> changeAmount;
+  final Value<String?> qrisProofUrl;
   final Value<DateTime> createdAt;
   final Value<bool> isSynced;
   final Value<int> rowid;
@@ -1811,6 +1855,7 @@ class LocalOrdersCompanion extends UpdateCompanion<LocalOrder> {
     this.paymentMethod = const Value.absent(),
     this.paymentAmount = const Value.absent(),
     this.changeAmount = const Value.absent(),
+    this.qrisProofUrl = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.isSynced = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -1823,6 +1868,7 @@ class LocalOrdersCompanion extends UpdateCompanion<LocalOrder> {
     required String paymentMethod,
     required BigInt paymentAmount,
     this.changeAmount = const Value.absent(),
+    this.qrisProofUrl = const Value.absent(),
     required DateTime createdAt,
     this.isSynced = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -1841,6 +1887,7 @@ class LocalOrdersCompanion extends UpdateCompanion<LocalOrder> {
     Expression<String>? paymentMethod,
     Expression<BigInt>? paymentAmount,
     Expression<BigInt>? changeAmount,
+    Expression<String>? qrisProofUrl,
     Expression<DateTime>? createdAt,
     Expression<bool>? isSynced,
     Expression<int>? rowid,
@@ -1853,6 +1900,7 @@ class LocalOrdersCompanion extends UpdateCompanion<LocalOrder> {
       if (paymentMethod != null) 'payment_method': paymentMethod,
       if (paymentAmount != null) 'payment_amount': paymentAmount,
       if (changeAmount != null) 'change_amount': changeAmount,
+      if (qrisProofUrl != null) 'qris_proof_url': qrisProofUrl,
       if (createdAt != null) 'created_at': createdAt,
       if (isSynced != null) 'is_synced': isSynced,
       if (rowid != null) 'rowid': rowid,
@@ -1867,6 +1915,7 @@ class LocalOrdersCompanion extends UpdateCompanion<LocalOrder> {
     Value<String>? paymentMethod,
     Value<BigInt>? paymentAmount,
     Value<BigInt?>? changeAmount,
+    Value<String?>? qrisProofUrl,
     Value<DateTime>? createdAt,
     Value<bool>? isSynced,
     Value<int>? rowid,
@@ -1879,6 +1928,7 @@ class LocalOrdersCompanion extends UpdateCompanion<LocalOrder> {
       paymentMethod: paymentMethod ?? this.paymentMethod,
       paymentAmount: paymentAmount ?? this.paymentAmount,
       changeAmount: changeAmount ?? this.changeAmount,
+      qrisProofUrl: qrisProofUrl ?? this.qrisProofUrl,
       createdAt: createdAt ?? this.createdAt,
       isSynced: isSynced ?? this.isSynced,
       rowid: rowid ?? this.rowid,
@@ -1909,6 +1959,9 @@ class LocalOrdersCompanion extends UpdateCompanion<LocalOrder> {
     if (changeAmount.present) {
       map['change_amount'] = Variable<BigInt>(changeAmount.value);
     }
+    if (qrisProofUrl.present) {
+      map['qris_proof_url'] = Variable<String>(qrisProofUrl.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -1931,6 +1984,7 @@ class LocalOrdersCompanion extends UpdateCompanion<LocalOrder> {
           ..write('paymentMethod: $paymentMethod, ')
           ..write('paymentAmount: $paymentAmount, ')
           ..write('changeAmount: $changeAmount, ')
+          ..write('qrisProofUrl: $qrisProofUrl, ')
           ..write('createdAt: $createdAt, ')
           ..write('isSynced: $isSynced, ')
           ..write('rowid: $rowid')
@@ -3638,6 +3692,7 @@ typedef $$LocalOrdersTableCreateCompanionBuilder =
       required String paymentMethod,
       required BigInt paymentAmount,
       Value<BigInt?> changeAmount,
+      Value<String?> qrisProofUrl,
       required DateTime createdAt,
       Value<bool> isSynced,
       Value<int> rowid,
@@ -3651,6 +3706,7 @@ typedef $$LocalOrdersTableUpdateCompanionBuilder =
       Value<String> paymentMethod,
       Value<BigInt> paymentAmount,
       Value<BigInt?> changeAmount,
+      Value<String?> qrisProofUrl,
       Value<DateTime> createdAt,
       Value<bool> isSynced,
       Value<int> rowid,
@@ -3722,6 +3778,11 @@ class $$LocalOrdersTableFilterComposer
 
   ColumnFilters<BigInt> get changeAmount => $composableBuilder(
     column: $table.changeAmount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get qrisProofUrl => $composableBuilder(
+    column: $table.qrisProofUrl,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -3805,6 +3866,11 @@ class $$LocalOrdersTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get qrisProofUrl => $composableBuilder(
+    column: $table.qrisProofUrl,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -3853,6 +3919,11 @@ class $$LocalOrdersTableAnnotationComposer
 
   GeneratedColumn<BigInt> get changeAmount => $composableBuilder(
     column: $table.changeAmount,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get qrisProofUrl => $composableBuilder(
+    column: $table.qrisProofUrl,
     builder: (column) => column,
   );
 
@@ -3923,6 +3994,7 @@ class $$LocalOrdersTableTableManager
                 Value<String> paymentMethod = const Value.absent(),
                 Value<BigInt> paymentAmount = const Value.absent(),
                 Value<BigInt?> changeAmount = const Value.absent(),
+                Value<String?> qrisProofUrl = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<bool> isSynced = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -3934,6 +4006,7 @@ class $$LocalOrdersTableTableManager
                 paymentMethod: paymentMethod,
                 paymentAmount: paymentAmount,
                 changeAmount: changeAmount,
+                qrisProofUrl: qrisProofUrl,
                 createdAt: createdAt,
                 isSynced: isSynced,
                 rowid: rowid,
@@ -3947,6 +4020,7 @@ class $$LocalOrdersTableTableManager
                 required String paymentMethod,
                 required BigInt paymentAmount,
                 Value<BigInt?> changeAmount = const Value.absent(),
+                Value<String?> qrisProofUrl = const Value.absent(),
                 required DateTime createdAt,
                 Value<bool> isSynced = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -3958,6 +4032,7 @@ class $$LocalOrdersTableTableManager
                 paymentMethod: paymentMethod,
                 paymentAmount: paymentAmount,
                 changeAmount: changeAmount,
+                qrisProofUrl: qrisProofUrl,
                 createdAt: createdAt,
                 isSynced: isSynced,
                 rowid: rowid,

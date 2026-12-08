@@ -239,6 +239,7 @@ CREATE TABLE IF NOT EXISTS orders (
     change_amount BIGINT NOT NULL DEFAULT 0,
     status VARCHAR(50) NOT NULL DEFAULT 'COMPLETED' CONSTRAINT orders_status_check CHECK (status IN ('COMPLETED', 'VOIDED')),
     needs_review BOOLEAN NOT NULL DEFAULT false,
+    qris_proof_url TEXT,
     void_reason TEXT,
     void_by UUID REFERENCES users(id),
     void_at TIMESTAMPTZ,
@@ -246,6 +247,7 @@ CREATE TABLE IF NOT EXISTS orders (
 );
 
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS device_id UUID REFERENCES devices(id) ON DELETE SET NULL;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS qris_proof_url TEXT;
 
 DO $$
 BEGIN

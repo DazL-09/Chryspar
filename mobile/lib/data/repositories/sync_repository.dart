@@ -42,6 +42,41 @@ class SyncRepository {
   /// Generate UUID v4 locally (ADR-006)
   String generateUUID() => _uuid.v4();
 
+  /// Upload optional QRIS payment proof to POST /api/v1/media/upload
+  Future<String?> uploadQrisProof({
+    required String token,
+    String? deviceFingerprint,
+    required String fileName,
+    required String contentType,
+    required String dataBase64,
+  }) async {
+    try {
+      final response = await dio.post(
+        '$baseUrl${ApiConstants.mediaUpload}',
+        data: {
+          'folder': 'qris-proofs',
+          'file_name': fileName,
+          'content_type': contentType,
+          'data_base64': dataBase64,
+        },
+        options: Options(
+          headers: {
+            'Content-Type': 'application/json',
+            if (token.isNotEmpty) 'Authorization': 'Bearer $token',
+            if (deviceFingerprint != null && deviceFingerprint.isNotEmpty)
+              'X-Device-Fingerprint': deviceFingerprint,
+          },
+        ),
+      );
+      if (response.data is Map && response.data['success'] == true) {
+        return response.data['data']?['image_url'] as String?;
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Enqueue and save a Shift locally (ADR-007)
   Future<void> saveAndEnqueueShift({
     required String shiftId,
@@ -102,6 +137,7 @@ class SyncRepository {
     required String paymentMethod,
     required BigInt paymentAmount,
     required BigInt changeAmount,
+    String? qrisProofUrl,
     required DateTime createdAt,
     required List<Map<String, dynamic>> items,
   }) async {
@@ -116,6 +152,7 @@ class SyncRepository {
               paymentMethod: paymentMethod,
               paymentAmount: paymentAmount,
               changeAmount: Value(changeAmount),
+              qrisProofUrl: Value(qrisProofUrl),
               createdAt: createdAt,
               isSynced: const Value(false),
             ),
@@ -150,6 +187,8 @@ class SyncRepository {
         'payment_method': paymentMethod,
         'payment_amount': paymentAmount.toInt(),
         'change_amount': changeAmount.toInt(),
+        if (qrisProofUrl != null && qrisProofUrl.isNotEmpty)
+          'qris_proof_url': qrisProofUrl,
         'created_at_client': createdAt.toIso8601String(),
         'items': items
             .map((i) => {
