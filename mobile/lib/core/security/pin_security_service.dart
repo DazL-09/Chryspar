@@ -169,6 +169,14 @@ class PinSecurityService {
     await _delete(_keyDeviceToken);
   }
 
+  /// Forget the tenant-bound caches when the terminal pairs to a different
+  /// business or outlet. The terminal's own identity — fingerprint, server URL
+  /// and session token — stays, because the new pairing reuses the same device.
+  Future<void> clearTenantData() async {
+    await _delete(_keyStoreInfo);
+    await _delete(_keyCashiers);
+  }
+
   /// Clear everything cached for this terminal on tenant switch or deactivation
   Future<void> clearTerminalData() async {
     if (_inMemory != null) {

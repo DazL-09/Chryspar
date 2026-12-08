@@ -128,6 +128,12 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     final store = stores.firstWhere((s) => s['id'] == storeId, orElse: () => stores.first);
     final company = meData['company'] as Map<String, dynamic>;
 
+    // Drop the previous tenant's caches before a different business is bound
+    await ref.read(terminalPairingProvider).discardPreviousTenant(
+          storeId: store['id'] as String,
+          companyName: company['name'] as String,
+        );
+
     final pinSecurity = ref.read(pinSecurityProvider);
     final deviceFingerprint = await pinSecurity.getOrCreateDeviceFingerprint();
 
