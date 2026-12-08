@@ -4,7 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/security/pin_security_service.dart';
 import 'core/theme/app_theme.dart';
 import 'presentation/providers/app_providers.dart';
-import 'presentation/screens/splash_screen.dart';
+import 'presentation/screens/pair_device_screen.dart';
+import 'presentation/screens/pin_lock_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -41,11 +42,12 @@ class ChrysparMobileApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // Keep connectivity-aware SyncWorker active across app lifecycle
     ref.watch(syncWorkerProvider);
+    final paired = ref.watch(terminalIdentityProvider).isPaired;
     return MaterialApp(
       title: 'Chryspar Mobile POS',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
-      home: const SplashScreen(),
+      home: paired ? const PinLockScreen() : const PairDeviceScreen(),
     );
   }
 }

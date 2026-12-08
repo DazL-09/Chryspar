@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import api from '../api/client';
-import { Store, Plus, CheckCircle, AlertCircle, X, MapPin, Phone, QrCode, Copy, Clock } from 'lucide-react';
+import { Store, Plus, CheckCircle, AlertCircle, X, MapPin, Phone, QrCode } from 'lucide-react';
+import { PairingCodeModal, PairingCodeData } from '../components/PairingCodeModal';
 
 interface StoreItem {
   id: string;
@@ -17,28 +18,8 @@ export const StorePage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [form, setForm] = useState({ name: '', address: '', phone: '' });
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-  const [pairingModal, setPairingModal] = useState<{
-    storeName: string;
-    code: string;
-    expires_at: string;
-    qr_payload: string;
-  } | null>(null);
+  const [pairingModal, setPairingModal] = useState<PairingCodeData | null>(null);
   const [pairingLoadingId, setPairingLoadingId] = useState<string | null>(null);
-  const [countdownSec, setCountdownSec] = useState<number>(0);
-
-  useEffect(() => {
-    if (!pairingModal) {
-      setCountdownSec(0);
-      return;
-    }
-    const updateCountdown = () => {
-      const diff = Math.max(0, Math.floor((new Date(pairingModal.expires_at).getTime() - Date.now()) / 1000));
-      setCountdownSec(diff);
-    };
-    updateCountdown();
-    const timer = setInterval(updateCountdown, 1000);
-    return () => clearInterval(timer);
-  }, [pairingModal]);
 
   const handleGeneratePairingCode = async (store: StoreItem) => {
     try {
@@ -213,54 +194,7 @@ export const StorePage: React.FC = () => {
         </div>
       </div>
 
-      {pairingModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
-              <div>
-                <h2 className="text-base font-bold text-gray-900">Kode Pairing Kasir</h2>
-                <p className="text-xs text-gray-500">{pairingModal.storeName}</p>
-              </div>
-              <button onClick={() => setPairingModal(null)} className="text-gray-400 hover:text-gray-600">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="flex flex-col items-center space-y-3 py-2">
-              <img
-                src={`https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(pairingModal.qr_payload)}`}
-                alt="QR Pairing Kasir"
-                className="w-44 h-44 rounded-xl border border-gray-200 p-2 bg-white"
-              />
-              <div className="text-center">
-                <p className="text-[11px] uppercase tracking-wider text-gray-400 font-semibold">Kode 6-Digit</p>
-                <div className="flex items-center justify-center space-x-2 mt-1">
-                  <span className="text-3xl font-mono font-bold tracking-[0.25em] text-gray-900">
-                    {pairingModal.code}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => navigator.clipboard?.writeText(pairingModal.code)}
-                    title="Salin Kode"
-                    className="p-1.5 text-gray-500 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg"
-                  >
-                    <Copy className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-              <div className="inline-flex items-center px-3 py-1 rounded-full bg-amber-50 text-amber-800 text-xs font-semibold">
-                <Clock className="w-3.5 h-3.5 mr-1.5" />
-                {countdownSec > 0
-                  ? `Berlaku ${Math.floor(countdownSec / 60)}:${String(countdownSec % 60).padStart(2, '0')}`
-                  : 'Kode kedaluwarsa'}
-              </div>
-              <p className="text-xs text-center text-gray-500">
-                Kode ini hanya berlaku satu kali. Scan QR atau masukkan 6 digit di aplikasi POS kasir.
-              </p>
-            </div>
-          </div>
-        </div>
-      )}
+      <PairingCodeModal data={pairingModal} onClose={() => setPairingModal(null)} />
     </div>
   );
 };

@@ -13,7 +13,9 @@ import {
   Edit2,
   UserX,
   Unlock,
+  QrCode,
 } from 'lucide-react';
+import { PairingCodeModal, PairingCodeData } from '../components/PairingCodeModal';
 
 interface StaffUser {
   id: string;
@@ -65,6 +67,9 @@ export const StaffPage: React.FC = () => {
   });
 
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [pairingStoreId, setPairingStoreId] = useState<string>('');
+  const [pairingModal, setPairingModal] = useState<PairingCodeData | null>(null);
+  const [pairingLoading, setPairingLoading] = useState(false);
 
   const fetchStaff = async () => {
     try {
@@ -85,6 +90,9 @@ export const StaffPage: React.FC = () => {
       const res = await api.get('/stores');
       if (res.data.success) {
         setStores(res.data.data);
+        if (res.data.data.length > 0 && !pairingStoreId) {
+          setPairingStoreId(res.data.data[0].id);
+        }
       }
     } catch (err) {
       console.error('Error fetching stores:', err);
@@ -95,6 +103,34 @@ export const StaffPage: React.FC = () => {
     fetchStaff();
     fetchStores();
   }, []);
+
+  const handleGeneratePairingCode = async () => {
+    const targetStoreId = pairingStoreId || stores[0]?.id;
+    if (!targetStoreId) {
+      setMessage({ type: 'error', text: 'Belum ada Store aktif untuk pairing perangkat.' });
+      return;
+    }
+    try {
+      setPairingLoading(true);
+      const res = await api.post('/devices/pairing-codes', { store_id: targetStoreId });
+      if (res.data.success) {
+        const storeName = stores.find((s) => s.id === targetStoreId)?.name || 'Store';
+        setPairingModal({
+          storeName,
+          code: res.data.data.code,
+          expires_at: res.data.data.expires_at,
+          qr_payload: res.data.data.qr_payload,
+        });
+      }
+    } catch (err: any) {
+      setMessage({
+        type: 'error',
+        text: err.response?.data?.message || 'Gagal membuat kode pairing kasir.',
+      });
+    } finally {
+      setPairingLoading(false);
+    }
+  };
 
   const handleOpenAdd = () => {
     setForm({
@@ -207,13 +243,37 @@ export const StaffPage: React.FC = () => {
             Daftarkan staf kasir dengan PIN 6-digit untuk otentikasi login pada aplikasi kasir Android / POS terminal.
           </p>
         </div>
-        <button
-          onClick={handleOpenAdd}
-          className="inline-flex items-center justify-center px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm rounded-lg shadow-sm transition-colors"
-        >
-          <UserPlus className="w-4 h-4 mr-2" />
-          Tambah Kasir / Staf Baru
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {stores.length > 1 && (
+            <select
+              value={pairingStoreId || stores[0]?.id || ''}
+              onChange={(e) => setPairingStoreId(e.target.value)}
+              className="px-3 py-2.5 border border-gray-300 rounded-lg text-sm bg-white text-gray-700"
+            >
+              {stores.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          )}
+          <button
+            type="button"
+            onClick={handleGeneratePairingCode}
+            disabled={pairingLoading || stores.length === 0}
+            className="inline-flex items-center justify-center px-4 py-2.5 bg-slate-800 hover:bg-slate-900 text-white font-semibold text-sm rounded-lg shadow-sm transition-colors disabled:opacity-50"
+          >
+            <QrCode className="w-4 h-4 mr-2" />
+            {pairingLoading ? 'Membuat Kode...' : 'Kode Pairing & QR'}
+          </button>
+          <button
+            onClick={handleOpenAdd}
+            className="inline-flex items-center justify-center px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm rounded-lg shadow-sm transition-colors"
+          >
+            <UserPlus className="w-4 h-4 mr-2" />
+            Tambah Kasir / Staf Baru
+          </button>
+        </div>
       </div>
 
       {/* Alert Notification */}
@@ -556,6 +616,8 @@ export const StaffPage: React.FC = () => {
           </div>
         </div>
       )}
+
+      <PairingCodeModal data={pairingModal} onClose={() => setPairingModal(null)} />
     </div>
   );
 };
