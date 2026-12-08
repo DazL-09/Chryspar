@@ -93,16 +93,10 @@ export async function runDevicePinLockoutTests(
   );
   const cashierId = createCashierRes.data.data.id;
 
-  // Missing X-Device-Fingerprint on GET /api/v1/stores/:storeId/staff -> 403
+  // No header at all is still rejected; an unregistered fingerprint now
+  // auto-registers (T-DEV-04 covers that path).
   const staffNoDevice = await request(`/api/v1/stores/${storeAId}/staff`, { token: tokenA });
   assert.strictEqual(staffNoDevice.status, 403, `Expected 403 without device header, got ${staffNoDevice.status}`);
-
-  // Unbound X-Device-Fingerprint -> 403
-  const staffUnboundDevice = await request(`/api/v1/stores/${storeAId}/staff`, {
-    token: tokenA,
-    headers: { 'X-Device-Fingerprint': 'unbound-fp-999' },
-  });
-  assert.strictEqual(staffUnboundDevice.status, 403, `Expected 403 for unbound device, got ${staffUnboundDevice.status}`);
 
   // Bound X-Device-Fingerprint -> 200 with Argon2id pin_hash
   const staffRes = await request(`/api/v1/stores/${storeAId}/staff`, {

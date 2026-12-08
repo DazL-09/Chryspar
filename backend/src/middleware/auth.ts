@@ -174,8 +174,53 @@ export function requireRole(allowedRoles: string[]) {
 }
 
 /**
+ * Registers a POS terminal from the verified claims on its first authenticated
+ * OWNER/MANAGER request (ADR-0003). Returns the device row, or null when the
+ * claims name no store or another request won the concurrent insert.
+ */
+async function registerDeviceFromClaims(req: Request, deviceFingerprint: string) {
+  if (!req.user || (req.user.role !== 'OWNER' && req.user.role !== 'MANAGER') || !req.user.storeId) {
+    return null;
+  }
+
+  const registeredBy = await pool.query(
+    'SELECT id FROM users WHERE firebase_uid = $1 AND company_id = $2 LIMIT 1',
+    [req.user.firebaseUid, req.user.companyId]
+  );
+
+  const insertRes = await pool.query(
+    `INSERT INTO devices (company_id, store_id, device_fingerprint, device_name, registered_by, is_active, last_sync_at)
+     VALUES ($1, $2, $3, $4, $5, true, NOW())
+     ON CONFLICT (company_id, device_fingerprint) DO NOTHING
+     RETURNING id, company_id, store_id, device_fingerprint, device_name, is_active`,
+    [
+      req.user.companyId,
+      req.user.storeId,
+      deviceFingerprint,
+      'POS Terminal',
+      registeredBy.rows[0]?.id ?? null,
+    ]
+  );
+
+  if (insertRes.rows.length > 0) {
+    return insertRes.rows[0];
+  }
+
+  // Lost the race: the other request inserted the row first, so reuse it.
+  const raceRes = await pool.query(
+    `SELECT id, company_id, store_id, device_fingerprint, device_name, is_active
+     FROM devices
+     WHERE company_id = $1 AND device_fingerprint = $2
+     LIMIT 1`,
+    [req.user.companyId, deviceFingerprint]
+  );
+  return raceRes.rows[0] ?? null;
+}
+
+/**
  * Verifies X-Device-Fingerprint header against active bound devices for (company_id, store_id).
- * Returns HTTP 403 if header is missing, unbound, inactive, or bound to a different store.
+ * An OWNER/MANAGER request with an unknown fingerprint registers that device from its claims.
+ * Returns HTTP 403 if header is missing, inactive, or bound to a different store.
  */
 export async function requireBoundDevice(req: Request, res: Response, next: NextFunction): Promise<void> {
   if (!req.user) {
@@ -204,7 +249,10 @@ export async function requireBoundDevice(req: Request, res: Response, next: Next
       [req.user.companyId, deviceFingerprint]
     );
 
-    if (devRes.rows.length === 0 || !devRes.rows[0].is_active) {
+    const device =
+      devRes.rows[0] ?? (await registerDeviceFromClaims(req, deviceFingerprint));
+
+    if (!device || !device.is_active) {
       res.status(403).json({
         success: false,
         code: 'DEVICE_NOT_BOUND',
@@ -213,7 +261,6 @@ export async function requireBoundDevice(req: Request, res: Response, next: Next
       return;
     }
 
-    const device = devRes.rows[0];
     const requestedStoreId =
       (typeof req.params?.storeId === 'string' ? req.params.storeId : undefined) ||
       (typeof req.query?.store_id === 'string' ? req.query.store_id : undefined) ||

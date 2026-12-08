@@ -9,6 +9,7 @@ import { runSchemaRlsTests } from './schema_rls.test';
 import { runAuthFirebaseMfaTests } from './auth_firebase_mfa.test';
 import { runCatalogSyncTests } from './catalog_sync.test';
 import { runDevicePinLockoutTests } from './device_pin_lockout.test';
+import { runDeviceAutoRegisterTests } from './device_autoregister.test';
 import { request } from './test_helper';
 
 async function main() {
@@ -36,6 +37,9 @@ async function main() {
 
     // 1b. Device Binding, Store Staff Sync, Argon2id PIN & 5-Attempt Lockout
     const deviceFingerprint = await runDevicePinLockoutTests(tokenA, storeAId, tokenB, storeBId);
+
+    // 1b2. Device auto-registration from verified claims (ADR-0003 / issue #12)
+    await runDeviceAutoRegisterTests(tokenA, storeAId, storeBId);
 
     // 1c. Catalog, Barcode & Delta Sync Tests
     await runCatalogSyncTests(tokenA, storeAId, catAId);
