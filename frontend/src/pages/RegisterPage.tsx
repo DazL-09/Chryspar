@@ -39,7 +39,7 @@ export const RegisterPage: React.FC = () => {
       }
     } catch (err: any) {
       console.error('Registration error:', err);
-      const msg = err.response?.data?.message || 'Registrasi gagal. Silakan coba kembali.';
+      const msg = err.response?.data?.message || err.message || 'Registrasi gagal. Silakan coba kembali.';
       setError(msg);
     } finally {
       setLoading(false);

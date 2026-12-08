@@ -44,7 +44,7 @@ export const LoginPage: React.FC = () => {
       }
     } catch (err: any) {
       console.error('Google Sign-In error:', err);
-      setError(err.response?.data?.message || 'Gagal masuk dengan Google.');
+      setError(err.response?.data?.message || err.message || 'Gagal masuk dengan Google.');
     } finally {
       setLoading(false);
     }
@@ -57,7 +57,7 @@ export const LoginPage: React.FC = () => {
     try {
       await completeOnboarding({ company_name: companyName, store_name: storeName });
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Gagal menyelesaikan onboarding.');
+      setError(err.response?.data?.message || err.message || 'Gagal menyelesaikan onboarding.');
     } finally {
       setLoading(false);
     }
