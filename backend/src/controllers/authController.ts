@@ -175,7 +175,7 @@ export async function verifyTotpMfa(req: Request, res: Response): Promise<void> 
     }
 
     await pool.query(
-      'UPDATE users SET mfa_enabled = true, updated_at = NOW() WHERE id = $1 AND company_id = $2',
+      'UPDATE users SET mfa_enabled = true, mfa_verified_at = NOW(), updated_at = NOW() WHERE id = $1 AND company_id = $2',
       [req.user.userId, req.user.companyId]
     );
 
@@ -263,6 +263,7 @@ export async function logout(req: Request, res: Response): Promise<void> {
     } catch {
       // Ignore if mock/legacy uid is not registered in Firebase
     }
+    await pool.query('UPDATE users SET mfa_verified_at = NULL, updated_at = NOW() WHERE id = $1', [req.user.userId]);
     await pool.query('UPDATE refresh_tokens SET revoked = true WHERE user_id = $1', [req.user.userId]);
   }
   res.json({ success: true, message: 'Logout berhasil' });

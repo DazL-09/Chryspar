@@ -22,6 +22,7 @@ export interface VerifiedFirebaseToken {
   mfaVerified?: boolean;
   userId?: string;
   signInSecondFactor?: string;
+  authTime?: number;
 }
 
 export interface FirebaseAuthService {
@@ -68,6 +69,7 @@ class ProductionFirebaseAuthService implements FirebaseAuthService {
       mfaVerified: Boolean(decoded.mfaVerified) || secondFactor === 'totp',
       userId: decoded.userId as string | undefined,
       signInSecondFactor: secondFactor,
+      authTime: typeof decoded.auth_time === 'number' ? decoded.auth_time : undefined,
     };
   }
 

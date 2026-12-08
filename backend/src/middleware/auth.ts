@@ -98,15 +98,36 @@ export async function authenticateToken(req: Request, res: Response, next: NextF
 
     let userId = decoded.userId || '';
     let userName = decoded.name || 'User';
+    let mfaVerifiedFromDb = false;
 
-    if (!userId && decoded.uid) {
-      const userRes = await pool.query(
-        'SELECT id, name FROM users WHERE firebase_uid = $1 AND company_id = $2 LIMIT 1',
-        [decoded.uid, decoded.companyId]
-      );
+    if (decoded.uid) {
+      let userRes;
+      try {
+        userRes = await pool.query(
+          'SELECT id, name, mfa_verified_at FROM users WHERE firebase_uid = $1 AND company_id = $2 LIMIT 1',
+          [decoded.uid, decoded.companyId]
+        );
+      } catch (colErr: any) {
+        if (colErr?.code === '42703') {
+          await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS mfa_verified_at TIMESTAMPTZ');
+          userRes = await pool.query(
+            'SELECT id, name, mfa_verified_at FROM users WHERE firebase_uid = $1 AND company_id = $2 LIMIT 1',
+            [decoded.uid, decoded.companyId]
+          );
+        } else {
+          throw colErr;
+        }
+      }
       if (userRes.rows.length > 0) {
-        userId = userRes.rows[0].id;
+        if (!userId) {
+          userId = userRes.rows[0].id;
+        }
         userName = userRes.rows[0].name || userName;
+        const mfaVerifiedAt = userRes.rows[0].mfa_verified_at;
+        if (mfaVerifiedAt) {
+          const verifiedSec = Math.floor(new Date(mfaVerifiedAt).getTime() / 1000);
+          mfaVerifiedFromDb = !decoded.authTime || verifiedSec >= decoded.authTime;
+        }
       }
     }
 
@@ -118,7 +139,7 @@ export async function authenticateToken(req: Request, res: Response, next: NextF
       role: decoded.role,
       email: decoded.email,
       name: userName,
-      mfaVerified: Boolean(decoded.mfaVerified),
+      mfaVerified: Boolean(decoded.mfaVerified) || mfaVerifiedFromDb,
     };
 
     next();
