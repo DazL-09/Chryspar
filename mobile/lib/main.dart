@@ -4,8 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/security/pin_security_service.dart';
 import 'core/theme/app_theme.dart';
 import 'presentation/providers/app_providers.dart';
-import 'presentation/screens/pair_device_screen.dart';
 import 'presentation/screens/pin_lock_screen.dart';
+import 'presentation/screens/sign_in_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -47,7 +47,7 @@ class ChrysparMobileApp extends ConsumerWidget {
       title: 'Chryspar Mobile POS',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
-      home: paired ? const PinLockScreen() : const PairDeviceScreen(),
+      home: paired ? const PinLockScreen() : const SignInScreen(),
     );
   }
 }

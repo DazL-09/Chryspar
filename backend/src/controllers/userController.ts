@@ -43,15 +43,16 @@ export async function createUser(req: Request, res: Response): Promise<void> {
     return;
   }
 
-  // ADR-008: Cashier requires 6-digit PIN hashed via Argon2id
+  // ADR-008: Cashier PIN is optional when pre-created (self-service PIN setup on Mobile after pairing)
   let pinHash: string | null = null;
   let pinUpdatedAt: Date | null = null;
-  if (role === 'CASHIER' || pin) {
-    if (!pin || !/^\d{6}$/.test(pin.toString().trim())) {
+  const trimmedPin = pin !== undefined && pin !== null ? pin.toString().trim() : '';
+  if (trimmedPin !== '') {
+    if (!/^\d{6}$/.test(trimmedPin)) {
       res.status(400).json({ success: false, message: 'PIN Kasir harus berupa 6 digit angka numerik' });
       return;
     }
-    pinHash = await hashPinArgon2id(pin.toString().trim());
+    pinHash = await hashPinArgon2id(trimmedPin);
     pinUpdatedAt = new Date();
   }
 
@@ -83,12 +84,16 @@ export async function createUser(req: Request, res: Response): Promise<void> {
   }
 
   try {
-    const authProvider = role === 'CASHIER' ? 'LOCAL_PIN' : 'FIREBASE';
+    const authProvider = role === 'CASHIER' && pinHash ? 'LOCAL_PIN' : 'FIREBASE';
     const result = await pool.query(
       `INSERT INTO users (company_id, store_id, firebase_uid, name, email, password_hash, pin_hash, pin_updated_at, auth_provider, role, is_active)
        VALUES (
          $1, $2,
-         CASE WHEN $8 = 'FIREBASE' THEN 'legacy-' || gen_random_uuid()::text ELSE NULL END,
+         CASE
+           WHEN $8 = 'FIREBASE' AND $7 = 'CASHIER' THEN 'pending-' || gen_random_uuid()::text
+           WHEN $8 = 'FIREBASE' THEN 'legacy-' || gen_random_uuid()::text
+           ELSE NULL
+         END,
          $3, $4, $5, $6, $9,
          $8, $7, true
        )
@@ -193,5 +198,56 @@ export async function deleteUser(req: Request, res: Response): Promise<void> {
   } catch (error: any) {
     console.error('[UserController.deleteUser] Error:', error);
     res.status(500).json({ success: false, message: 'Terjadi kesalahan internal server.' });
+  }
+}
+
+export async function setMyPin(req: Request, res: Response): Promise<void> {
+  const companyId = req.user!.companyId;
+  const rawPin = req.body?.pin !== undefined && req.body?.pin !== null ? req.body.pin.toString().trim() : '';
+
+  if (!/^\d{6}$/.test(rawPin)) {
+    res.status(400).json({ success: false, message: 'PIN harus berupa 6 digit angka numerik' });
+    return;
+  }
+
+  const targetUserId = req.device
+    ? typeof req.body?.user_id === 'string'
+      ? req.body.user_id.trim()
+      : ''
+    : req.user!.userId;
+
+  if (!targetUserId) {
+    res.status(400).json({ success: false, message: 'user_id wajib disertakan' });
+    return;
+  }
+
+  try {
+    const pinHash = await hashPinArgon2id(rawPin);
+    const result = await pool.query(
+      `UPDATE users
+       SET pin_hash = $1,
+           pin_updated_at = NOW(),
+           failed_attempts = 0,
+           cooldown_count = 0,
+           locked_until = NULL,
+           is_banned = false,
+           updated_at = NOW()
+       WHERE id = $2 AND company_id = $3 AND is_active = true
+       RETURNING id`,
+      [pinHash, targetUserId, companyId]
+    );
+
+    if (result.rows.length === 0) {
+      res.status(404).json({ success: false, message: 'Staf tidak ditemukan' });
+      return;
+    }
+
+    res.status(200).json({
+      success: true,
+      pin_set: true,
+    });
+  } catch (error: any) {
+    console.error('[UserController.setMyPin] Error:', error);
+    res.status(500).json({ success: false, message: 'Gagal menyimpan PIN staf.' });
   }
 }

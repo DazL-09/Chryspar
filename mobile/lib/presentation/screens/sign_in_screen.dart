@@ -7,6 +7,7 @@ import '../../core/constants/api_constants.dart';
 import '../../core/theme/app_theme.dart';
 import '../providers/app_providers.dart';
 import '../widgets/auth_ui.dart';
+import 'pair_device_screen.dart';
 import 'pin_lock_screen.dart';
 import 'sign_up_screen.dart';
 import 'totp_flow.dart';
@@ -90,8 +91,18 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     }
   }
 
-  /// Completes the second factor, persists the session and lands on the PIN lock.
+  /// Completes sign-in: routes unpaired devices to PairDeviceScreen, or verifies second factor for paired terminals.
   Future<void> _finishSignIn(User user) async {
+    final isPaired = ref.read(terminalIdentityProvider).isPaired;
+    if (!isPaired) {
+      if (!mounted) return;
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const PairDeviceScreen()),
+        (route) => false,
+      );
+      return;
+    }
+
     final authRepo = ref.read(firebaseAuthRepositoryProvider);
     final security = ref.read(pinSecurityProvider);
     final serverUrl = await security.getServerUrl() ?? ApiConstants.defaultBaseUrl;
@@ -143,8 +154,8 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   @override
   Widget build(BuildContext context) {
     return AuthScaffold(
-      title: 'Masuk Owner',
-      subtitle: 'Gunakan akun owner/manager. Kode TOTP diminta setelah password.',
+      title: 'Masuk Akun Chryspar',
+      subtitle: 'Masuk dengan email atau Google sebelum memasangkan perangkat POS.',
       children: [
         if (_error != null) ...[
           AuthErrorBanner(message: _error!),

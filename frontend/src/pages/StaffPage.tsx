@@ -158,8 +158,8 @@ export const StaffPage: React.FC = () => {
   const handleCreateStaff = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (form.role === 'CASHIER' && (!form.pin || !/^\d{6}$/.test(form.pin))) {
-      setMessage({ type: 'error', text: 'PIN Kasir wajib terdiri dari tepat 6 angka numerik (ADR-008).' });
+    if (form.pin && !/^\d{6}$/.test(form.pin)) {
+      setMessage({ type: 'error', text: 'PIN Kasir harus terdiri dari tepat 6 angka numerik.' });
       return;
     }
 
@@ -470,20 +470,19 @@ export const StaffPage: React.FC = () => {
 
               <div className="bg-amber-50 p-4 rounded-xl border border-amber-200">
                 <label className="block text-xs font-bold text-amber-900 uppercase">
-                  PIN Akses Kasir (Tepat 6 Digit Numerik) *
+                  PIN Akses Kasir (6 Digit Numerik — Opsional)
                 </label>
                 <input
                   type="password"
                   inputMode="numeric"
                   maxLength={6}
-                  required
                   value={form.pin}
                   onChange={(e) => setForm({ ...form, pin: e.target.value.replace(/\D/g, '') })}
                   placeholder="123456"
                   className="mt-1.5 block w-full px-3 py-2 text-base font-mono tracking-widest text-center border border-amber-300 rounded-lg focus:ring-amber-500 focus:border-amber-500 bg-white"
                 />
                 <p className="mt-1.5 text-[11px] text-amber-800">
-                  PIN ini digunakan kasir untuk membuka sesi kasir pada aplikasi mobile/tablet.
+                  Kosongkan jika kasir akan membuat PIN sendiri di aplikasi POS setelah pairing.
                 </p>
               </div>
 

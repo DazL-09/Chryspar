@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:dio/dio.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -8,6 +9,7 @@ import '../../core/theme/app_theme.dart';
 import '../providers/app_providers.dart';
 import '../widgets/auth_ui.dart';
 import 'pin_lock_screen.dart';
+import 'setup_pin_screen.dart';
 
 /// Cashier-only device pairing via 6-digit code or QR generated in Web CMS (ADR-0003).
 class PairDeviceScreen extends ConsumerStatefulWidget {
@@ -127,9 +129,24 @@ class _PairDeviceScreenState extends ConsumerState<PairDeviceScreen> {
           ? 'POS Kasir'
           : _deviceNameController.text.trim();
 
+      final pairHeaders = <String, dynamic>{
+        'X-Device-Fingerprint': fingerprint,
+      };
+      try {
+        final currentFbUser = FirebaseAuth.instance.currentUser;
+        if (currentFbUser != null) {
+          final fbIdToken = await currentFbUser.getIdToken();
+          if (fbIdToken != null && fbIdToken.isNotEmpty) {
+            pairHeaders['Authorization'] = 'Bearer $fbIdToken';
+          }
+        }
+      } catch (_) {
+        // Proceed without Firebase token if Firebase is unavailable in local dev
+      }
+
       final pairRes = await dio.post(
         '$serverUrl${ApiConstants.devicesPair}',
-        options: Options(headers: {'X-Device-Fingerprint': fingerprint}),
+        options: Options(headers: pairHeaders),
         data: {
           'code': code,
           'device_name': deviceName,
@@ -190,11 +207,31 @@ class _PairDeviceScreenState extends ConsumerState<PairDeviceScreen> {
           );
       await ref.read(terminalIdentityProvider.notifier).refresh();
 
+      final needsPinSetup = data['needs_pin_setup'] == true;
+      final currentUser = data['current_user'] is Map
+          ? Map<String, dynamic>.from(data['current_user'] as Map)
+          : null;
+
       if (!mounted) return;
-      Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => const PinLockScreen()),
-        (route) => false,
-      );
+      if (needsPinSetup && currentUser != null && currentUser['id'] is String) {
+        Navigator.of(context).pushAndRemoveUntil(
+          MaterialPageRoute(
+            builder: (_) => SetupPinScreen(
+              userId: currentUser['id'] as String,
+              userName: (currentUser['name'] as String?) ?? 'Kasir',
+              storeId: storeId,
+              storeName: (store['name'] as String?) ?? 'Toko',
+              companyName: (company['name'] as String?) ?? '',
+            ),
+          ),
+          (route) => false,
+        );
+      } else {
+        Navigator.of(context).pushAndRemoveUntil(
+          MaterialPageRoute(builder: (_) => const PinLockScreen()),
+          (route) => false,
+        );
+      }
     } on DioException catch (e) {
       if (!mounted) return;
       final body = e.response?.data;
