@@ -35,16 +35,16 @@ export const Navbar: React.FC = () => {
   }, []);
 
   return (
-    <header className="h-16 bg-white border-b border-gray-200 px-6 flex items-center justify-between sticky top-0 z-20">
+    <header className="h-16 bg-white border-b border-[#E5E7EB] px-6 flex items-center justify-between sticky top-0 z-20">
       <div className="flex items-center space-x-3">
         {/* Company & Store Tenant Badges */}
-        <Badge variant="success" className="px-3 py-1.5 rounded-lg text-sm font-medium shadow-sm">
-          <Building2 className="w-4 h-4 mr-1.5 text-emerald-600" />
+        <Badge variant="success" className="px-3 py-1.5 rounded-full text-sm font-medium">
+          <Building2 className="w-4 h-4 mr-1.5 text-[#15803D]" />
           <span className="font-semibold">{company?.name || 'Chryspar Business'}</span>
         </Badge>
 
-        <Badge variant="secondary" className="hidden sm:inline-flex px-3 py-1.5 rounded-lg text-sm font-medium text-gray-700">
-          <StoreIcon className="w-4 h-4 mr-1.5 text-gray-500" />
+        <Badge variant="secondary" className="hidden sm:inline-flex px-3 py-1.5 rounded-full text-sm font-medium text-[#18181B]">
+          <StoreIcon className="w-4 h-4 mr-1.5 text-[#71717A]" />
           <span>{store?.name || 'Toko Utama'}</span>
         </Badge>
       </div>
@@ -56,34 +56,34 @@ export const Navbar: React.FC = () => {
           onClick={() => setMenuOpen((prev) => !prev)}
           aria-expanded={menuOpen}
           aria-haspopup="menu"
-          className="flex items-center space-x-3 rounded-xl px-2.5 py-1.5 hover:bg-gray-100 transition-colors focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
+          className="flex items-center space-x-3 rounded-xl px-2.5 py-1.5 hover:bg-[#F4F4F5] transition-colors focus:outline-none focus:ring-2 focus:ring-[#18181B]/20"
         >
           <div className="hidden md:block text-right">
-            <div className="text-sm font-semibold text-gray-800">{user?.name}</div>
-            <div className="text-xs text-emerald-600 font-medium tracking-wide uppercase">{user?.role}</div>
+            <div className="text-sm font-semibold text-[#18181B]">{user?.name}</div>
+            <div className="text-xs text-[#15803D] font-medium tracking-wide uppercase">{user?.role}</div>
           </div>
           {user?.avatar_url ? (
             <img
               src={user.avatar_url}
               alt={user.name}
-              className="w-9 h-9 rounded-full object-cover border border-gray-200"
+              className="w-9 h-9 rounded-full object-cover border border-[#E5E7EB]"
             />
           ) : (
-            <div className="w-9 h-9 rounded-full bg-emerald-600 text-white flex items-center justify-center text-xs font-bold">
+            <div className="w-9 h-9 rounded-full bg-[#18181B] text-white flex items-center justify-center text-xs font-bold">
               {getInitials(user?.name)}
             </div>
           )}
-          <ChevronDown className="w-4 h-4 text-gray-400" />
+          <ChevronDown className="w-4 h-4 text-[#71717A]" />
         </button>
 
         {menuOpen && (
           <div
             role="menu"
-            className="absolute right-0 mt-2 w-56 rounded-xl bg-white border border-gray-200 shadow-lg py-1.5 z-30"
+            className="absolute right-0 mt-2 w-56 rounded-xl bg-white border border-[#E5E7EB] py-1.5 z-30"
           >
-            <div className="px-4 py-2 border-b border-gray-100 md:hidden">
-              <div className="text-sm font-semibold text-gray-800 truncate">{user?.name}</div>
-              <div className="text-xs text-emerald-600 font-medium uppercase">{user?.role}</div>
+            <div className="px-4 py-2 border-b border-[#E5E7EB] md:hidden">
+              <div className="text-sm font-semibold text-[#18181B] truncate">{user?.name}</div>
+              <div className="text-xs text-[#15803D] font-medium uppercase">{user?.role}</div>
             </div>
             <button
               type="button"
@@ -92,12 +92,12 @@ export const Navbar: React.FC = () => {
                 setMenuOpen(false);
                 navigate('/account');
               }}
-              className="w-full flex items-center px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50 transition-colors"
+              className="w-full flex items-center px-4 py-2.5 text-sm text-[#18181B] hover:bg-[#F9FAFB] transition-colors"
             >
-              <Settings className="w-4 h-4 mr-2.5 text-gray-500" />
+              <Settings className="w-4 h-4 mr-2.5 text-[#71717A]" />
               Pengaturan Akun
             </button>
-            <div className="my-1 border-t border-gray-100" />
+            <div className="my-1 border-t border-[#E5E7EB]" />
             <button
               type="button"
               role="menuitem"
@@ -105,7 +105,7 @@ export const Navbar: React.FC = () => {
                 setMenuOpen(false);
                 logout();
               }}
-              className="w-full flex items-center px-4 py-2.5 text-sm text-red-600 hover:bg-red-50 transition-colors"
+              className="w-full flex items-center px-4 py-2.5 text-sm text-[#B91C1C] hover:bg-[#FEF2F2] transition-colors"
             >
               <LogOut className="w-4 h-4 mr-2.5" />
               Keluar

@@ -146,18 +146,18 @@ export const ReportsPage: React.FC = () => {
       {/* Page Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
-            <BarChart3 className="w-7 h-7 text-emerald-600" />
+          <h1 className="text-2xl font-bold text-[#18181B] flex items-center gap-2">
+            <BarChart3 className="w-7 h-7 text-[#15803D]" />
             Laporan Finansial & Penjualan
           </h1>
-          <p className="text-sm text-slate-500 mt-1">
+          <p className="text-sm text-[#71717A] mt-1">
             Ringkasan omzet, Moving Average Cost snapshot, laba kotor, dan metode pembayaran
           </p>
         </div>
         <button
           onClick={fetchReport}
           disabled={loading}
-          className="inline-flex items-center gap-2 px-4 py-2 bg-white border border-slate-200 text-slate-700 rounded-lg hover:bg-slate-50 transition font-medium shadow-sm"
+          className="inline-flex items-center gap-2 px-4 py-2 bg-white border border-[#E5E7EB] text-[#18181B] rounded-xl hover:bg-[#F9FAFB] transition font-medium"
         >
           <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           Segarkan Data
@@ -165,48 +165,48 @@ export const ReportsPage: React.FC = () => {
       </div>
 
       {/* Filter Bar */}
-      <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-4">
+      <div className="bg-white p-4 rounded-xl border border-[#E5E7EB] flex flex-wrap items-center justify-between gap-4">
         {/* Quick Date Presets */}
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider mr-1">
+          <span className="text-xs font-semibold text-[#71717A] uppercase tracking-wider mr-1">
             Periode:
           </span>
           <button
             onClick={() => setQuickRange('today')}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition ${
+            className={`px-3 py-1.5 text-xs font-semibold rounded-xl transition ${
               dateRange === 'today'
-                ? 'bg-emerald-600 text-white shadow-sm'
-                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                ? 'bg-[#18181B] text-white'
+                : 'bg-[#F4F4F5] text-[#71717A] hover:text-[#18181B]'
             }`}
           >
             Hari Ini
           </button>
           <button
             onClick={() => setQuickRange('7days')}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition ${
+            className={`px-3 py-1.5 text-xs font-semibold rounded-xl transition ${
               dateRange === '7days'
-                ? 'bg-emerald-600 text-white shadow-sm'
-                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                ? 'bg-[#18181B] text-white'
+                : 'bg-[#F4F4F5] text-[#71717A] hover:text-[#18181B]'
             }`}
           >
             7 Hari Terakhir
           </button>
           <button
             onClick={() => setQuickRange('30days')}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition ${
+            className={`px-3 py-1.5 text-xs font-semibold rounded-xl transition ${
               dateRange === '30days'
-                ? 'bg-emerald-600 text-white shadow-sm'
-                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                ? 'bg-[#18181B] text-white'
+                : 'bg-[#F4F4F5] text-[#71717A] hover:text-[#18181B]'
             }`}
           >
             30 Hari Terakhir
           </button>
           <button
             onClick={() => setDateRange('custom')}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition ${
+            className={`px-3 py-1.5 text-xs font-semibold rounded-xl transition ${
               dateRange === 'custom'
-                ? 'bg-emerald-600 text-white shadow-sm'
-                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                ? 'bg-[#18181B] text-white'
+                : 'bg-[#F4F4F5] text-[#71717A] hover:text-[#18181B]'
             }`}
           >
             Kustom
@@ -216,7 +216,7 @@ export const ReportsPage: React.FC = () => {
         {/* Date inputs & Store dropdown */}
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-2">
-            <Calendar className="w-4 h-4 text-slate-400" />
+            <Calendar className="w-4 h-4 text-[#71717A]" />
             <input
               type="date"
               value={fromDate}
@@ -224,9 +224,9 @@ export const ReportsPage: React.FC = () => {
                 setDateRange('custom');
                 setFromDate(e.target.value);
               }}
-              className="text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-700 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              className="text-xs border border-[#E5E7EB] rounded-xl px-2.5 py-1.5 text-[#18181B] focus:outline-none focus:ring-2 focus:ring-[#18181B] tabular-nums"
             />
-            <span className="text-slate-400 text-xs">s/d</span>
+            <span className="text-[#71717A] text-xs">s/d</span>
             <input
               type="date"
               value={toDate}
@@ -234,16 +234,16 @@ export const ReportsPage: React.FC = () => {
                 setDateRange('custom');
                 setToDate(e.target.value);
               }}
-              className="text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-700 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              className="text-xs border border-[#E5E7EB] rounded-xl px-2.5 py-1.5 text-[#18181B] focus:outline-none focus:ring-2 focus:ring-[#18181B] tabular-nums"
             />
           </div>
 
           <div className="flex items-center gap-2">
-            <Store className="w-4 h-4 text-slate-400" />
+            <Store className="w-4 h-4 text-[#71717A]" />
             <select
               value={selectedStore}
               onChange={(e) => setSelectedStore(e.target.value)}
-              className="text-xs border border-slate-300 rounded-lg px-3 py-1.5 text-slate-700 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              className="text-xs border border-[#E5E7EB] rounded-xl px-3 py-1.5 text-[#18181B] bg-white focus:outline-none focus:ring-2 focus:ring-[#18181B]"
             >
               <option value="">Semua Toko / Cabang</option>
               {stores.map((s) => (
@@ -257,7 +257,7 @@ export const ReportsPage: React.FC = () => {
       </div>
 
       {error && (
-        <div className="p-4 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 text-sm">
+        <div className="p-4 bg-[#FEF2F2] border border-[#FECACA] rounded-xl text-[#B91C1C] text-sm">
           {error}
         </div>
       )}
@@ -280,80 +280,80 @@ export const ReportsPage: React.FC = () => {
           {/* 4 Financial KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Omzet Kotor */}
-        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm hover:shadow transition">
+        <div className="bg-white p-5 rounded-xl border border-[#E5E7EB]">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+            <span className="text-xs font-semibold text-[#71717A] uppercase tracking-wider">
               Omzet Kotor (Gross Sales)
             </span>
-            <div className="p-2 bg-emerald-50 text-emerald-600 rounded-lg">
+            <div className="p-2 bg-[#F0FDF4] text-[#15803D] rounded-xl border border-[#BBF7D0]">
               <DollarSign className="w-5 h-5" />
             </div>
           </div>
           <div className="mt-3">
-            <p className="text-2xl font-bold text-slate-800">
+            <p className="text-2xl font-bold text-[#18181B] tabular-nums">
               {formatCurrency(data?.gross_sales || 0)}
             </p>
-            <p className="text-xs text-slate-500 mt-1">
+            <p className="text-xs text-[#71717A] mt-1 tabular-nums">
               Dari {data?.total_orders || 0} transaksi berhasil
             </p>
           </div>
         </div>
 
         {/* Total Moving Average Cost */}
-        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm hover:shadow transition">
+        <div className="bg-white p-5 rounded-xl border border-[#E5E7EB]">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+            <span className="text-xs font-semibold text-[#71717A] uppercase tracking-wider">
               Total Moving Average Cost
             </span>
-            <div className="p-2 bg-amber-50 text-amber-600 rounded-lg">
+            <div className="p-2 bg-[#FFFBEB] text-[#B45309] rounded-xl border border-[#FDE68A]">
               <ShoppingBag className="w-5 h-5" />
             </div>
           </div>
           <div className="mt-3">
-            <p className="text-2xl font-bold text-slate-800">
+            <p className="text-2xl font-bold text-[#18181B] tabular-nums">
               {formatCurrency(data?.total_cogs || 0)}
             </p>
-            <p className="text-xs text-slate-500 mt-1">
+            <p className="text-xs text-[#71717A] mt-1">
               Biaya modal persediaan terjual
             </p>
           </div>
         </div>
 
         {/* Laba Kotor */}
-        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm hover:shadow transition">
+        <div className="bg-white p-5 rounded-xl border border-[#E5E7EB]">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+            <span className="text-xs font-semibold text-[#71717A] uppercase tracking-wider">
               Laba Kotor (Gross Profit)
             </span>
-            <div className="p-2 bg-blue-50 text-blue-600 rounded-lg">
+            <div className="p-2 bg-[#F4F4F5] text-[#18181B] rounded-xl border border-[#E5E7EB]">
               <TrendingUp className="w-5 h-5" />
             </div>
           </div>
           <div className="mt-3">
-            <p className={`text-2xl font-bold ${(data?.gross_profit || 0) >= 0 ? 'text-slate-800' : 'text-rose-600'}`}>
+            <p className={`text-2xl font-bold tabular-nums ${(data?.gross_profit || 0) >= 0 ? 'text-[#18181B]' : 'text-[#B91C1C]'}`}>
               {formatCurrency(data?.gross_profit || 0)}
             </p>
-            <p className="text-xs text-slate-500 mt-1">
+            <p className="text-xs text-[#71717A] mt-1">
               Omzet dikurangi Biaya Pokok terkunci
             </p>
           </div>
         </div>
 
         {/* Margin Laba */}
-        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm hover:shadow transition">
+        <div className="bg-white p-5 rounded-xl border border-[#E5E7EB]">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+            <span className="text-xs font-semibold text-[#71717A] uppercase tracking-wider">
               Margin Laba Kotor
             </span>
-            <div className="p-2 bg-purple-50 text-purple-600 rounded-lg">
+            <div className="p-2 bg-[#F4F4F5] text-[#18181B] rounded-xl border border-[#E5E7EB]">
               <Percent className="w-5 h-5" />
             </div>
           </div>
           <div className="mt-3">
-            <p className="text-2xl font-bold text-slate-800">
+            <p className="text-2xl font-bold text-[#18181B] tabular-nums">
               {(data?.profit_margin_pct ?? 0).toFixed(1)}%
             </p>
-            <p className="text-xs text-slate-500 mt-1">
+            <p className="text-xs text-[#71717A] mt-1 tabular-nums">
               Rata-rata: {formatCurrency(data?.averageOrderValue || 0)}/order
             </p>
           </div>
@@ -362,12 +362,12 @@ export const ReportsPage: React.FC = () => {
 
       {/* Operational Analytics Charts (Recharts) */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
+        <div className="bg-white p-6 rounded-xl border border-[#E5E7EB]">
           <div className="flex items-center justify-between mb-4">
-            <h2 className="text-base font-bold text-slate-800">
+            <h2 className="text-base font-bold text-[#18181B]">
               Grafik Pendapatan, Biaya Pokok &amp; Laba Kotor
             </h2>
-            <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-purple-50 text-purple-700">
+            <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-[#F4F4F5] text-[#18181B] tabular-nums">
               Margin {(data?.profit_margin_pct ?? 0).toFixed(1)}%
             </span>
           </div>
@@ -380,26 +380,26 @@ export const ReportsPage: React.FC = () => {
                   { name: 'Laba Kotor', nilai: data?.gross_profit || 0 },
                 ]}
               >
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
                 <XAxis dataKey="name" tick={{ fontSize: 12 }} />
                 <YAxis tick={{ fontSize: 11 }} tickFormatter={(v) => `${Math.round(v / 1000)}k`} />
                 <Tooltip formatter={(value) => formatCurrency(Number(value ?? 0))} />
                 <Bar dataKey="nilai" radius={[6, 6, 0, 0]}>
-                  <Cell fill="#10b981" />
-                  <Cell fill="#f59e0b" />
-                  <Cell fill="#3b82f6" />
+                  <Cell fill="#15803D" />
+                  <Cell fill="#B45309" />
+                  <Cell fill="#18181B" />
                 </Bar>
               </BarChart>
             </ResponsiveContainer>
           </div>
         </div>
 
-        <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
-          <h2 className="text-base font-bold text-slate-800 mb-4">
+        <div className="bg-white p-6 rounded-xl border border-[#E5E7EB]">
+          <h2 className="text-base font-bold text-[#18181B] mb-4">
             Rasio Pembayaran (Cash vs QRIS)
           </h2>
           {(!data?.paymentMethods || data.paymentMethods.length === 0) ? (
-            <div className="h-64 flex items-center justify-center text-sm text-slate-400">
+            <div className="h-64 flex items-center justify-center text-sm text-[#71717A]">
               Belum ada data pembayaran pada periode ini
             </div>
           ) : (
@@ -422,7 +422,7 @@ export const ReportsPage: React.FC = () => {
                     {data.paymentMethods.map((pm) => (
                       <Cell
                         key={pm.method}
-                        fill={pm.method === 'CASH' ? '#10b981' : '#3b82f6'}
+                        fill={pm.method === 'CASH' ? '#15803D' : '#18181B'}
                       />
                     ))}
                   </Pie>
@@ -438,41 +438,41 @@ export const ReportsPage: React.FC = () => {
       {/* Payment Method Breakdown & Top SKUs */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Payment Breakdown Card */}
-        <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm lg:col-span-1">
-          <h2 className="text-base font-bold text-slate-800 mb-4 flex items-center gap-2">
-            <CreditCard className="w-5 h-5 text-emerald-600" />
+        <div className="bg-white p-6 rounded-xl border border-[#E5E7EB] lg:col-span-1">
+          <h2 className="text-base font-bold text-[#18181B] mb-4 flex items-center gap-2">
+            <CreditCard className="w-5 h-5 text-[#15803D]" />
             Metode Pembayaran
           </h2>
 
           <div className="space-y-4">
             {(!data?.paymentMethods || data.paymentMethods.length === 0) ? (
-              <p className="text-sm text-slate-400 py-4 text-center">Belum ada transaksi</p>
+              <p className="text-sm text-[#71717A] py-4 text-center">Belum ada transaksi</p>
             ) : (
               data.paymentMethods.map((pm) => {
                 const isCash = pm.method === 'CASH';
                 return (
                   <div
                     key={pm.method}
-                    className="p-4 rounded-xl border border-slate-100 bg-slate-50/60 flex items-center justify-between"
+                    className="p-4 rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] flex items-center justify-between"
                   >
                     <div className="flex items-center gap-3">
-                      <div className={`p-2.5 rounded-lg ${isCash ? 'bg-emerald-100 text-emerald-700' : 'bg-blue-100 text-blue-700'}`}>
+                      <div className={`p-2.5 rounded-xl ${isCash ? 'bg-[#F0FDF4] text-[#15803D]' : 'bg-[#F4F4F5] text-[#18181B]'}`}>
                         {isCash ? <Banknote className="w-5 h-5" /> : <CreditCard className="w-5 h-5" />}
                       </div>
                       <div>
-                        <p className="text-sm font-bold text-slate-800">
+                        <p className="text-sm font-bold text-[#18181B]">
                           {isCash ? 'Tunai (CASH)' : pm.method === 'QRIS' ? 'QRIS Digital' : pm.method}
                         </p>
-                        <p className="text-xs text-slate-500">
+                        <p className="text-xs text-[#71717A] tabular-nums">
                           {pm.count} transaksi
                         </p>
                       </div>
                     </div>
                     <div className="text-right">
-                      <p className="text-sm font-bold text-slate-800">
+                      <p className="text-sm font-bold text-[#18181B] tabular-nums">
                         {formatCurrency(pm.total)}
                       </p>
-                      <p className="text-xs text-slate-500">
+                      <p className="text-xs text-[#71717A] tabular-nums">
                         {data.gross_sales > 0 ? ((pm.total / data.gross_sales) * 100).toFixed(1) : 0}%
                       </p>
                     </div>
@@ -484,45 +484,45 @@ export const ReportsPage: React.FC = () => {
         </div>
 
         {/* Top Selling SKUs */}
-        <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm lg:col-span-2">
-          <h2 className="text-base font-bold text-slate-800 mb-4 flex items-center gap-2">
-            <Award className="w-5 h-5 text-emerald-600" />
+        <div className="bg-white p-6 rounded-xl border border-[#E5E7EB] lg:col-span-2">
+          <h2 className="text-base font-bold text-[#18181B] mb-4 flex items-center gap-2">
+            <Award className="w-5 h-5 text-[#15803D]" />
             5 Produk Terlaris (Top Selling SKUs)
           </h2>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm text-slate-600">
-              <thead className="bg-slate-50 text-xs uppercase font-semibold text-slate-400 tracking-wider">
+            <table className="w-full text-left text-sm text-[#18181B]">
+              <thead className="bg-[#F9FAFB] text-xs uppercase font-semibold text-[#71717A] tracking-wider">
                 <tr>
-                  <th className="py-3 px-4 rounded-l-lg">Produk</th>
+                  <th className="py-3 px-4 rounded-l-xl">Produk</th>
                   <th className="py-3 px-4">Barcode</th>
                   <th className="py-3 px-4 text-center">Kuantitas</th>
-                  <th className="py-3 px-4 text-right rounded-r-lg">Total Penjualan</th>
+                  <th className="py-3 px-4 text-right rounded-r-xl">Total Penjualan</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-[#E5E7EB]">
                 {(!data?.topSellingProducts || data.topSellingProducts.length === 0) ? (
                   <tr>
-                    <td colSpan={4} className="py-8 text-center text-slate-400">
+                    <td colSpan={4} className="py-8 text-center text-[#71717A]">
                       Belum ada penjualan pada periode ini.
                     </td>
                   </tr>
                 ) : (
                   data.topSellingProducts.map((p, idx) => (
-                    <tr key={p.id} className="hover:bg-slate-50/50 transition">
-                      <td className="py-3 px-4 font-semibold text-slate-800 flex items-center gap-2">
-                        <span className="w-6 h-6 rounded-full bg-slate-100 text-slate-600 flex items-center justify-center text-xs font-bold">
+                    <tr key={p.id} className="hover:bg-[#F9FAFB] transition">
+                      <td className="py-3 px-4 font-semibold text-[#18181B] flex items-center gap-2">
+                        <span className="w-6 h-6 rounded-full bg-[#F4F4F5] text-[#18181B] flex items-center justify-center text-xs font-bold tabular-nums">
                           {idx + 1}
                         </span>
                         {p.product_name}
                       </td>
-                      <td className="py-3 px-4 font-mono text-xs text-slate-500">
+                      <td className="py-3 px-4 font-mono text-xs text-[#71717A] tabular-nums">
                         {p.barcode || '-'}
                       </td>
-                      <td className="py-3 px-4 text-center font-medium text-slate-700">
+                      <td className="py-3 px-4 text-center font-medium text-[#18181B] tabular-nums">
                         {p.total_quantity}
                       </td>
-                      <td className="py-3 px-4 text-right font-bold text-slate-800">
+                      <td className="py-3 px-4 text-right font-bold text-[#18181B] tabular-nums">
                         {formatCurrency(p.total_revenue)}
                       </td>
                     </tr>

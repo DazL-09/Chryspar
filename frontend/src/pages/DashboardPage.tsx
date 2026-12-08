@@ -76,7 +76,7 @@ export const DashboardPage: React.FC = () => {
   if (loading) {
     return (
       <div className="space-y-8">
-        <Skeleton className="h-32 w-full rounded-2xl" />
+        <Skeleton className="h-32 w-full rounded-xl" />
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
           <Skeleton className="h-28 rounded-xl" />
           <Skeleton className="h-28 rounded-xl" />
@@ -94,24 +94,24 @@ export const DashboardPage: React.FC = () => {
   return (
     <div className="space-y-8">
       {/* Banner */}
-      <div className="bg-gradient-to-r from-emerald-800 to-slate-900 rounded-2xl p-6 text-white shadow-lg flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+      <div className="bg-[#18181B] rounded-xl border border-[#27272A] p-6 text-white flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div>
-          <Badge className="mb-2 bg-emerald-500/20 text-emerald-300 border-emerald-500/30">
+          <Badge className="mb-2 bg-[#27272A] text-[#4ADE80] border-[#3F3F46]">
             Tenant: {company?.name}
           </Badge>
           <h1 className="text-2xl font-bold tracking-tight">Ringkasan Operasional</h1>
-          <p className="text-slate-300 text-sm mt-1">
+          <p className="text-[#A1A1AA] text-sm mt-1">
             Gerai aktif: {store?.name || 'Toko Utama'}
           </p>
         </div>
         <div className="flex items-center gap-3">
-          <Button asChild className="bg-emerald-600 hover:bg-emerald-500">
+          <Button asChild variant="success">
             <Link to="/products">
               <PlusCircle className="w-4 h-4" />
               Kelola Produk
             </Link>
           </Button>
-          <Button asChild variant="secondary" className="bg-white/10 text-white hover:bg-white/20 border-0">
+          <Button asChild variant="secondary" className="bg-[#27272A] text-white hover:bg-[#3F3F46] border-0">
             <Link to="/staff">
               <Users className="w-4 h-4" />
               Kelola Staf
@@ -125,14 +125,14 @@ export const DashboardPage: React.FC = () => {
         <Card>
           <CardContent className="p-5 flex items-center justify-between">
             <div>
-              <p className="text-xs font-semibold uppercase text-gray-500 tracking-wider">Penjualan Hari Ini</p>
-              <p className="text-xl font-bold text-gray-900 mt-1">{formatRupiah(data?.todaySales || 0)}</p>
-              <p className="text-xs text-emerald-600 mt-1 flex items-center">
+              <p className="text-xs font-semibold uppercase text-[#71717A] tracking-wider">Penjualan Hari Ini</p>
+              <p className="text-xl font-bold text-[#18181B] mt-1 tabular-nums">{formatRupiah(data?.todaySales || 0)}</p>
+              <p className="text-xs text-[#15803D] mt-1 flex items-center tabular-nums">
                 <TrendingUp className="w-3.5 h-3.5 mr-1" />
                 {data?.todayOrders || 0} transaksi
               </p>
             </div>
-            <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+            <div className="w-12 h-12 rounded-xl bg-[#F0FDF4] text-[#15803D] flex items-center justify-center border border-[#BBF7D0]">
               <DollarSign className="w-6 h-6" />
             </div>
           </CardContent>
@@ -141,13 +141,13 @@ export const DashboardPage: React.FC = () => {
         <Card>
           <CardContent className="p-5 flex items-center justify-between">
             <div>
-              <p className="text-xs font-semibold uppercase text-gray-500 tracking-wider">Master Produk</p>
-              <p className="text-xl font-bold text-gray-900 mt-1">{data?.totalProducts || 0} SKU</p>
-              <Link to="/products" className="text-xs text-emerald-600 hover:underline mt-1 inline-flex items-center">
+              <p className="text-xs font-semibold uppercase text-[#71717A] tracking-wider">Master Produk</p>
+              <p className="text-xl font-bold text-[#18181B] mt-1 tabular-nums">{data?.totalProducts || 0} SKU</p>
+              <Link to="/products" className="text-xs text-[#15803D] hover:underline mt-1 inline-flex items-center">
                 Lihat katalog <ArrowUpRight className="w-3 h-3 ml-0.5" />
               </Link>
             </div>
-            <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
+            <div className="w-12 h-12 rounded-xl bg-[#F4F4F5] text-[#18181B] flex items-center justify-center border border-[#E5E7EB]">
               <Package className="w-6 h-6" />
             </div>
           </CardContent>
@@ -156,13 +156,13 @@ export const DashboardPage: React.FC = () => {
         <Card>
           <CardContent className="p-5 flex items-center justify-between">
             <div>
-              <p className="text-xs font-semibold uppercase text-gray-500 tracking-wider">Staf Kasir</p>
-              <p className="text-xl font-bold text-gray-900 mt-1">{data?.totalStaff || 0} Pengguna</p>
-              <Link to="/staff" className="text-xs text-emerald-600 hover:underline mt-1 inline-flex items-center">
+              <p className="text-xs font-semibold uppercase text-[#71717A] tracking-wider">Staf Kasir</p>
+              <p className="text-xl font-bold text-[#18181B] mt-1 tabular-nums">{data?.totalStaff || 0} Pengguna</p>
+              <Link to="/staff" className="text-xs text-[#15803D] hover:underline mt-1 inline-flex items-center">
                 Atur PIN kasir <ArrowUpRight className="w-3 h-3 ml-0.5" />
               </Link>
             </div>
-            <div className="w-12 h-12 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center">
+            <div className="w-12 h-12 rounded-xl bg-[#F4F4F5] text-[#18181B] flex items-center justify-center border border-[#E5E7EB]">
               <Users className="w-6 h-6" />
             </div>
           </CardContent>
@@ -171,13 +171,13 @@ export const DashboardPage: React.FC = () => {
         <Card>
           <CardContent className="p-5 flex items-center justify-between">
             <div>
-              <p className="text-xs font-semibold uppercase text-gray-500 tracking-wider">Gerai</p>
-              <p className="text-xl font-bold text-gray-900 mt-1">{data?.totalStores || 1} Lokasi</p>
-              <Link to="/stores" className="text-xs text-emerald-600 hover:underline mt-1 inline-flex items-center">
+              <p className="text-xs font-semibold uppercase text-[#71717A] tracking-wider">Gerai</p>
+              <p className="text-xl font-bold text-[#18181B] mt-1 tabular-nums">{data?.totalStores || 1} Lokasi</p>
+              <Link to="/stores" className="text-xs text-[#15803D] hover:underline mt-1 inline-flex items-center">
                 Detail toko <ArrowUpRight className="w-3 h-3 ml-0.5" />
               </Link>
             </div>
-            <div className="w-12 h-12 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
+            <div className="w-12 h-12 rounded-xl bg-[#FFFBEB] text-[#B45309] flex items-center justify-center border border-[#FDE68A]">
               <Store className="w-6 h-6" />
             </div>
           </CardContent>
@@ -190,27 +190,27 @@ export const DashboardPage: React.FC = () => {
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-4">
             <div className="flex items-center space-x-2">
-              <AlertTriangle className="w-5 h-5 text-amber-500" />
+              <AlertTriangle className="w-5 h-5 text-[#B45309]" />
               <CardTitle>Stok Menipis</CardTitle>
             </div>
-            <Link to="/products" className="text-xs font-medium text-emerald-600 hover:underline">
+            <Link to="/products" className="text-xs font-medium text-[#15803D] hover:underline">
               Kelola Stok &rarr;
             </Link>
           </CardHeader>
           <CardContent>
             {(!data?.lowStockItems || data.lowStockItems.length === 0) ? (
-              <div className="py-8 text-center text-gray-400 text-sm">
+              <div className="py-8 text-center text-[#71717A] text-sm">
                 Semua stok aman.
               </div>
             ) : (
-              <div className="divide-y divide-gray-100">
+              <div className="divide-y divide-[#E5E7EB]">
                 {data.lowStockItems.map((item) => (
                   <div key={item.id} className="py-3 flex items-center justify-between">
                     <div>
-                      <p className="text-sm font-semibold text-gray-900">{item.name}</p>
-                      <p className="text-xs text-gray-500">Barcode: {item.barcode || '-'}</p>
+                      <p className="text-sm font-semibold text-[#18181B]">{item.name}</p>
+                      <p className="text-xs text-[#71717A] tabular-nums">Barcode: {item.barcode || '-'}</p>
                     </div>
-                    <Badge variant={item.current_stock <= 0 ? 'destructive' : 'warning'}>
+                    <Badge variant={item.current_stock <= 0 ? 'destructive' : 'warning'} className="tabular-nums">
                       {item.current_stock} pcs (Min: {item.min_stock})
                     </Badge>
                   </div>
@@ -224,31 +224,31 @@ export const DashboardPage: React.FC = () => {
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-4">
             <div className="flex items-center space-x-2">
-              <Receipt className="w-5 h-5 text-emerald-600" />
+              <Receipt className="w-5 h-5 text-[#15803D]" />
               <CardTitle>Transaksi Terakhir</CardTitle>
             </div>
-            <Badge variant="outline" className="text-gray-500 font-normal">
+            <Badge variant="outline" className="text-[#71717A] font-normal">
               Tersinkron
             </Badge>
           </CardHeader>
           <CardContent>
             {(!data?.recentOrders || data.recentOrders.length === 0) ? (
-              <div className="py-8 text-center text-gray-400 text-sm">
+              <div className="py-8 text-center text-[#71717A] text-sm">
                 Belum ada transaksi dari kasir.
               </div>
             ) : (
-              <div className="divide-y divide-gray-100">
+              <div className="divide-y divide-[#E5E7EB]">
                 {data.recentOrders.map((order) => (
                   <div key={order.id} className="py-3 flex items-center justify-between">
                     <div>
-                      <p className="text-sm font-semibold text-gray-900">{order.invoice_number}</p>
-                      <p className="text-xs text-gray-500">
+                      <p className="text-sm font-semibold text-[#18181B] tabular-nums">{order.invoice_number}</p>
+                      <p className="text-xs text-[#71717A]">
                         Kasir: {order.cashier_name || 'Staf'} &bull; {order.store_name}
                       </p>
                     </div>
                     <div className="text-right">
-                      <p className="text-sm font-bold text-gray-900">{formatRupiah(order.total_amount)}</p>
-                      <span className="text-[11px] text-gray-400">
+                      <p className="text-sm font-bold text-[#18181B] tabular-nums">{formatRupiah(order.total_amount)}</p>
+                      <span className="text-[11px] text-[#71717A] tabular-nums">
                         {new Date(order.created_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}
                       </span>
                     </div>

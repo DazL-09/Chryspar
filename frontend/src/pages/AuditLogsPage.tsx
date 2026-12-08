@@ -56,34 +56,34 @@ export const AuditLogsPage: React.FC = () => {
     const act = action.toUpperCase();
     if (act.includes('VOID') || act.includes('DELETE')) {
       return (
-        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-100 text-rose-800 border border-rose-200">
+        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#FEF2F2] text-[#B91C1C] border border-[#FECACA]">
           {action}
         </span>
       );
     }
     if (act.includes('PRICE') || act.includes('EDIT')) {
       return (
-        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-800 border border-blue-200">
+        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#F4F4F5] text-[#18181B] border border-[#E5E7EB]">
           {action}
         </span>
       );
     }
     if (act.includes('STOCK') || act.includes('ADJUST') || act.includes('WARNING')) {
       return (
-        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-200">
+        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#FFFBEB] text-[#B45309] border border-[#FDE68A]">
           {action}
         </span>
       );
     }
     if (act.includes('CREATE') || act.includes('INSERT')) {
       return (
-        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200">
+        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#F0FDF4] text-[#15803D] border border-[#BBF7D0]">
           {action}
         </span>
       );
     }
     return (
-      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-800 border border-slate-200">
+      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#F4F4F5] text-[#71717A] border border-[#E5E7EB]">
         {action}
       </span>
     );
@@ -147,18 +147,18 @@ export const AuditLogsPage: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
-            <ShieldCheck className="w-7 h-7 text-emerald-600" />
+          <h1 className="text-2xl font-bold text-[#18181B] flex items-center gap-2">
+            <ShieldCheck className="w-7 h-7 text-[#15803D]" />
             Log Audit Sistem
           </h1>
-          <p className="text-sm text-slate-500 mt-1">
+          <p className="text-sm text-[#71717A] mt-1">
             Rekam jejak aktivitas mutasi penting (perubahan harga, pembatalan pesanan, dan penyesuaian stok)
           </p>
         </div>
         <button
           onClick={fetchLogs}
           disabled={loading}
-          className="inline-flex items-center gap-2 px-4 py-2 bg-white border border-slate-200 text-slate-700 rounded-lg hover:bg-slate-50 transition font-medium shadow-sm"
+          className="inline-flex items-center gap-2 px-4 py-2 bg-white border border-[#E5E7EB] text-[#18181B] rounded-xl hover:bg-[#F9FAFB] transition font-medium"
         >
           <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           Segarkan Data
@@ -166,33 +166,33 @@ export const AuditLogsPage: React.FC = () => {
       </div>
 
       {error && (
-        <div className="p-4 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 text-sm flex items-center gap-2">
+        <div className="p-4 bg-[#FEF2F2] border border-[#FECACA] rounded-xl text-[#B91C1C] text-sm flex items-center gap-2">
           <AlertCircle className="w-5 h-5 flex-shrink-0" />
           <span>{error}</span>
         </div>
       )}
 
       {/* Filter & Search Bar */}
-      <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4">
+      <div className="bg-white p-4 rounded-xl border border-[#E5E7EB] flex flex-col sm:flex-row items-center justify-between gap-4">
         <div className="relative w-full sm:w-80">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-[#71717A] absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             placeholder="Cari aksi, entitas, ID, atau aktor..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-9 pr-4 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-500"
+            className="w-full pl-9 pr-4 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B]"
           />
         </div>
 
         <div className="flex items-center gap-3 w-full sm:w-auto">
-          <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+          <span className="text-xs font-semibold text-[#71717A] uppercase tracking-wider">
             Filter Aksi:
           </span>
           <select
             value={actionFilter}
             onChange={(e) => setActionFilter(e.target.value)}
-            className="text-sm border border-slate-200 rounded-lg px-3 py-2 text-slate-700 focus:outline-none focus:ring-1 focus:ring-emerald-500 bg-white"
+            className="text-sm border border-[#E5E7EB] rounded-xl px-3 py-2 text-[#18181B] focus:outline-none focus:ring-2 focus:ring-[#18181B] bg-white"
           >
             <option value="">Semua Aksi</option>
             {uniqueActions.map((act) => (
@@ -205,10 +205,10 @@ export const AuditLogsPage: React.FC = () => {
       </div>
 
       {/* Audit Logs Table */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      <div className="bg-white rounded-xl border border-[#E5E7EB] overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm text-slate-600">
-            <thead className="bg-slate-50 text-xs uppercase font-semibold text-slate-400 tracking-wider border-b border-slate-200">
+          <table className="w-full text-left text-sm text-[#18181B]">
+            <thead className="bg-[#F9FAFB] text-xs uppercase font-semibold text-[#71717A] tracking-wider border-b border-[#E5E7EB]">
               <tr>
                 <th className="py-3 px-4">Waktu</th>
                 <th className="py-3 px-4">Aksi</th>
@@ -217,7 +217,7 @@ export const AuditLogsPage: React.FC = () => {
                 <th className="py-3 px-4 text-right">Rincian</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-[#E5E7EB]">
               {loading ? (
                 Array.from({ length: 6 }).map((_, idx) => (
                   <tr key={idx}>
@@ -230,7 +230,7 @@ export const AuditLogsPage: React.FC = () => {
                 ))
               ) : filteredLogs.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="py-12 text-center text-slate-400">
+                  <td colSpan={5} className="py-12 text-center text-[#71717A]">
                     Tidak ada catatan audit yang cocok dengan filter.
                   </td>
                 </tr>
@@ -239,10 +239,10 @@ export const AuditLogsPage: React.FC = () => {
                   const isExpanded = expandedRow === log.id;
                   return (
                     <React.Fragment key={log.id}>
-                      <tr className="hover:bg-slate-50/60 transition cursor-pointer" onClick={() => setExpandedRow(isExpanded ? null : log.id)}>
-                        <td className="py-3 px-4 whitespace-nowrap text-slate-600 font-medium text-xs">
+                      <tr className="hover:bg-[#F9FAFB] transition cursor-pointer" onClick={() => setExpandedRow(isExpanded ? null : log.id)}>
+                        <td className="py-3 px-4 whitespace-nowrap text-[#71717A] font-medium text-xs tabular-nums">
                           <div className="flex items-center gap-1.5">
-                            <Clock className="w-3.5 h-3.5 text-slate-400" />
+                            <Clock className="w-3.5 h-3.5 text-[#71717A]" />
                             {formatDateTime(log.created_at)}
                           </div>
                         </td>
@@ -251,14 +251,14 @@ export const AuditLogsPage: React.FC = () => {
                         </td>
                         <td className="py-3 px-4 whitespace-nowrap">
                           <div className="flex items-center gap-2">
-                            <div className="w-7 h-7 rounded-full bg-slate-100 flex items-center justify-center text-slate-600">
+                            <div className="w-7 h-7 rounded-full bg-[#F4F4F5] flex items-center justify-center text-[#18181B]">
                               <User className="w-3.5 h-3.5" />
                             </div>
                             <div>
-                              <p className="text-xs font-bold text-slate-800">
+                              <p className="text-xs font-bold text-[#18181B]">
                                 {log.actor_name || log.actor_email || 'Sistem'}
                               </p>
-                              <p className="text-[10px] text-slate-400 uppercase font-semibold">
+                              <p className="text-[10px] text-[#71717A] uppercase font-semibold">
                                 {log.actor_role || '-'}
                               </p>
                             </div>
@@ -266,11 +266,11 @@ export const AuditLogsPage: React.FC = () => {
                         </td>
                         <td className="py-3 px-4 whitespace-nowrap">
                           <div className="flex items-center gap-2">
-                            <span className="font-mono text-xs font-semibold px-2 py-0.5 bg-slate-100 text-slate-700 rounded">
+                            <span className="font-mono text-xs font-semibold px-2 py-0.5 bg-[#F4F4F5] text-[#18181B] rounded-xl">
                               {log.entity}
                             </span>
                             {log.entity_id && (
-                              <span className="text-xs text-slate-400 font-mono">
+                              <span className="text-xs text-[#71717A] font-mono tabular-nums">
                                 #{log.entity_id.length > 8 ? `${log.entity_id.substring(0, 8)}...` : log.entity_id}
                               </span>
                             )}
@@ -283,7 +283,7 @@ export const AuditLogsPage: React.FC = () => {
                               e.stopPropagation();
                               setExpandedRow(isExpanded ? null : log.id);
                             }}
-                            className="inline-flex items-center gap-1 text-xs text-emerald-600 hover:text-emerald-700 font-medium"
+                            className="inline-flex items-center gap-1 text-xs text-[#15803D] hover:underline font-medium"
                           >
                             {isExpanded ? (
                               <>
@@ -298,10 +298,10 @@ export const AuditLogsPage: React.FC = () => {
                         </td>
                       </tr>
                       {isExpanded && (
-                        <tr className="bg-slate-50/80">
-                          <td colSpan={5} className="p-4 border-t border-slate-100">
+                        <tr className="bg-[#F9FAFB]">
+                          <td colSpan={5} className="p-4 border-t border-[#E5E7EB]">
                             <div className="space-y-2">
-                              <div className="flex items-center justify-between text-xs text-slate-500">
+                              <div className="flex items-center justify-between text-xs text-[#71717A] tabular-nums">
                                 <span className="font-semibold">Log ID: {log.id}</span>
                                 <span>Target UUID: {log.entity_id || '-'}</span>
                               </div>
