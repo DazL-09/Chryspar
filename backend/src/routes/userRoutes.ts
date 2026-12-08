@@ -11,6 +11,6 @@ router.post('/me/pin', setMyPin);
 router.post('/', requireRole(['OWNER', 'MANAGER']), createUser);
 router.patch('/:id', requireRole(['OWNER', 'MANAGER']), updateUser);
 router.put('/:id', requireRole(['OWNER', 'MANAGER']), updateUser);
-router.delete('/:id', requireRole(['OWNER']), deleteUser);
+router.delete('/:id', requireRole(['OWNER', 'MANAGER']), deleteUser);
 
 export default router;

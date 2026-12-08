@@ -16,6 +16,7 @@ import { OrdersPage } from './pages/OrdersPage';
 import { NeedsReviewPage } from './pages/NeedsReviewPage';
 import { ReportsPage } from './pages/ReportsPage';
 import { AuditLogsPage } from './pages/AuditLogsPage';
+import { AccountSettingsPage } from './pages/AccountSettingsPage';
 
 export const App: React.FC = () => {
   return (
@@ -42,6 +43,7 @@ export const App: React.FC = () => {
             <Route path="/needs-review" element={<NeedsReviewPage />} />
             <Route path="/reports" element={<ReportsPage />} />
             <Route path="/audit-logs" element={<AuditLogsPage />} />
+            <Route path="/account" element={<AccountSettingsPage />} />
           </Route>
 
           {/* Fallback */}

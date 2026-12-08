@@ -1,3 +1,4 @@
+import assert from 'assert';
 import { request, onboardTestOwner } from './test_helper';
 
 export async function runE2ECmsTests() {
@@ -83,6 +84,97 @@ export async function runE2ECmsTests() {
   );
 
   if (!isolationPassed) throw new Error('ADR-003 Tenant Isolation Check Failed');
+
+  // 7. PATCH /api/v1/auth/me (Owner updates name, avatar_url, company_name)
+  const updatedOwnerName = `Owner Alpha Updated ${uniqueSuffix}`;
+  const updatedCompanyName = `Company Alpha Updated ${uniqueSuffix}`;
+  const updatedAvatarUrl = 'https://example.com/avatar-alpha.png';
+  const patchMeRes = await request('/api/v1/auth/me', {
+    method: 'PATCH',
+    token: tokenA,
+    body: {
+      name: updatedOwnerName,
+      avatar_url: updatedAvatarUrl,
+      company_name: updatedCompanyName,
+    },
+  });
+  assert.strictEqual(patchMeRes.status, 200, `PATCH /api/v1/auth/me expected 200, got ${patchMeRes.status}`);
+  assert.strictEqual(patchMeRes.data?.success, true);
+  assert.strictEqual(patchMeRes.data?.data?.user?.name, updatedOwnerName);
+  assert.strictEqual(patchMeRes.data?.data?.user?.avatar_url, updatedAvatarUrl);
+  assert.strictEqual(patchMeRes.data?.data?.company?.name, updatedCompanyName);
+
+  const meAfterPatch = await request('/api/v1/auth/me', { token: tokenA });
+  assert.strictEqual(meAfterPatch.status, 200);
+  assert.strictEqual(meAfterPatch.data?.data?.user?.name, updatedOwnerName);
+  assert.strictEqual(meAfterPatch.data?.data?.user?.avatar_url, updatedAvatarUrl);
+  assert.strictEqual(meAfterPatch.data?.data?.company?.name, updatedCompanyName);
+  console.log('[E2E-03] PATCH /api/v1/auth/me profile & company update: PASSED');
+
+  // 8. DELETE /api/v1/users/:id (self-delete blocked 400, staff delete succeeds + audit log)
+  const selfDeleteRes = await request(`/api/v1/users/${ownerA.user.id}`, {
+    method: 'DELETE',
+    token: tokenA,
+  });
+  assert.strictEqual(selfDeleteRes.status, 400, `Self-delete expected 400, got ${selfDeleteRes.status}`);
+
+  const createStaffRes = await request('/api/v1/users', {
+    method: 'POST',
+    token: tokenA,
+    body: {
+      name: `Kasir Hapus ${uniqueSuffix}`,
+      role: 'CASHIER',
+      pin: '135790',
+      store_id: storeAId,
+    },
+  });
+  assert.strictEqual(createStaffRes.status, 201, `Create staff expected 201, got ${createStaffRes.status}`);
+  const staffToDeleteId = createStaffRes.data.data.id;
+
+  const deleteStaffRes = await request(`/api/v1/users/${staffToDeleteId}`, {
+    method: 'DELETE',
+    token: tokenA,
+  });
+  assert.strictEqual(deleteStaffRes.status, 200, `Delete staff expected 200, got ${deleteStaffRes.status}`);
+  assert.strictEqual(deleteStaffRes.data?.success, true);
+  assert.strictEqual(deleteStaffRes.data?.deleted, true);
+
+  const usersAfterDelete = await request('/api/v1/users', { token: tokenA });
+  assert.strictEqual(
+    usersAfterDelete.data.data.some((u: any) => u.id === staffToDeleteId),
+    false,
+    'Deleted staff without FK references should be removed'
+  );
+
+  const auditAfterUserDelete = await request('/api/v1/audit-logs', { token: tokenA });
+  assert.strictEqual(
+    auditAfterUserDelete.data.data.some((a: any) => a.action === 'DELETE_USER' && a.entity_id === staffToDeleteId),
+    true,
+    'DELETE_USER audit log must be recorded'
+  );
+  console.log('[E2E-04] DELETE /api/v1/users/:id (self-delete 400, staff delete + audit): PASSED');
+
+  // 9. DELETE /api/v1/auth/me (authenticated user deactivates own account)
+  const ownerC = await onboardTestOwner({
+    company_name: `Company Gamma ${uniqueSuffix}`,
+    store_name: 'Store Gamma',
+    name: 'Owner Gamma',
+    email: `gamma_${uniqueSuffix}@chryspar.test`,
+  });
+  const deleteMeRes = await request('/api/v1/auth/me', {
+    method: 'DELETE',
+    token: ownerC.token,
+  });
+  assert.strictEqual(deleteMeRes.status, 200, `DELETE /api/v1/auth/me expected 200, got ${deleteMeRes.status}`);
+  assert.strictEqual(deleteMeRes.data?.success, true);
+
+  const meAfterDeleteRes = await request('/api/v1/auth/me', { token: ownerC.token });
+  assert.strictEqual(
+    meAfterDeleteRes.status,
+    401,
+    `Expected 401 after DELETE /api/v1/auth/me, got ${meAfterDeleteRes.status}`
+  );
+  console.log('[E2E-05] DELETE /api/v1/auth/me self-deactivation + token rejection: PASSED');
 
   return {
     tokenA,

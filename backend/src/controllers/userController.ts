@@ -174,30 +174,86 @@ export async function deleteUser(req: Request, res: Response): Promise<void> {
   const companyId = req.user!.companyId;
   const { id } = req.params;
 
-  // Prevent self-deactivation
+  // Prevent self-delete
   if (id === req.user!.userId) {
-    res.status(400).json({ success: false, message: 'Tidak dapat menonaktifkan akun sendiri' });
+    res.status(400).json({ success: false, message: 'Tidak dapat menghapus akun sendiri yang sedang aktif' });
     return;
   }
 
+  const client = await pool.connect();
   try {
-    const result = await pool.query(
-      'UPDATE users SET is_active = false, updated_at = NOW() WHERE id = $1 AND company_id = $2 RETURNING id, name',
+    await client.query('BEGIN');
+
+    const targetRes = await client.query(
+      'SELECT id, name, role, email FROM users WHERE id = $1 AND company_id = $2 LIMIT 1',
       [id, companyId]
     );
 
-    if (result.rows.length === 0) {
+    if (targetRes.rows.length === 0) {
+      await client.query('ROLLBACK');
       res.status(404).json({ success: false, message: 'Staf tidak ditemukan' });
       return;
     }
 
+    const target = targetRes.rows[0];
+    if (target.role === 'OWNER' && req.user!.role !== 'OWNER') {
+      await client.query('ROLLBACK');
+      res.status(403).json({ success: false, message: 'Hanya OWNER yang dapat menghapus akun OWNER' });
+      return;
+    }
+
+    const refRes = await client.query(
+      `SELECT
+        EXISTS(SELECT 1 FROM orders WHERE company_id = $2 AND (cashier_id = $1 OR void_by = $1)) AS has_orders,
+        EXISTS(SELECT 1 FROM cash_shifts WHERE company_id = $2 AND user_id = $1) AS has_shifts,
+        EXISTS(SELECT 1 FROM inventory_ledger WHERE company_id = $2 AND user_id = $1) AS has_ledger`,
+      [id, companyId]
+    );
+
+    const refs = refRes.rows[0];
+    const hasReferences = Boolean(refs?.has_orders || refs?.has_shifts || refs?.has_ledger);
+
+    if (hasReferences) {
+      await client.query(
+        'UPDATE users SET is_active = false, mfa_verified_at = NULL, updated_at = NOW() WHERE id = $1 AND company_id = $2',
+        [id, companyId]
+      );
+    } else {
+      await client.query('DELETE FROM users WHERE id = $1 AND company_id = $2', [id, companyId]);
+    }
+
+    await client.query(
+      `INSERT INTO audit_logs (company_id, user_id, action, entity, entity_id, details)
+       VALUES ($1, $2, 'DELETE_USER', 'USERS', $3, $4)`,
+      [
+        companyId,
+        req.user!.userId,
+        id,
+        JSON.stringify({
+          target_user_id: id,
+          name: target.name,
+          role: target.role,
+          mode: hasReferences ? 'DEACTIVATED' : 'DELETED',
+        }),
+      ]
+    );
+
+    await client.query('COMMIT');
+
     res.json({
       success: true,
-      message: `Akun staf "${result.rows[0].name}" telah dinonaktifkan.`,
+      deleted: !hasReferences,
+      deactivated: hasReferences,
+      message: hasReferences
+        ? `Akun staf "${target.name}" dinonaktifkan karena memiliki riwayat transaksi.`
+        : `Akun staf "${target.name}" telah dihapus.`,
     });
   } catch (error: any) {
+    await client.query('ROLLBACK');
     console.error('[UserController.deleteUser] Error:', error);
     res.status(500).json({ success: false, message: 'Terjadi kesalahan internal server.' });
+  } finally {
+    client.release();
   }
 }
 

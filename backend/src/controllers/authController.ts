@@ -210,7 +210,7 @@ export async function getMe(req: Request, res: Response): Promise<void> {
 
   try {
     const userRes = await pool.query(
-      `SELECT u.id, u.name, u.email, u.role, u.mfa_enabled, u.company_id, u.store_id,
+      `SELECT u.id, u.name, u.email, u.role, u.mfa_enabled, u.avatar_url, u.company_id, u.store_id,
               c.name AS company_name
        FROM users u
        JOIN companies c ON c.id = u.company_id
@@ -240,6 +240,7 @@ export async function getMe(req: Request, res: Response): Promise<void> {
           email: user.email,
           role: user.role,
           mfa_enabled: Boolean(user.mfa_enabled),
+          avatar_url: user.avatar_url || null,
         },
         mfa_verified: req.user.mfaVerified,
         company: {
@@ -253,6 +254,155 @@ export async function getMe(req: Request, res: Response): Promise<void> {
   } catch (error: any) {
     console.error('[AuthController.getMe] Error:', error);
     res.status(500).json({ success: false, message: 'Terjadi kesalahan internal server.' });
+  }
+}
+
+export async function updateMe(req: Request, res: Response): Promise<void> {
+  if (!req.user) {
+    res.status(401).json({ success: false, message: 'Unauthenticated' });
+    return;
+  }
+
+  const { name, avatar_url, company_name } = req.body || {};
+
+  if (name !== undefined && String(name).trim() === '') {
+    res.status(400).json({ success: false, message: 'Nama pengguna tidak boleh kosong' });
+    return;
+  }
+
+  if (req.user.role === 'OWNER' && company_name !== undefined && String(company_name).trim() === '') {
+    res.status(400).json({ success: false, message: 'Nama bisnis tidak boleh kosong' });
+    return;
+  }
+
+  const hasName = name !== undefined;
+  const trimmedName = hasName ? String(name).trim() : null;
+  const hasAvatar = avatar_url !== undefined;
+  const normalizedAvatar = hasAvatar ? (avatar_url ? String(avatar_url).trim() : null) : null;
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    if (hasName || hasAvatar) {
+      await client.query(
+        `UPDATE users
+         SET name = COALESCE($1, name),
+             avatar_url = CASE WHEN $2::boolean THEN $3 ELSE avatar_url END,
+             updated_at = NOW()
+         WHERE id = $4 AND company_id = $5`,
+        [trimmedName, hasAvatar, normalizedAvatar, req.user.userId, req.user.companyId]
+      );
+    }
+
+    if (req.user.role === 'OWNER' && company_name !== undefined) {
+      await client.query(
+        `UPDATE companies
+         SET name = $1, updated_at = NOW()
+         WHERE id = $2`,
+        [String(company_name).trim(), req.user.companyId]
+      );
+    }
+
+    const updatedRes = await client.query(
+      `SELECT u.id, u.name, u.email, u.role, u.mfa_enabled, u.avatar_url, u.company_id,
+              c.name AS company_name
+       FROM users u
+       JOIN companies c ON c.id = u.company_id
+       WHERE u.id = $1 AND u.company_id = $2`,
+      [req.user.userId, req.user.companyId]
+    );
+
+    await client.query('COMMIT');
+
+    if (updatedRes.rows.length === 0) {
+      res.status(404).json({ success: false, message: 'User tidak ditemukan' });
+      return;
+    }
+
+    const row = updatedRes.rows[0];
+    res.json({
+      success: true,
+      data: {
+        user: {
+          id: row.id,
+          name: row.name,
+          email: row.email,
+          role: row.role,
+          mfa_enabled: Boolean(row.mfa_enabled),
+          avatar_url: row.avatar_url || null,
+        },
+        company: {
+          id: row.company_id,
+          name: row.company_name,
+        },
+      },
+    });
+  } catch (error: any) {
+    await client.query('ROLLBACK');
+    console.error('[AuthController.updateMe] Error:', error);
+    res.status(500).json({ success: false, message: 'Gagal memperbarui profil pengguna.' });
+  } finally {
+    client.release();
+  }
+}
+
+export async function deleteMe(req: Request, res: Response): Promise<void> {
+  if (!req.user) {
+    res.status(401).json({ success: false, message: 'Unauthenticated' });
+    return;
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const userRes = await client.query(
+      `UPDATE users
+       SET is_active = false, mfa_verified_at = NULL, updated_at = NOW()
+       WHERE id = $1 AND company_id = $2
+       RETURNING id, name, role, email`,
+      [req.user.userId, req.user.companyId]
+    );
+
+    if (userRes.rows.length === 0) {
+      await client.query('ROLLBACK');
+      res.status(404).json({ success: false, message: 'User tidak ditemukan' });
+      return;
+    }
+
+    const user = userRes.rows[0];
+    await client.query('UPDATE refresh_tokens SET revoked = true WHERE user_id = $1', [req.user.userId]);
+    await client.query(
+      `INSERT INTO audit_logs (company_id, user_id, action, entity, entity_id, details)
+       VALUES ($1, $2, 'DELETE_ACCOUNT', 'USERS', $2, $3)`,
+      [
+        req.user.companyId,
+        req.user.userId,
+        JSON.stringify({
+          name: user.name,
+          role: user.role,
+          email: user.email,
+          mode: 'DEACTIVATED',
+        }),
+      ]
+    );
+
+    await client.query('COMMIT');
+
+    try {
+      await getFirebaseAuthService().revokeRefreshTokens(req.user.firebaseUid);
+    } catch {
+      // Ignore if mock/legacy uid is not registered in Firebase
+    }
+
+    res.json({ success: true, message: 'Akun Anda telah berhasil dinonaktifkan.' });
+  } catch (error: any) {
+    await client.query('ROLLBACK');
+    console.error('[AuthController.deleteMe] Error:', error);
+    res.status(500).json({ success: false, message: 'Gagal menghapus akun.' });
+  } finally {
+    client.release();
   }
 }
 

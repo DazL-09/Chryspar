@@ -17,13 +17,10 @@ export const Sidebar: React.FC = () => {
             className="w-9 h-9 rounded-xl object-contain"
           />
           <div>
-            <div className="text-lg font-bold tracking-tight text-white flex items-center gap-1.5">
+            <div className="text-lg font-bold tracking-tight text-white flex items-baseline gap-1">
               <span>Chryspar</span>
-              <Badge className="px-1.5 py-0 text-[10px] uppercase rounded bg-emerald-500/20 text-emerald-300 border-emerald-500/30">
-                POS
-              </Badge>
+              <span className="text-xs font-mono font-semibold text-emerald-400">_cms</span>
             </div>
-            <div className="text-[11px] text-slate-400">Multi-Tenant CMS</div>
           </div>
         </div>
       </div>
