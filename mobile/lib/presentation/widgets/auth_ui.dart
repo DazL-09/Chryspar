@@ -33,15 +33,29 @@ class AuthScaffold extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  SizedBox(
-                    height: 40,
-                    child: onBack == null
-                        ? null
-                        : IconButton(
-                            onPressed: onBack,
-                            tooltip: 'Kembali',
-                            icon: const Icon(Icons.arrow_back, color: Colors.white),
-                          ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      SizedBox(
+                        height: 40,
+                        child: onBack == null
+                            ? null
+                            : IconButton(
+                                onPressed: onBack,
+                                tooltip: 'Kembali',
+                                icon: const Icon(Icons.arrow_back, color: Colors.white),
+                              ),
+                      ),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: Image.asset(
+                          'assets/images/chryspar_logo.png',
+                          width: 40,
+                          height: 40,
+                          fit: BoxFit.contain,
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 12),
                   Text(title, style: AppTheme.pageTitle.copyWith(color: Colors.white)),
