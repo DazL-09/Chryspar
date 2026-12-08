@@ -3,17 +3,14 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import '../constants/api_constants.dart';
 import '../security/pin_security_service.dart';
-import '../../data/local/database.dart';
 
 class FirebaseAuthRepository {
   final Dio dio;
   final PinSecurityService pinSecurityService;
-  final AppDatabase database;
 
   FirebaseAuthRepository({
     required this.dio,
     required this.pinSecurityService,
-    required this.database,
   });
 
   Future<User?> signInWithEmail(String email, String password) async {
@@ -87,7 +84,7 @@ class FirebaseAuthRepository {
     }
   }
 
-  /// Secure session cleanup on logout or tenant/store switch (SPEC Section 6.5)
+  /// Clears the owner session only (ADR-0003). Terminal data survives.
   Future<void> logout({String? serverUrl}) async {
     try {
       final base = serverUrl ?? ApiConstants.defaultBaseUrl;
@@ -104,7 +101,6 @@ class FirebaseAuthRepository {
       await GoogleSignIn().signOut();
     } catch (_) {}
 
-    await pinSecurityService.clearAll();
-    await database.clearLocalSessionData();
+    await pinSecurityService.clearSessionToken();
   }
 }

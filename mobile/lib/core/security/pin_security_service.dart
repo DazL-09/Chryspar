@@ -162,8 +162,15 @@ class PinSecurityService {
     await _delete(_keyLockoutUntil);
   }
 
-  /// Clear all secure session and cached staff keys on logout or tenant switch
-  Future<void> clearAll() async {
+  /// Clear only the cached session token (Firebase ID token) on sign-out.
+  /// Terminal identity (fingerprint, store info, cashiers, server URL) survives,
+  /// so PIN lock keeps working and sync pauses until someone signs in again.
+  Future<void> clearSessionToken() async {
+    await _delete(_keyDeviceToken);
+  }
+
+  /// Clear everything cached for this terminal on tenant switch or deactivation
+  Future<void> clearTerminalData() async {
     if (_inMemory != null) {
       _inMemory.clear();
     } else {

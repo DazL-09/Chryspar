@@ -32,11 +32,9 @@ final dioProvider = Provider<Dio>((ref) {
 final firebaseAuthRepositoryProvider = Provider<FirebaseAuthRepository>((ref) {
   final dio = ref.watch(dioProvider);
   final pinSecurity = ref.watch(pinSecurityProvider);
-  final db = ref.watch(databaseProvider);
   return FirebaseAuthRepository(
     dio: dio,
     pinSecurityService: pinSecurity,
-    database: db,
   );
 });
 
