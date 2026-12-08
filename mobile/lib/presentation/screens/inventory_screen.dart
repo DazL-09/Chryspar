@@ -139,6 +139,8 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
   Widget build(BuildContext context) {
     final db = ref.watch(databaseProvider);
     final outletLabel = ref.watch(terminalIdentityProvider).outletLabel;
+    final cashierRole = (ref.watch(cashierProvider).role ?? 'CASHIER').toUpperCase();
+    final isManager = cashierRole == 'OWNER' || cashierRole == 'MANAGER';
 
     return StreamBuilder<List<LocalProduct>>(
       stream: (db.select(db.localProducts)..where((tbl) => tbl.isActive.equals(true))).watch(),
@@ -170,23 +172,25 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
             DarkHeader(
               eyebrow: outletLabel.toUpperCase(),
               title: 'Inventory',
-              trailing: GestureDetector(
-                onTap: () => _openStockAdjustment(db),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: AppTheme.inkBorder,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.add, size: 16, color: Colors.white),
-                      const SizedBox(width: 6),
-                      Text('Stock In', style: AppTheme.label.copyWith(color: Colors.white)),
-                    ],
-                  ),
-                ),
-              ),
+              trailing: isManager
+                  ? GestureDetector(
+                      onTap: () => _openStockAdjustment(db),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: AppTheme.inkBorder,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.add, size: 16, color: Colors.white),
+                            const SizedBox(width: 6),
+                            Text('Stock In', style: AppTheme.label.copyWith(color: Colors.white)),
+                          ],
+                        ),
+                      ),
+                    )
+                  : null,
               stats: [
                 DarkStat(label: 'Active SKUs', value: '${all.length}'),
                 DarkStat(
@@ -257,18 +261,19 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                                   ],
                                 ),
                               ),
-                              OutlinedButton(
-                                onPressed: () => _openStockAdjustment(db, preset: product),
-                                style: OutlinedButton.styleFrom(
-                                  minimumSize: const Size(84, 44),
-                                  side: BorderSide(color: low ? AppTheme.warn : AppTheme.border),
-                                  padding: EdgeInsets.zero,
+                              if (isManager)
+                                OutlinedButton(
+                                  onPressed: () => _openStockAdjustment(db, preset: product),
+                                  style: OutlinedButton.styleFrom(
+                                    minimumSize: const Size(84, 44),
+                                    side: BorderSide(color: low ? AppTheme.warn : AppTheme.border),
+                                    padding: EdgeInsets.zero,
+                                  ),
+                                  child: Text(
+                                    'Adjust',
+                                    style: AppTheme.label.copyWith(color: low ? AppTheme.warn : AppTheme.ink),
+                                  ),
                                 ),
-                                child: Text(
-                                  'Adjust',
-                                  style: AppTheme.label.copyWith(color: low ? AppTheme.warn : AppTheme.ink),
-                                ),
-                              ),
                             ],
                           ),
                         );

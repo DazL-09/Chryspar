@@ -1,0 +1,258 @@
+import 'dart:convert';
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
+import '../../core/constants/api_constants.dart';
+import '../../core/theme/app_theme.dart';
+import '../providers/app_providers.dart';
+import '../widgets/auth_ui.dart';
+import 'pin_lock_screen.dart';
+
+/// Cashier-only device pairing via 6-digit code or QR generated in Web CMS (ADR-0003).
+class PairDeviceScreen extends ConsumerStatefulWidget {
+  const PairDeviceScreen({super.key});
+
+  @override
+  ConsumerState<PairDeviceScreen> createState() => _PairDeviceScreenState();
+}
+
+class _PairDeviceScreenState extends ConsumerState<PairDeviceScreen> {
+  final TextEditingController _codeController = TextEditingController();
+  final TextEditingController _deviceNameController = TextEditingController(text: 'POS Kasir');
+  bool _loading = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _codeController.dispose();
+    _deviceNameController.dispose();
+    super.dispose();
+  }
+
+  String? _extractCodeFromScan(String rawValue) {
+    final trimmed = rawValue.trim();
+    if (RegExp(r'^\d{6}$').hasMatch(trimmed)) {
+      return trimmed;
+    }
+    try {
+      final decoded = jsonDecode(trimmed);
+      if (decoded is Map && decoded['code'] != null) {
+        final codeStr = decoded['code'].toString().trim();
+        if (RegExp(r'^\d{6}$').hasMatch(codeStr)) {
+          return codeStr;
+        }
+      }
+    } catch (_) {
+      // Not JSON
+    }
+    return null;
+  }
+
+  Future<void> _openQrScanner() async {
+    final scanned = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) {
+        bool handled = false;
+        return Dialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTheme.radiusLg)),
+          child: SizedBox(
+            height: 360,
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
+                  child: Row(
+                    children: [
+                      Expanded(child: Text('Scan QR Pairing', style: AppTheme.sectionTitle)),
+                      IconButton(
+                        onPressed: () => Navigator.of(dialogContext).pop(),
+                        icon: const Icon(Icons.close),
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: ClipRRect(
+                    borderRadius: const BorderRadius.vertical(bottom: Radius.circular(AppTheme.radiusLg)),
+                    child: MobileScanner(
+                      onDetect: (capture) {
+                        if (handled) return;
+                        for (final barcode in capture.barcodes) {
+                          final raw = barcode.rawValue;
+                          if (raw == null) continue;
+                          final parsed = _extractCodeFromScan(raw);
+                          if (parsed != null) {
+                            handled = true;
+                            Navigator.of(dialogContext).pop(parsed);
+                            return;
+                          }
+                        }
+                      },
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+
+    if (scanned != null && mounted) {
+      _codeController.text = scanned;
+      await _submitPair();
+    }
+  }
+
+  Future<void> _submitPair() async {
+    final code = _codeController.text.trim();
+    if (!RegExp(r'^\d{6}$').hasMatch(code)) {
+      setState(() => _error = 'Masukkan kode pairing 6 digit angka dari Web CMS.');
+      return;
+    }
+
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+
+    try {
+      final security = ref.read(pinSecurityProvider);
+      final dio = ref.read(dioProvider);
+      final database = ref.read(databaseProvider);
+      final serverUrl = await security.getServerUrl() ?? ApiConstants.defaultBaseUrl;
+      final fingerprint = await security.getOrCreateDeviceFingerprint();
+      final deviceName = _deviceNameController.text.trim().isEmpty
+          ? 'POS Kasir'
+          : _deviceNameController.text.trim();
+
+      final pairRes = await dio.post(
+        '$serverUrl${ApiConstants.devicesPair}',
+        options: Options(headers: {'X-Device-Fingerprint': fingerprint}),
+        data: {
+          'code': code,
+          'device_name': deviceName,
+        },
+      );
+
+      final data = pairRes.data['data'] as Map<String, dynamic>;
+      final deviceToken = data['device_token'] as String;
+      final store = Map<String, dynamic>.from(data['store'] as Map);
+      final company = Map<String, dynamic>.from(data['company'] as Map);
+      final storeId = store['id'] as String;
+
+      await security.clearTenantData();
+      await database.clearLocalSessionData();
+      await security.saveDeviceToken(deviceToken);
+      await security.saveServerUrl(serverUrl);
+      await security.saveStoreInfo({
+        'id': storeId,
+        'name': store['name'],
+        'company_id': company['id'],
+        'company_name': company['name'],
+      });
+
+      final staffRes = await dio.get(
+        '$serverUrl${ApiConstants.storeStaff(storeId)}',
+        options: Options(
+          headers: {
+            'Authorization': 'Bearer $deviceToken',
+            'X-Device-Fingerprint': fingerprint,
+          },
+        ),
+      );
+      if (staffRes.data['success'] == true) {
+        final rawStaff = staffRes.data['data'] as List<dynamic>? ?? const [];
+        await security.saveCashiers(
+          rawStaff.map((c) => Map<String, dynamic>.from(c as Map)).map((c) {
+            return {
+              'id': c['id'],
+              'name': c['name'],
+              'role': c['role'],
+              'pin_hash': c['pin_hash'],
+              'pin_updated_at': c['pin_updated_at'],
+              'failed_attempts': c['failed_attempts'] ?? 0,
+              'cooldown_count': c['cooldown_count'] ?? 0,
+              'locked_until': c['locked_until'],
+              'is_banned': c['is_banned'] ?? false,
+              'store_id': storeId,
+              'store_name': store['name'],
+              'company_name': company['name'],
+            };
+          }).toList(),
+        );
+      }
+
+      await ref.read(syncRepositoryProvider).refreshCatalogFromServer(
+            token: deviceToken,
+            storeId: storeId,
+          );
+      await ref.read(terminalIdentityProvider.notifier).refresh();
+
+      if (!mounted) return;
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const PinLockScreen()),
+        (route) => false,
+      );
+    } on DioException catch (e) {
+      if (!mounted) return;
+      final body = e.response?.data;
+      final msg = body is Map && body['message'] is String
+          ? body['message'] as String
+          : 'Gagal memasangkan perangkat. Periksa kode pairing dan koneksi internet.';
+      setState(() => _error = msg);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _error = 'Gagal memasangkan perangkat: $e');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AuthScaffold(
+      title: 'Pasangkan Perangkat POS',
+      subtitle: 'Minta kode 6-digit atau QR Pairing dari Owner/Manager di Web CMS.',
+      children: [
+        if (_error != null) ...[
+          AuthErrorBanner(message: _error!),
+          const SizedBox(height: 12),
+        ],
+        AuthField(
+          controller: _codeController,
+          label: 'Kode Pairing 6-Digit',
+          icon: Icons.pin_outlined,
+          keyboardType: TextInputType.number,
+          enabled: !_loading,
+        ),
+        const SizedBox(height: 12),
+        AuthField(
+          controller: _deviceNameController,
+          label: 'Nama Perangkat (Opsional)',
+          icon: Icons.tablet_android_outlined,
+          enabled: !_loading,
+        ),
+        const SizedBox(height: 16),
+        AuthPrimaryButton(
+          label: 'Pasangkan Perangkat',
+          loading: _loading,
+          onPressed: _submitPair,
+        ),
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          onPressed: _loading ? null : _openQrScanner,
+          icon: const Icon(Icons.qr_code_scanner_outlined),
+          label: const Text('Scan QR Code dari Web CMS'),
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size.fromHeight(48),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}

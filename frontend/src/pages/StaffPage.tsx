@@ -12,6 +12,7 @@ import {
   X,
   Edit2,
   UserX,
+  Unlock,
 } from 'lucide-react';
 
 interface StaffUser {
@@ -22,6 +23,10 @@ interface StaffUser {
   is_active: boolean;
   store_id: string | null;
   store_name: string | null;
+  failed_attempts?: number;
+  cooldown_count?: number;
+  locked_until?: string | null;
+  is_banned?: boolean;
   created_at: string;
 }
 
@@ -180,6 +185,18 @@ export const StaffPage: React.FC = () => {
     }
   };
 
+  const handleUnlock = async (staff: StaffUser) => {
+    try {
+      const res = await api.patch(`/users/${staff.id}`, { unlock: true });
+      if (res.data.success) {
+        setMessage({ type: 'success', text: `Kunci PIN staf "${staff.name}" berhasil dibuka.` });
+        fetchStaff();
+      }
+    } catch (err: any) {
+      setMessage({ type: 'error', text: err.response?.data?.message || 'Gagal membuka kunci staf.' });
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -281,15 +298,37 @@ export const StaffPage: React.FC = () => {
                       </div>
                     </td>
                     <td className="px-6 py-4">
-                      <span
-                        className={`inline-block px-2 py-0.5 rounded text-xs font-medium ${
-                          st.is_active ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'
-                        }`}
-                      >
-                        {st.is_active ? 'Aktif' : 'Nonaktif'}
-                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`inline-block px-2 py-0.5 rounded text-xs font-medium ${
+                            st.is_active ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'
+                          }`}
+                        >
+                          {st.is_active ? 'Aktif' : 'Nonaktif'}
+                        </span>
+                        {st.is_banned ? (
+                          <span className="inline-block px-2 py-0.5 rounded text-xs font-semibold bg-red-100 text-red-800">
+                            Banned
+                          </span>
+                        ) : st.locked_until && new Date(st.locked_until) > new Date() ? (
+                          <span className="inline-block px-2 py-0.5 rounded text-xs font-semibold bg-amber-100 text-amber-800">
+                            Cooldown
+                          </span>
+                        ) : null}
+                      </div>
                     </td>
                     <td className="px-6 py-4 text-right space-x-2">
+                      {(st.is_banned ||
+                        (st.locked_until && new Date(st.locked_until) > new Date()) ||
+                        (st.cooldown_count ?? 0) > 0) && (
+                        <button
+                          onClick={() => handleUnlock(st)}
+                          title="Unlock Akun PIN"
+                          className="p-1.5 text-amber-600 hover:bg-amber-50 rounded-md transition-colors"
+                        >
+                          <Unlock className="w-4 h-4" />
+                        </button>
+                      )}
                       <button
                         onClick={() => handleOpenEdit(st)}
                         title="Edit / Reset PIN"

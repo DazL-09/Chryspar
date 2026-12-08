@@ -10,7 +10,7 @@ export async function getUsers(req: Request, res: Response): Promise<void> {
     const result = await pool.query(
       `SELECT u.id, u.name, u.email, u.role, u.is_active, u.created_at,
               u.store_id, s.name AS store_name,
-              u.pin_updated_at, u.failed_attempts, u.locked_until
+              u.pin_updated_at, u.failed_attempts, u.cooldown_count, u.locked_until, u.is_banned
        FROM users u
        LEFT JOIN stores s ON s.id = u.store_id
        WHERE u.company_id = $1
@@ -136,9 +136,9 @@ export async function updateUser(req: Request, res: Response): Promise<void> {
       }
       const pinHash = await hashPinArgon2id(pin.toString().trim());
       params.push(pinHash);
-      pinUpdateClause = `, pin_hash = $${params.length}, pin_updated_at = NOW(), failed_attempts = 0, locked_until = NULL`;
+      pinUpdateClause = `, pin_hash = $${params.length}, pin_updated_at = NOW(), failed_attempts = 0, cooldown_count = 0, locked_until = NULL, is_banned = false`;
     } else if (unlock === true) {
-      pinUpdateClause = `, failed_attempts = 0, locked_until = NULL`;
+      pinUpdateClause = `, failed_attempts = 0, cooldown_count = 0, locked_until = NULL, is_banned = false`;
     }
 
     const queryText = `
@@ -149,7 +149,7 @@ export async function updateUser(req: Request, res: Response): Promise<void> {
           updated_at = NOW()
           ${pinUpdateClause}
       WHERE id = $4 AND company_id = $5
-      RETURNING id, name, email, role, store_id, pin_updated_at, failed_attempts, locked_until, is_active, updated_at
+      RETURNING id, name, email, role, store_id, pin_updated_at, failed_attempts, cooldown_count, locked_until, is_banned, is_active, updated_at
     `;
 
     const result = await pool.query(queryText, params);

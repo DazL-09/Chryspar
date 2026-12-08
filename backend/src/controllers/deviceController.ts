@@ -1,6 +1,170 @@
 import { Request, Response } from 'express';
+import crypto from 'crypto';
 import { pool } from '../config/db';
 import { resolveStoreForCompany } from '../services/storeService';
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function hashDeviceToken(token: string): string {
+  return crypto.createHash('sha256').update(token).digest('hex');
+}
+
+export async function createPairingCode(req: Request, res: Response): Promise<void> {
+  const companyId = req.user!.companyId;
+  const userId = UUID_REGEX.test(req.user!.userId) ? req.user!.userId : null;
+  const candidateStoreId =
+    (typeof req.body?.store_id === 'string' ? req.body.store_id.trim() : '') || req.user!.storeId || null;
+
+  try {
+    const { storeId: targetStoreId, forbidden } = await resolveStoreForCompany(companyId, candidateStoreId);
+
+    if (forbidden || !targetStoreId) {
+      res.status(404).json({ success: false, message: 'Store tidak ditemukan pada company ini' });
+      return;
+    }
+
+    if (req.user!.role === 'MANAGER' && req.user!.storeId && req.user!.storeId !== targetStoreId) {
+      res.status(403).json({ success: false, message: 'Manager hanya dapat membuat kode pairing untuk store miliknya' });
+      return;
+    }
+
+    const code = crypto.randomInt(0, 1_000_000).toString().padStart(6, '0');
+    const insertRes = await pool.query(
+      `INSERT INTO device_pairing_codes (company_id, store_id, code, created_by, expires_at)
+       VALUES ($1, $2, $3, $4, NOW() + INTERVAL '15 minutes')
+       RETURNING id, company_id, store_id, code, expires_at, created_at`,
+      [companyId, targetStoreId, code, userId]
+    );
+
+    const row = insertRes.rows[0];
+    const qrPayload = JSON.stringify({ code: row.code, store_id: row.store_id });
+
+    res.status(201).json({
+      success: true,
+      message: 'Kode pairing kasir berhasil dibuat (berlaku 15 menit).',
+      data: {
+        code: row.code,
+        store_id: row.store_id,
+        expires_at: row.expires_at,
+        qr_payload: qrPayload,
+      },
+    });
+  } catch (error: any) {
+    console.error('[DeviceController.createPairingCode] Error:', error);
+    res.status(500).json({ success: false, message: 'Gagal membuat kode pairing perangkat.' });
+  }
+}
+
+export async function pairDevice(req: Request, res: Response): Promise<void> {
+  const headerFp = req.headers['x-device-fingerprint'];
+  const rawFp = (typeof headerFp === 'string' ? headerFp : undefined) || req.body?.device_fingerprint;
+  const deviceFingerprint = typeof rawFp === 'string' ? rawFp.trim() : '';
+  const code = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
+  const deviceName = typeof req.body?.device_name === 'string' ? req.body.device_name.trim() || 'POS Terminal' : 'POS Terminal';
+
+  if (!deviceFingerprint) {
+    res.status(400).json({ success: false, message: 'Header X-Device-Fingerprint wajib diisi' });
+    return;
+  }
+
+  if (!/^\d{6}$/.test(code)) {
+    res.status(400).json({ success: false, message: 'Kode pairing harus berupa 6 digit angka' });
+    return;
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const claimRes = await client.query(
+      `UPDATE device_pairing_codes
+       SET used_at = NOW()
+       WHERE id = (
+         SELECT id
+         FROM device_pairing_codes
+         WHERE code = $1 AND used_at IS NULL AND expires_at > NOW()
+         ORDER BY created_at DESC
+         LIMIT 1
+         FOR UPDATE SKIP LOCKED
+       )
+       RETURNING id, company_id, store_id, created_by`,
+      [code]
+    );
+
+    if (claimRes.rows.length === 0) {
+      await client.query('ROLLBACK');
+      res.status(400).json({
+        success: false,
+        code: 'INVALID_PAIRING_CODE',
+        message: 'Kode pairing tidak valid, sudah digunakan, atau telah kedaluwarsa.',
+      });
+      return;
+    }
+
+    const pairing = claimRes.rows[0];
+    const deviceToken = `chrdev_${crypto.randomBytes(32).toString('hex')}`;
+    const tokenHash = hashDeviceToken(deviceToken);
+
+    const upsertRes = await client.query(
+      `INSERT INTO devices (company_id, store_id, device_fingerprint, device_name, device_token_hash, registered_by, is_active, last_sync_at)
+       VALUES ($1, $2, $3, $4, $5, $6, true, NOW())
+       ON CONFLICT (company_id, device_fingerprint)
+       DO UPDATE SET
+         store_id = EXCLUDED.store_id,
+         device_name = COALESCE(EXCLUDED.device_name, devices.device_name),
+         device_token_hash = EXCLUDED.device_token_hash,
+         registered_by = COALESCE(EXCLUDED.registered_by, devices.registered_by),
+         is_active = true,
+         last_sync_at = NOW(),
+         updated_at = NOW()
+       RETURNING id, company_id, store_id, device_fingerprint, device_name, is_active, last_sync_at, created_at, updated_at`,
+      [pairing.company_id, pairing.store_id, deviceFingerprint, deviceName, tokenHash, pairing.created_by]
+    );
+
+    const device = upsertRes.rows[0];
+
+    await client.query(
+      'UPDATE device_pairing_codes SET used_by_device_id = $1 WHERE id = $2',
+      [device.id, pairing.id]
+    );
+
+    const storeRes = await client.query(
+      `SELECT s.id, s.name, s.address, s.phone, c.id AS company_id, c.name AS company_name
+       FROM stores s
+       JOIN companies c ON c.id = s.company_id
+       WHERE s.id = $1 AND s.company_id = $2`,
+      [pairing.store_id, pairing.company_id]
+    );
+
+    await client.query('COMMIT');
+
+    const info = storeRes.rows[0];
+    res.status(200).json({
+      success: true,
+      message: 'Perangkat POS berhasil dipasangkan ke toko.',
+      data: {
+        device_token: deviceToken,
+        device,
+        company: {
+          id: info.company_id,
+          name: info.company_name,
+        },
+        store: {
+          id: info.id,
+          name: info.name,
+          address: info.address,
+          phone: info.phone,
+        },
+      },
+    });
+  } catch (error: any) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error('[DeviceController.pairDevice] Error:', error);
+    res.status(500).json({ success: false, message: 'Gagal memasangkan perangkat.' });
+  } finally {
+    client.release();
+  }
+}
 
 export async function bindDevice(req: Request, res: Response): Promise<void> {
   const companyId = req.user!.companyId;

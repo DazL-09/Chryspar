@@ -10,12 +10,15 @@ class PinSecurityService {
 
   static const String _keyCashiers = 'chryspar_cashiers_json';
   static const String _keyFailedAttempts = 'chryspar_failed_attempts';
+  static const String _keyCooldownCount = 'chryspar_cooldown_count';
   static const String _keyLockoutUntil = 'chryspar_lockout_until';
+  static const String _keyIsBanned = 'chryspar_is_banned';
   static const String _keyDeviceToken = 'chryspar_device_token';
   static const String _keyDeviceFingerprint = 'chryspar_device_fingerprint';
   static const String _keyServerUrl = 'chryspar_server_url';
   static const String _keyStoreInfo = 'chryspar_store_info';
-  static const int maxFailedAttempts = 5;
+  static const int maxFailedAttempts = 3;
+  static const int maxCooldownsBeforeBan = 2;
   static const Duration lockoutDuration = Duration(minutes: 15);
 
   PinSecurityService({FlutterSecureStorage? storage, Map<String, String>? inMemory})
@@ -110,8 +113,20 @@ class PinSecurityService {
     }
   }
 
+  /// Check if the terminal/account is banned (>2 cooldowns without Owner unlock)
+  Future<bool> isBanned() async {
+    return (await _read(_keyIsBanned)) == 'true';
+  }
+
+  /// Get current cooldown count
+  Future<int> getCooldownCount() async {
+    final raw = await _read(_keyCooldownCount);
+    return int.tryParse(raw ?? '0') ?? 0;
+  }
+
   /// Check if the terminal is currently locked out
   Future<bool> isLockedOut() async {
+    if (await isBanned()) return true;
     final lockoutStr = await _read(_keyLockoutUntil);
     if (lockoutStr == null) return false;
     final lockoutUntil = DateTime.tryParse(lockoutStr);
@@ -120,8 +135,9 @@ class PinSecurityService {
     if (DateTime.now().isBefore(lockoutUntil)) {
       return true;
     } else {
-      // Lockout expired, reset counters
-      await resetFailedAttempts();
+      // Cooldown expired: clear attempt/lockout timestamp but preserve cooldown_count
+      await _delete(_keyFailedAttempts);
+      await _delete(_keyLockoutUntil);
       return false;
     }
   }
@@ -143,23 +159,36 @@ class PinSecurityService {
     return int.tryParse(raw ?? '0') ?? 0;
   }
 
-  /// Increment failed attempt count, trigger lockout if reaches 5
+  /// 3-strike escalation: 3 failures -> 15-min cooldown; >2 cooldowns -> banned
   Future<int> registerFailedAttempt() async {
     final current = await getFailedAttempts();
     final next = current + 1;
-    await _write(_keyFailedAttempts, next.toString());
 
     if (next >= maxFailedAttempts) {
-      final lockoutUntil = DateTime.now().add(lockoutDuration);
-      await _write(_keyLockoutUntil, lockoutUntil.toIso8601String());
+      final cooldowns = (await getCooldownCount()) + 1;
+      await _write(_keyCooldownCount, cooldowns.toString());
+      await _delete(_keyFailedAttempts);
+
+      if (cooldowns > maxCooldownsBeforeBan) {
+        await _write(_keyIsBanned, 'true');
+        await _delete(_keyLockoutUntil);
+      } else {
+        final lockoutUntil = DateTime.now().add(lockoutDuration);
+        await _write(_keyLockoutUntil, lockoutUntil.toIso8601String());
+      }
+      return maxFailedAttempts;
     }
+
+    await _write(_keyFailedAttempts, next.toString());
     return next;
   }
 
-  /// Reset failed attempts upon successful PIN input
+  /// Reset failed attempts, cooldown count, and ban state upon successful PIN input or Owner unlock
   Future<void> resetFailedAttempts() async {
     await _delete(_keyFailedAttempts);
     await _delete(_keyLockoutUntil);
+    await _delete(_keyCooldownCount);
+    await _delete(_keyIsBanned);
   }
 
   /// Clear only the cached session token (Firebase ID token) on sign-out.
@@ -190,7 +219,7 @@ class PinSecurityService {
   /// When [cashierId] is specified, verifies only against that selected Cashier profile.
   /// Returns the matched Cashier profile if valid, or null if invalid.
   Future<Map<String, dynamic>?> verifyPinOffline(String pin, {String? cashierId}) async {
-    if (await isLockedOut()) {
+    if (await isBanned() || await isLockedOut()) {
       return null;
     }
 
@@ -200,6 +229,9 @@ class PinSecurityService {
         : cashiers;
 
     for (final cashier in candidates) {
+      if (cashier['is_banned'] == true) {
+        continue;
+      }
       final pinHash = cashier['pin_hash'] as String?;
       if (pinHash != null && pinHash.isNotEmpty) {
         try {

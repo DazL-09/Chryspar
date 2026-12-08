@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_theme.dart';
 import '../providers/app_providers.dart';
 import 'pin_lock_screen.dart';
-import 'sign_in_screen.dart';
+import 'pair_device_screen.dart';
 
 /// Splash: brand lockup card, then either PIN lock (paired terminal) or the
 /// owner sign-in/sign-up screens on first run (ADR-0003).
@@ -35,7 +35,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
     final paired = ref.read(terminalIdentityProvider).isPaired;
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(
-        builder: (_) => paired ? const PinLockScreen() : const SignInScreen(),
+        builder: (_) => paired ? const PinLockScreen() : const PairDeviceScreen(),
       ),
     );
   }

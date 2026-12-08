@@ -73,17 +73,38 @@ export async function getStoreStaff(req: Request, res: Response): Promise<void> 
       return;
     }
 
-    const staffRes = await pool.query(
-      `SELECT id, name, role, store_id, pin_hash, pin_updated_at, failed_attempts, locked_until
-       FROM users
-       WHERE store_id = $1
-         AND company_id = $2
-         AND role = 'CASHIER'
-         AND is_active = true
-         AND pin_hash IS NOT NULL
-       ORDER BY name ASC`,
-      [storeId, companyId]
-    );
+    let staffRes;
+    try {
+      staffRes = await pool.query(
+        `SELECT id, name, role, store_id, pin_hash, pin_updated_at, failed_attempts, cooldown_count, locked_until, is_banned
+         FROM users
+         WHERE store_id = $1
+           AND company_id = $2
+           AND role IN ('OWNER', 'MANAGER', 'CASHIER')
+           AND is_active = true
+           AND pin_hash IS NOT NULL
+         ORDER BY name ASC`,
+        [storeId, companyId]
+      );
+    } catch (colErr: any) {
+      if (colErr?.code === '42703') {
+        await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS cooldown_count INT NOT NULL DEFAULT 0');
+        await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS is_banned BOOLEAN NOT NULL DEFAULT false');
+        staffRes = await pool.query(
+          `SELECT id, name, role, store_id, pin_hash, pin_updated_at, failed_attempts, cooldown_count, locked_until, is_banned
+           FROM users
+           WHERE store_id = $1
+             AND company_id = $2
+             AND role IN ('OWNER', 'MANAGER', 'CASHIER')
+             AND is_active = true
+             AND pin_hash IS NOT NULL
+           ORDER BY name ASC`,
+          [storeId, companyId]
+        );
+      } else {
+        throw colErr;
+      }
+    }
 
     res.json({
       success: true,

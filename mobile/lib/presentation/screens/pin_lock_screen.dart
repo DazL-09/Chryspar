@@ -7,7 +7,7 @@ import '../../core/theme/app_theme.dart';
 import '../providers/app_providers.dart';
 import '../widgets/app_ui.dart';
 import 'pos_shell.dart';
-import 'sign_in_screen.dart';
+import 'pair_device_screen.dart';
 
 class PinLockScreen extends ConsumerStatefulWidget {
   const PinLockScreen({super.key});
@@ -20,6 +20,7 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
   String _enteredPin = '';
   String? _errorMessage;
   bool _isLockedOut = false;
+  bool _isBanned = false;
   Duration _remainingLockout = Duration.zero;
   Timer? _lockoutTimer;
   List<Map<String, dynamic>> _cashiers = [];
@@ -52,17 +53,30 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
 
   Future<void> _checkLockoutStatus() async {
     final security = ref.read(pinSecurityProvider);
+    final banned = await security.isBanned();
+    if (banned) {
+      setState(() {
+        _isBanned = true;
+        _isLockedOut = true;
+        _remainingLockout = Duration.zero;
+        _errorMessage = 'Akun diblokir karena terlalu banyak kesalahan PIN. Minta Owner membuka kunci / reset PIN di Web CMS.';
+      });
+      return;
+    }
+
     final locked = await security.isLockedOut();
     if (locked) {
       final rem = await security.getRemainingLockout();
       setState(() {
+        _isBanned = false;
         _isLockedOut = true;
         _remainingLockout = rem;
-        _errorMessage = 'Device terkunci karena 5x kesalahan PIN.';
+        _errorMessage = 'Device terkunci 15 menit karena 3x kesalahan PIN.';
       });
       _startLockoutCountdown();
     } else {
       setState(() {
+        _isBanned = false;
         _isLockedOut = false;
         _remainingLockout = Duration.zero;
       });
@@ -189,9 +203,9 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
     }
   }
 
-  void _openSignIn() {
+  void _openPairDevice() {
     Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const SignInScreen()),
+      MaterialPageRoute(builder: (_) => const PairDeviceScreen()),
     );
   }
 
@@ -213,9 +227,9 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
                   Row(
                     children: [
                       IconButton(
-                        onPressed: _openSignIn,
-                        tooltip: 'Masuk Owner / Manager',
-                        icon: const Icon(Icons.account_circle_outlined, color: Colors.white),
+                        onPressed: _openPairDevice,
+                        tooltip: 'Pairing Ulang Perangkat',
+                        icon: const Icon(Icons.qr_code_scanner_outlined, color: Colors.white),
                       ),
                       Expanded(
                         child: Center(
@@ -326,9 +340,9 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
                       style: AppTheme.meta.copyWith(color: AppTheme.inkMuted),
                     ),
                     TextButton(
-                      onPressed: _openSignIn,
+                      onPressed: _openPairDevice,
                       child: Text(
-                        'SWITCH TO OWNER / MANAGER LOGIN',
+                        'PAIRING ULANG PERANGKAT',
                         style: AppTheme.label.copyWith(
                           color: AppTheme.ink,
                           decoration: TextDecoration.underline,
@@ -348,9 +362,11 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
                         child: Column(
                           children: [
                             Text(
-                              _isLockedOut
-                                  ? 'Terkunci! Tunggu ${_remainingLockout.inMinutes}:${(_remainingLockout.inSeconds % 60).toString().padLeft(2, '0')}'
-                                  : _errorMessage!,
+                              _isBanned
+                                  ? (_errorMessage ?? 'Akun diblokir. Hubungi Owner di Web CMS.')
+                                  : _isLockedOut
+                                      ? 'Terkunci! Tunggu ${_remainingLockout.inMinutes}:${(_remainingLockout.inSeconds % 60).toString().padLeft(2, '0')}'
+                                      : _errorMessage!,
                               textAlign: TextAlign.center,
                               style: AppTheme.label.copyWith(color: AppTheme.warn),
                             ),

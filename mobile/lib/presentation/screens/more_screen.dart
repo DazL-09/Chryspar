@@ -8,7 +8,7 @@ import 'account_screen.dart';
 import 'owner_analytics_screen.dart';
 import 'device_screen.dart';
 import 'pin_lock_screen.dart';
-import 'sign_in_screen.dart';
+import 'pair_device_screen.dart';
 import 'shift_modal.dart';
 import 'sync_status_sheet.dart';
 
@@ -143,10 +143,10 @@ class MoreScreen extends ConsumerWidget {
                             ),
                           ),
                         _MenuRow(
-                          icon: Icons.admin_panel_settings_outlined,
-                          label: 'Owner / Manager Sign In',
+                          icon: Icons.qr_code_scanner_outlined,
+                          label: 'Pasang Ulang Perangkat',
                           onTap: () => Navigator.of(context).push(
-                            MaterialPageRoute(builder: (_) => const SignInScreen()),
+                            MaterialPageRoute(builder: (_) => const PairDeviceScreen()),
                           ),
                         ),
                         _MenuRow(

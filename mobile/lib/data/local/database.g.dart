@@ -105,11 +105,7 @@ class LocalCategory extends DataClass implements Insertable<LocalCategory> {
   final String id;
   final String name;
   final DateTime? updatedAt;
-  const LocalCategory({
-    required this.id,
-    required this.name,
-    this.updatedAt,
-  });
+  const LocalCategory({required this.id, required this.name, this.updatedAt});
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
@@ -2875,7 +2871,9 @@ class SyncOutboxCompanion extends UpdateCompanion<SyncOutboxData> {
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
-  late final $LocalCategoriesTable localCategories = $LocalCategoriesTable(this);
+  late final $LocalCategoriesTable localCategories = $LocalCategoriesTable(
+    this,
+  );
   late final $LocalProductsTable localProducts = $LocalProductsTable(this);
   late final $LocalShiftsTable localShifts = $LocalShiftsTable(this);
   late final $LocalOrdersTable localOrders = $LocalOrdersTable(this);
@@ -2897,6 +2895,179 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   ];
 }
 
+typedef $$LocalCategoriesTableCreateCompanionBuilder =
+    LocalCategoriesCompanion Function({
+      required String id,
+      required String name,
+      Value<DateTime?> updatedAt,
+      Value<int> rowid,
+    });
+typedef $$LocalCategoriesTableUpdateCompanionBuilder =
+    LocalCategoriesCompanion Function({
+      Value<String> id,
+      Value<String> name,
+      Value<DateTime?> updatedAt,
+      Value<int> rowid,
+    });
+
+class $$LocalCategoriesTableFilterComposer
+    extends Composer<_$AppDatabase, $LocalCategoriesTable> {
+  $$LocalCategoriesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$LocalCategoriesTableOrderingComposer
+    extends Composer<_$AppDatabase, $LocalCategoriesTable> {
+  $$LocalCategoriesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$LocalCategoriesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $LocalCategoriesTable> {
+  $$LocalCategoriesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$LocalCategoriesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $LocalCategoriesTable,
+          LocalCategory,
+          $$LocalCategoriesTableFilterComposer,
+          $$LocalCategoriesTableOrderingComposer,
+          $$LocalCategoriesTableAnnotationComposer,
+          $$LocalCategoriesTableCreateCompanionBuilder,
+          $$LocalCategoriesTableUpdateCompanionBuilder,
+          (
+            LocalCategory,
+            BaseReferences<_$AppDatabase, $LocalCategoriesTable, LocalCategory>,
+          ),
+          LocalCategory,
+          PrefetchHooks Function()
+        > {
+  $$LocalCategoriesTableTableManager(
+    _$AppDatabase db,
+    $LocalCategoriesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$LocalCategoriesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$LocalCategoriesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$LocalCategoriesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<DateTime?> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => LocalCategoriesCompanion(
+                id: id,
+                name: name,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String name,
+                Value<DateTime?> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => LocalCategoriesCompanion.insert(
+                id: id,
+                name: name,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$LocalCategoriesTable, LocalCategory>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $LocalCategoriesTable,
+                    LocalCategory
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$LocalCategoriesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $LocalCategoriesTable,
+      LocalCategory,
+      $$LocalCategoriesTableFilterComposer,
+      $$LocalCategoriesTableOrderingComposer,
+      $$LocalCategoriesTableAnnotationComposer,
+      $$LocalCategoriesTableCreateCompanionBuilder,
+      $$LocalCategoriesTableUpdateCompanionBuilder,
+      (
+        LocalCategory,
+        BaseReferences<_$AppDatabase, $LocalCategoriesTable, LocalCategory>,
+      ),
+      LocalCategory,
+      PrefetchHooks Function()
+    >;
 typedef $$LocalProductsTableCreateCompanionBuilder =
     LocalProductsCompanion Function({
       required String id,
@@ -4461,6 +4632,8 @@ typedef $$SyncOutboxTableProcessedTableManager =
 class $AppDatabaseManager {
   final _$AppDatabase _db;
   $AppDatabaseManager(this._db);
+  $$LocalCategoriesTableTableManager get localCategories =>
+      $$LocalCategoriesTableTableManager(_db, _db.localCategories);
   $$LocalProductsTableTableManager get localProducts =>
       $$LocalProductsTableTableManager(_db, _db.localProducts);
   $$LocalShiftsTableTableManager get localShifts =>

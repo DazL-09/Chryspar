@@ -43,7 +43,9 @@ CREATE TABLE IF NOT EXISTS users (
     totp_secret VARCHAR(255),
     is_active BOOLEAN NOT NULL DEFAULT true,
     failed_attempts INT NOT NULL DEFAULT 0,
+    cooldown_count INT NOT NULL DEFAULT 0,
     locked_until TIMESTAMPTZ,
+    is_banned BOOLEAN NOT NULL DEFAULT false,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CONSTRAINT chk_users_identity_binding CHECK (
@@ -64,6 +66,8 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS mfa_enabled BOOLEAN NOT NULL DEFAULT 
 ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_secret VARCHAR(255);
 
 ALTER TABLE users ADD COLUMN IF NOT EXISTS mfa_verified_at TIMESTAMPTZ;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS cooldown_count INT NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS is_banned BOOLEAN NOT NULL DEFAULT false;
 
 DO $$
 BEGIN
@@ -115,6 +119,7 @@ CREATE TABLE IF NOT EXISTS devices (
     store_id UUID NOT NULL REFERENCES stores(id) ON DELETE CASCADE,
     device_fingerprint VARCHAR(255) NOT NULL,
     device_name VARCHAR(255),
+    device_token_hash VARCHAR(255),
     registered_by UUID REFERENCES users(id) ON DELETE SET NULL,
     is_active BOOLEAN NOT NULL DEFAULT true,
     last_sync_at TIMESTAMPTZ,
@@ -123,8 +128,27 @@ CREATE TABLE IF NOT EXISTS devices (
     CONSTRAINT uq_company_device_fingerprint UNIQUE (company_id, device_fingerprint)
 );
 
+ALTER TABLE devices ADD COLUMN IF NOT EXISTS device_token_hash VARCHAR(255);
+
 CREATE INDEX IF NOT EXISTS idx_devices_company_id ON devices(company_id);
 CREATE INDEX IF NOT EXISTS idx_devices_store_id ON devices(store_id);
+CREATE INDEX IF NOT EXISTS idx_devices_token_hash ON devices(device_token_hash);
+
+-- Device Pairing Codes (ADR-0003: 15-min TTL, single-use 6-digit / QR code)
+CREATE TABLE IF NOT EXISTS device_pairing_codes (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    company_id UUID NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+    store_id UUID NOT NULL REFERENCES stores(id) ON DELETE CASCADE,
+    code VARCHAR(12) NOT NULL,
+    created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    expires_at TIMESTAMPTZ NOT NULL,
+    used_at TIMESTAMPTZ,
+    used_by_device_id UUID REFERENCES devices(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_device_pairing_codes_code ON device_pairing_codes(code);
+CREATE INDEX IF NOT EXISTS idx_device_pairing_codes_company_id ON device_pairing_codes(company_id);
 
 -- Categories
 CREATE TABLE IF NOT EXISTS categories (
@@ -384,6 +408,13 @@ CREATE POLICY tenant_isolation_refresh_tokens ON refresh_tokens
 
 DROP POLICY IF EXISTS tenant_isolation_devices ON devices;
 CREATE POLICY tenant_isolation_devices ON devices
+    FOR ALL
+    USING (company_id = public.current_company_id())
+    WITH CHECK (company_id = public.current_company_id());
+
+ALTER TABLE device_pairing_codes ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS tenant_isolation_device_pairing_codes ON device_pairing_codes;
+CREATE POLICY tenant_isolation_device_pairing_codes ON device_pairing_codes
     FOR ALL
     USING (company_id = public.current_company_id())
     WITH CHECK (company_id = public.current_company_id());

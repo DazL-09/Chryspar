@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { pool } from '../config/db';
 import { getFirebaseAuthService } from '../services/firebaseAuthService';
+import { hashDeviceToken } from '../controllers/deviceController';
 
 export interface AuthPayload {
   userId: string;
@@ -82,6 +83,75 @@ export async function authenticateToken(req: Request, res: Response, next: NextF
   if (!token) {
     res.status(401).json({ success: false, message: 'Kredensial tidak valid atau sesi kedaluwarsa' });
     return;
+  }
+
+  // Scoped Device Token authentication (ADR-0003)
+  if (token.startsWith('chrdev_')) {
+    const rawFp = req.headers['x-device-fingerprint'];
+    const deviceFingerprint = typeof rawFp === 'string' ? rawFp.trim() : '';
+    if (!deviceFingerprint) {
+      res.status(401).json({ success: false, message: 'Header X-Device-Fingerprint wajib disertakan.' });
+      return;
+    }
+
+    try {
+      const tokenHash = hashDeviceToken(token);
+      let devRes;
+      try {
+        devRes = await pool.query(
+          `SELECT id, company_id, store_id, device_fingerprint, device_name, is_active
+           FROM devices
+           WHERE device_token_hash = $1 AND device_fingerprint = $2
+           LIMIT 1`,
+          [tokenHash, deviceFingerprint]
+        );
+      } catch (colErr: any) {
+        if (colErr?.code === '42703') {
+          await pool.query('ALTER TABLE devices ADD COLUMN IF NOT EXISTS device_token_hash VARCHAR(255)');
+          devRes = await pool.query(
+            `SELECT id, company_id, store_id, device_fingerprint, device_name, is_active
+             FROM devices
+             WHERE device_token_hash = $1 AND device_fingerprint = $2
+             LIMIT 1`,
+            [tokenHash, deviceFingerprint]
+          );
+        } else {
+          throw colErr;
+        }
+      }
+
+      const device = devRes.rows[0];
+      if (!device || !device.is_active) {
+        res.status(403).json({
+          success: false,
+          code: 'DEVICE_NOT_BOUND',
+          message: 'Perangkat POS tidak aktif atau token tidak valid.',
+        });
+        return;
+      }
+
+      req.user = {
+        userId: device.id,
+        firebaseUid: `device:${device.id}`,
+        companyId: device.company_id,
+        storeId: device.store_id,
+        role: 'CASHIER',
+        name: device.device_name || 'POS Terminal',
+        mfaVerified: false,
+      };
+      req.device = {
+        id: device.id,
+        companyId: device.company_id,
+        storeId: device.store_id,
+        deviceFingerprint: device.device_fingerprint,
+        deviceName: device.device_name,
+      };
+      next();
+      return;
+    } catch {
+      res.status(401).json({ success: false, message: 'Kredensial tidak valid atau sesi kedaluwarsa' });
+      return;
+    }
   }
 
   try {

@@ -286,7 +286,7 @@ export async function loginCashier(req: Request, res: Response): Promise<void> {
   try {
     let query = `
       SELECT u.id, u.company_id, u.store_id, u.name, u.role, u.pin_hash, u.is_active,
-             u.failed_attempts, u.locked_until,
+             u.failed_attempts, u.cooldown_count, u.locked_until, u.is_banned,
              s.name AS store_name, c.name AS company_name
       FROM users u
       JOIN stores s ON s.id = u.store_id
@@ -304,11 +304,19 @@ export async function loginCashier(req: Request, res: Response): Promise<void> {
 
     if (cashier_id && result.rows.length === 1) {
       const targetUser = result.rows[0];
+      if (targetUser.is_banned) {
+        res.status(403).json({
+          success: false,
+          code: 'PIN_BANNED',
+          message: 'Akun diblokir karena terlalu banyak kesalahan PIN. Hubungi Owner/Manager untuk membuka kunci.',
+        });
+        return;
+      }
       if (targetUser.locked_until && new Date(targetUser.locked_until) > new Date()) {
         res.status(403).json({
           success: false,
           code: 'PIN_LOCKED',
-          message: 'Akun kasir terkunci 15 menit karena 5x kesalahan PIN.',
+          message: 'Akun kasir terkunci 15 menit karena 3x kesalahan PIN.',
           locked_until: targetUser.locked_until,
         });
         return;
@@ -317,7 +325,7 @@ export async function loginCashier(req: Request, res: Response): Promise<void> {
 
     let matchedUser: any = null;
     for (const row of result.rows) {
-      if (row.locked_until && new Date(row.locked_until) > new Date()) {
+      if (row.is_banned || (row.locked_until && new Date(row.locked_until) > new Date())) {
         continue;
       }
       const isMatch = await verifyPinHash(pinStr, row.pin_hash);
@@ -331,21 +339,43 @@ export async function loginCashier(req: Request, res: Response): Promise<void> {
       if (cashier_id && result.rows.length === 1) {
         const targetUser = result.rows[0];
         const nextAttempts = (targetUser.failed_attempts || 0) + 1;
-        if (nextAttempts >= 5) {
+        if (nextAttempts >= 3) {
+          const nextCooldowns = (targetUser.cooldown_count || 0) + 1;
+          if (nextCooldowns > 2) {
+            await pool.query(
+              `UPDATE users
+               SET failed_attempts = 0,
+                   cooldown_count = $1,
+                   locked_until = NULL,
+                   is_banned = true,
+                   updated_at = NOW()
+               WHERE id = $2`,
+              [nextCooldowns, targetUser.id]
+            );
+            res.status(403).json({
+              success: false,
+              code: 'PIN_BANNED',
+              message: 'Akun diblokir karena terlalu banyak kesalahan PIN. Hubungi Owner/Manager untuk membuka kunci.',
+            });
+            return;
+          }
+
           const lockRes = await pool.query(
             `UPDATE users
-             SET failed_attempts = $1,
+             SET failed_attempts = 0,
+                 cooldown_count = $1,
                  locked_until = NOW() + INTERVAL '15 minutes',
                  updated_at = NOW()
              WHERE id = $2
              RETURNING locked_until`,
-            [nextAttempts, targetUser.id]
+            [nextCooldowns, targetUser.id]
           );
           res.status(403).json({
             success: false,
             code: 'PIN_LOCKED',
-            message: 'Akun kasir terkunci 15 menit karena 5x kesalahan PIN.',
+            message: 'Akun kasir terkunci 15 menit karena 3x kesalahan PIN.',
             locked_until: lockRes.rows[0]?.locked_until,
+            cooldown_count: nextCooldowns,
           });
           return;
         }
@@ -359,9 +389,9 @@ export async function loginCashier(req: Request, res: Response): Promise<void> {
       return;
     }
 
-    if (matchedUser.failed_attempts > 0 || matchedUser.locked_until) {
+    if (matchedUser.failed_attempts > 0 || matchedUser.cooldown_count > 0 || matchedUser.locked_until) {
       await pool.query(
-        'UPDATE users SET failed_attempts = 0, locked_until = NULL, updated_at = NOW() WHERE id = $1',
+        'UPDATE users SET failed_attempts = 0, cooldown_count = 0, locked_until = NULL, updated_at = NOW() WHERE id = $1',
         [matchedUser.id]
       );
     }

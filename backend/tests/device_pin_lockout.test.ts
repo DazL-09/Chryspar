@@ -1,4 +1,5 @@
 import assert from 'assert';
+import { Pool } from 'pg';
 import { request, generateUUID, onboardTestOwner } from './test_helper';
 
 export async function runDevicePinLockoutTests(
@@ -141,56 +142,245 @@ export async function runDevicePinLockoutTests(
 
   console.log('[T-DEV-02] Argon2id PIN, /api/v1/stores/:storeId/staff & Device Middleware 403: PASSED');
 
-  // T-DEV-03: 5-attempt / 15-min lockout + Owner/Manager override via PATCH /api/v1/users/:id
-  for (let i = 1; i <= 5; i++) {
-    const badPinRes = await request('/api/v1/auth/login-cashier', {
+  // T-DEV-03: 3-Strike PIN Escalation (3 fails -> 15-min cooldown x2 -> 3rd cycle BANNED) + Owner/Manager unlock
+  const dbPool = new Pool({ connectionString: process.env.DATABASE_URL });
+  try {
+    // Cycle 1: 3 failed attempts -> 15-min cooldown (cooldown_count = 1)
+    for (let i = 1; i <= 3; i++) {
+      const badPinRes = await request('/api/v1/auth/login-cashier', {
+        method: 'POST',
+        headers: { 'X-Device-Fingerprint': deviceFingerprint },
+        body: { store_id: storeAId, cashier_id: cashierId, pin: '000000' },
+      });
+      if (i < 3) {
+        assert.strictEqual(badPinRes.status, 401, `Cycle 1 attempt ${i} expected 401, got ${badPinRes.status}`);
+      } else {
+        assert.strictEqual(badPinRes.status, 403, `Cycle 1 attempt 3 expected 403 PIN_LOCKED, got ${badPinRes.status}`);
+        assert.strictEqual(badPinRes.data?.code, 'PIN_LOCKED');
+      }
+    }
+
+    // Attempt during cooldown even with CORRECT PIN must be blocked (403 PIN_LOCKED)
+    const lockedAttempt = await request('/api/v1/auth/login-cashier', {
       method: 'POST',
       headers: { 'X-Device-Fingerprint': deviceFingerprint },
-      body: { store_id: storeAId, cashier_id: cashierId, pin: '000000' },
+      body: { store_id: storeAId, cashier_id: cashierId, pin: '123456' },
     });
-    assert.ok(
-      badPinRes.status === 401 || badPinRes.status === 403,
-      `Attempt ${i} expected 401/403, got ${badPinRes.status}`
-    );
+    assert.strictEqual(lockedAttempt.status, 403, `Expected 403 PIN_LOCKED during cooldown, got ${lockedAttempt.status}`);
+    assert.strictEqual(lockedAttempt.data?.code, 'PIN_LOCKED');
+
+    // Verify staff endpoint reflects cooldown_count = 1 and locked_until ~15m in future
+    const lockedStaffRes = await request(`/api/v1/stores/${storeAId}/staff`, {
+      token: tokenA,
+      headers: { 'X-Device-Fingerprint': deviceFingerprint },
+    });
+    const lockedBudi = (lockedStaffRes.data?.data || []).find((u: any) => u.id === cashierId);
+    assert.strictEqual(lockedBudi.cooldown_count, 1, `Expected cooldown_count = 1, got ${lockedBudi.cooldown_count}`);
+    assert.strictEqual(lockedBudi.is_banned, false);
+    assert.ok(lockedBudi.locked_until, 'Expected locked_until to be set');
+    const lockMs = new Date(lockedBudi.locked_until).getTime() - Date.now();
+    assert.ok(lockMs > 10 * 60 * 1000 && lockMs <= 16 * 60 * 1000, `Expected ~15 min lockout, got ${lockMs}ms`);
+
+    // Simulate cooldown expiry & Cycle 2: 3 failed attempts -> cooldown_count = 2
+    await dbPool.query("UPDATE users SET locked_until = NOW() - INTERVAL '1 second' WHERE id = $1", [cashierId]);
+    for (let i = 1; i <= 3; i++) {
+      const badPinRes = await request('/api/v1/auth/login-cashier', {
+        method: 'POST',
+        headers: { 'X-Device-Fingerprint': deviceFingerprint },
+        body: { store_id: storeAId, cashier_id: cashierId, pin: '000000' },
+      });
+      if (i < 3) {
+        assert.strictEqual(badPinRes.status, 401, `Cycle 2 attempt ${i} expected 401, got ${badPinRes.status}`);
+      } else {
+        assert.strictEqual(badPinRes.status, 403, `Cycle 2 attempt 3 expected 403 PIN_LOCKED, got ${badPinRes.status}`);
+        assert.strictEqual(badPinRes.data?.code, 'PIN_LOCKED');
+      }
+    }
+
+    // Simulate cooldown expiry & Cycle 3 (>2 cooldowns): 3 failed attempts -> is_banned = true (403 PIN_BANNED)
+    await dbPool.query("UPDATE users SET locked_until = NOW() - INTERVAL '1 second' WHERE id = $1", [cashierId]);
+    for (let i = 1; i <= 3; i++) {
+      const badPinRes = await request('/api/v1/auth/login-cashier', {
+        method: 'POST',
+        headers: { 'X-Device-Fingerprint': deviceFingerprint },
+        body: { store_id: storeAId, cashier_id: cashierId, pin: '000000' },
+      });
+      if (i < 3) {
+        assert.strictEqual(badPinRes.status, 401, `Cycle 3 attempt ${i} expected 401, got ${badPinRes.status}`);
+      } else {
+        assert.strictEqual(badPinRes.status, 403, `Cycle 3 attempt 3 expected 403 PIN_BANNED, got ${badPinRes.status}`);
+        assert.strictEqual(badPinRes.data?.code, 'PIN_BANNED');
+      }
+    }
+
+    // Even with CORRECT PIN, banned user gets 403 PIN_BANNED
+    const bannedAttempt = await request('/api/v1/auth/login-cashier', {
+      method: 'POST',
+      headers: { 'X-Device-Fingerprint': deviceFingerprint },
+      body: { store_id: storeAId, cashier_id: cashierId, pin: '123456' },
+    });
+    assert.strictEqual(bannedAttempt.status, 403, `Expected 403 PIN_BANNED, got ${bannedAttempt.status}`);
+    assert.strictEqual(bannedAttempt.data?.code, 'PIN_BANNED');
+
+    // Owner/Manager override via PATCH /api/v1/users/:id { unlock: true, pin: '654321' }
+    const unlockRes = await request(`/api/v1/users/${cashierId}`, {
+      method: 'PATCH',
+      token: tokenA,
+      body: { unlock: true, pin: '654321' },
+    });
+    assert.strictEqual(unlockRes.status, 200, `Expected 200 unlocking cashier, got ${unlockRes.status}`);
+    assert.strictEqual(unlockRes.data?.data?.is_banned, false);
+    assert.strictEqual(unlockRes.data?.data?.cooldown_count, 0);
+
+    // Now login with new PIN succeeds
+    const unlockedLogin = await request('/api/v1/auth/login-cashier', {
+      method: 'POST',
+      headers: { 'X-Device-Fingerprint': deviceFingerprint },
+      body: { store_id: storeAId, cashier_id: cashierId, pin: '654321' },
+    });
+    assert.strictEqual(unlockedLogin.status, 200, `Expected 200 after Owner unlock, got ${unlockedLogin.status}`);
+
+    console.log('[T-DEV-03] 3-Strike PIN Escalation (Cooldown x2 -> Banned) & Owner/Manager Unlock: PASSED');
+  } finally {
+    await dbPool.end();
   }
 
-  // 6th attempt even with CORRECT PIN must be blocked (403 PIN_LOCKED)
-  const lockedAttempt = await request('/api/v1/auth/login-cashier', {
+  // T-DEV-05: Cashier Pairing Code (POST /api/v1/devices/pairing-codes) & Device Pair (POST /api/v1/devices/pair)
+  const unverifiedPairingRes = await request('/api/v1/devices/pairing-codes', {
     method: 'POST',
-    headers: { 'X-Device-Fingerprint': deviceFingerprint },
-    body: { store_id: storeAId, cashier_id: cashierId, pin: '123456' },
+    token: unverifiedOwner.token,
+    body: { store_id: unverifiedOwner.store.id },
   });
-  assert.strictEqual(lockedAttempt.status, 403, `Expected 403 PIN_LOCKED on 6th attempt, got ${lockedAttempt.status}`);
-  assert.strictEqual(lockedAttempt.data?.code, 'PIN_LOCKED');
+  assert.strictEqual(unverifiedPairingRes.status, 403, `Expected 403 MFA_REQUIRED for unverified pairing-codes, got ${unverifiedPairingRes.status}`);
 
-  // Verify staff endpoint reflects failed_attempts = 5 and locked_until ~15m in future
-  const lockedStaffRes = await request(`/api/v1/stores/${storeAId}/staff`, {
+  const pairingCodeRes = await request('/api/v1/devices/pairing-codes', {
+    method: 'POST',
     token: tokenA,
-    headers: { 'X-Device-Fingerprint': deviceFingerprint },
+    body: { store_id: storeAId },
   });
-  const lockedBudi = (lockedStaffRes.data?.data || []).find((u: any) => u.id === cashierId);
-  assert.strictEqual(lockedBudi.failed_attempts, 5);
-  assert.ok(lockedBudi.locked_until, 'Expected locked_until to be set');
-  const lockMs = new Date(lockedBudi.locked_until).getTime() - Date.now();
-  assert.ok(lockMs > 10 * 60 * 1000 && lockMs <= 16 * 60 * 1000, `Expected ~15 min lockout, got ${lockMs}ms`);
+  assert.strictEqual(
+    pairingCodeRes.status,
+    201,
+    `Expected 201 creating pairing code, got ${pairingCodeRes.status}: ${JSON.stringify(pairingCodeRes.data)}`
+  );
+  const pairingData = pairingCodeRes.data?.data;
+  assert.ok(pairingData?.code && /^\d{6}$/.test(pairingData.code), `Expected 6-digit numeric code, got ${pairingData?.code}`);
+  assert.strictEqual(pairingData.store_id, storeAId);
+  assert.ok(pairingData.expires_at, 'Expected expires_at');
+  assert.ok(pairingData.qr_payload, 'Expected qr_payload');
 
-  // Owner/Manager override via PATCH /api/v1/users/:id { unlock: true, pin: '654321' }
-  const unlockRes = await request(`/api/v1/users/${cashierId}`, {
+  const pairedFingerprint = `paired-fp-${generateUUID()}`;
+  const pairRes = await request('/api/v1/devices/pair', {
+    method: 'POST',
+    headers: { 'X-Device-Fingerprint': pairedFingerprint },
+    body: { code: pairingData.code, device_name: 'Kasir Pairing Test' },
+  });
+  assert.strictEqual(
+    pairRes.status,
+    200,
+    `Expected 200 on device pair, got ${pairRes.status}: ${JSON.stringify(pairRes.data)}`
+  );
+  assert.ok(pairRes.data?.data?.device_token, 'Expected device_token in pair response');
+  assert.strictEqual(pairRes.data?.data?.device?.device_fingerprint, pairedFingerprint);
+  assert.strictEqual(pairRes.data?.data?.store?.id, storeAId);
+  assert.ok(pairRes.data?.data?.company?.id, 'Expected company in pair response');
+
+  // Single-use: reusing same code must fail with 400/404/409
+  const reusePairRes = await request('/api/v1/devices/pair', {
+    method: 'POST',
+    headers: { 'X-Device-Fingerprint': `other-fp-${generateUUID()}` },
+    body: { code: pairingData.code, device_name: 'Reuse Attempt' },
+  });
+  assert.ok(
+    reusePairRes.status === 400 || reusePairRes.status === 404 || reusePairRes.status === 409,
+    `Expected 400/404/409 on single-use pairing code reuse, got ${reusePairRes.status}`
+  );
+
+  console.log('[T-DEV-05] Pairing Code Generation & Single-Use Device Pair: PASSED');
+
+  // T-DEV-06: Scoped Device Token Auth & Store Staff (OWNER/MANAGER/CASHIER with PIN)
+  const deviceToken = pairRes.data.data.device_token;
+  const pairedDeviceId = pairRes.data.data.device.id;
+
+  // Create a MANAGER with a 6-digit PIN so we verify non-CASHIER roles with PIN are synced
+  const createMgrRes = await request('/api/v1/users', {
+    method: 'POST',
+    token: tokenA,
+    body: {
+      name: 'Manager Sari',
+      role: 'MANAGER',
+      pin: '112233',
+      store_id: storeAId,
+    },
+  });
+  assert.strictEqual(createMgrRes.status, 201, `Expected 201 creating manager with PIN, got ${createMgrRes.status}`);
+  const managerId = createMgrRes.data.data.id;
+
+  const devStaffRes = await request(`/api/v1/stores/${storeAId}/staff`, {
+    token: deviceToken,
+    headers: { 'X-Device-Fingerprint': pairedFingerprint },
+  });
+  assert.strictEqual(devStaffRes.status, 200, `Expected 200 on staff sync with Device Token, got ${devStaffRes.status}`);
+  const devStaff: any[] = devStaffRes.data?.data || [];
+  const syncedMgr = devStaff.find((u) => u.id === managerId);
+  assert.ok(syncedMgr, 'Manager with PIN must appear in store staff list');
+  assert.strictEqual(syncedMgr.role, 'MANAGER');
+  assert.strictEqual(syncedMgr.cooldown_count, 0);
+  assert.strictEqual(syncedMgr.is_banned, false);
+
+  const devProductsRes = await request('/api/v1/products', {
+    token: deviceToken,
+    headers: { 'X-Device-Fingerprint': pairedFingerprint },
+  });
+  assert.strictEqual(devProductsRes.status, 200, `Expected 200 on products with Device Token, got ${devProductsRes.status}`);
+
+  const devCatsRes = await request('/api/v1/categories', {
+    token: deviceToken,
+    headers: { 'X-Device-Fingerprint': pairedFingerprint },
+  });
+  assert.strictEqual(devCatsRes.status, 200, `Expected 200 on categories with Device Token, got ${devCatsRes.status}`);
+
+  const devSyncRes = await request('/api/v1/sync/batch', {
+    method: 'POST',
+    token: deviceToken,
+    headers: { 'X-Device-Fingerprint': pairedFingerprint },
+    body: { shifts: [], orders: [] },
+  });
+  assert.strictEqual(devSyncRes.status, 200, `Expected 200 on sync/batch with Device Token, got ${devSyncRes.status}`);
+
+  // Management routes must reject Device Token with 403
+  const devCreateUserRes = await request('/api/v1/users', {
+    method: 'POST',
+    token: deviceToken,
+    headers: { 'X-Device-Fingerprint': pairedFingerprint },
+    body: { name: 'Hacker', role: 'CASHIER', pin: '999999', store_id: storeAId },
+  });
+  assert.strictEqual(devCreateUserRes.status, 403, `Expected 403 on POST /users with Device Token, got ${devCreateUserRes.status}`);
+
+  const devPairingRes = await request('/api/v1/devices/pairing-codes', {
+    method: 'POST',
+    token: deviceToken,
+    headers: { 'X-Device-Fingerprint': pairedFingerprint },
+    body: { store_id: storeAId },
+  });
+  assert.strictEqual(devPairingRes.status, 403, `Expected 403 on POST /devices/pairing-codes with Device Token, got ${devPairingRes.status}`);
+
+  // Deactivated device must reject Device Token
+  await request(`/api/v1/devices/${pairedDeviceId}`, {
     method: 'PATCH',
     token: tokenA,
-    body: { unlock: true, pin: '654321' },
+    body: { is_active: false },
   });
-  assert.strictEqual(unlockRes.status, 200, `Expected 200 unlocking cashier, got ${unlockRes.status}`);
-
-  // Now login with new PIN succeeds
-  const unlockedLogin = await request('/api/v1/auth/login-cashier', {
-    method: 'POST',
-    headers: { 'X-Device-Fingerprint': deviceFingerprint },
-    body: { store_id: storeAId, cashier_id: cashierId, pin: '654321' },
+  const deactivatedProductsRes = await request('/api/v1/products', {
+    token: deviceToken,
+    headers: { 'X-Device-Fingerprint': pairedFingerprint },
   });
-  assert.strictEqual(unlockedLogin.status, 200, `Expected 200 after Owner unlock, got ${unlockedLogin.status}`);
+  assert.ok(
+    deactivatedProductsRes.status === 401 || deactivatedProductsRes.status === 403,
+    `Expected 401/403 when device is_active = false, got ${deactivatedProductsRes.status}`
+  );
 
-  console.log('[T-DEV-03] 5-Attempt / 15-Min Lockout & Owner/Manager Override: PASSED');
+  console.log('[T-DEV-06] Scoped Device Token Auth & Role-Aware Store Staff Sync: PASSED');
 
   return deviceFingerprint;
 }

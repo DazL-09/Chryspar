@@ -1,7 +1,7 @@
 class ApiConstants {
   // Point to local machine / docker host. For Linux/web: http://localhost:8000
   // For Android Emulator: http://10.0.2.2:8000
-  static const String defaultBaseUrl = 'http://localhost:8000';
+  static const String defaultBaseUrl = 'https://chryspar.vercel.app';
   static const String apiPrefix = '/api/v1';
 
   static const String onboard = '$apiPrefix/auth/onboard';
@@ -13,6 +13,7 @@ class ApiConstants {
   static const String loginCashier = '$apiPrefix/auth/login-cashier';
   static const String storeSyncProfile = '$apiPrefix/auth/store-sync-profile';
   static const String devicesBind = '$apiPrefix/devices/bind';
+  static const String devicesPair = '$apiPrefix/devices/pair';
   static String storeStaff(String storeId) => '$apiPrefix/stores/$storeId/staff';
   static String userById(String userId) => '$apiPrefix/users/$userId';
   static const String syncBatch = '$apiPrefix/sync/batch';
