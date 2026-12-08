@@ -17,6 +17,7 @@ export interface User {
   email?: string;
   role: 'OWNER' | 'MANAGER' | 'CASHIER';
   mfa_enabled?: boolean;
+  avatar_url?: string | null;
 }
 
 export interface Company {

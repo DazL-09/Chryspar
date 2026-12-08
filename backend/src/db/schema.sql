@@ -41,6 +41,7 @@ CREATE TABLE IF NOT EXISTS users (
     mfa_enabled BOOLEAN NOT NULL DEFAULT false,
     mfa_verified_at TIMESTAMPTZ,
     totp_secret VARCHAR(255),
+    avatar_url TEXT,
     is_active BOOLEAN NOT NULL DEFAULT true,
     failed_attempts INT NOT NULL DEFAULT 0,
     cooldown_count INT NOT NULL DEFAULT 0,
@@ -68,6 +69,7 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_secret VARCHAR(255);
 ALTER TABLE users ADD COLUMN IF NOT EXISTS mfa_verified_at TIMESTAMPTZ;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS cooldown_count INT NOT NULL DEFAULT 0;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS is_banned BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_url TEXT;
 
 DO $$
 BEGIN

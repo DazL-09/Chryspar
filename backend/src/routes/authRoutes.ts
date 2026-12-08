@@ -4,6 +4,8 @@ import {
   setupTotpMfa,
   verifyTotpMfa,
   getMe,
+  updateMe,
+  deleteMe,
   logout,
   loginCashier,
   getStoreSyncProfile,
@@ -19,5 +21,7 @@ router.post('/login-cashier', loginCashier);
 router.get('/store-sync-profile', authenticateToken, requireBoundDevice, getStoreSyncProfile);
 router.post('/logout', authenticateToken, logout);
 router.get('/me', authenticateToken, getMe);
+router.patch('/me', authenticateToken, updateMe);
+router.delete('/me', authenticateToken, deleteMe);
 
 export default router;

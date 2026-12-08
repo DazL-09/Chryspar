@@ -1,6 +1,18 @@
 import React, { useState, useEffect } from 'react';
 import api from '../api/client';
+import { cachedGet, invalidateCacheByPrefix } from '../api/cache';
 import { useAuth } from '../context/AuthContext';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import {
   Users,
   UserPlus,
@@ -11,7 +23,7 @@ import {
   AlertCircle,
   X,
   Edit2,
-  UserX,
+  Trash2,
   Unlock,
   QrCode,
 } from 'lucide-react';
@@ -47,6 +59,9 @@ export const StaffPage: React.FC = () => {
   const [showAddModal, setShowAddModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
   const [targetStaff, setTargetStaff] = useState<StaffUser | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<StaffUser | null>(null);
+  const [deleteConfirmName, setDeleteConfirmName] = useState('');
+  const [deletingStaff, setDeletingStaff] = useState(false);
 
   // Add Form
   const [form, setForm] = useState({
@@ -73,11 +88,10 @@ export const StaffPage: React.FC = () => {
 
   const fetchStaff = async () => {
     try {
-      setLoading(true);
-      const res = await api.get('/users');
-      if (res.data.success) {
-        setStaffList(res.data.data);
-      }
+      await cachedGet<StaffUser[]>('/users', (data) => {
+        setStaffList(data);
+        setLoading(false);
+      });
     } catch (err: any) {
       console.error('Error fetching staff:', err);
     } finally {
@@ -87,13 +101,12 @@ export const StaffPage: React.FC = () => {
 
   const fetchStores = async () => {
     try {
-      const res = await api.get('/stores');
-      if (res.data.success) {
-        setStores(res.data.data);
-        if (res.data.data.length > 0 && !pairingStoreId) {
-          setPairingStoreId(res.data.data[0].id);
+      await cachedGet<StoreItem[]>('/stores', (data) => {
+        setStores(data);
+        if (data.length > 0 && !pairingStoreId) {
+          setPairingStoreId(data[0].id);
         }
-      }
+      });
     } catch (err) {
       console.error('Error fetching stores:', err);
     }
@@ -168,6 +181,7 @@ export const StaffPage: React.FC = () => {
       if (res.data.success) {
         setMessage({ type: 'success', text: res.data.message });
         setShowAddModal(false);
+        invalidateCacheByPrefix('/users');
         fetchStaff();
       }
     } catch (err: any) {
@@ -198,6 +212,7 @@ export const StaffPage: React.FC = () => {
       if (res.data.success) {
         setMessage({ type: 'success', text: 'Data staf berhasil diperbarui.' });
         setShowEditModal(false);
+        invalidateCacheByPrefix('/users');
         fetchStaff();
       }
     } catch (err: any) {
@@ -205,19 +220,30 @@ export const StaffPage: React.FC = () => {
     }
   };
 
-  const handleDeactivate = async (staff: StaffUser) => {
-    if (!window.confirm(`Yakin ingin menonaktifkan akun staf "${staff.name}"?`)) {
+  const handleOpenDelete = (staff: StaffUser) => {
+    setDeleteTarget(staff);
+    setDeleteConfirmName('');
+  };
+
+  const handleDeleteStaff = async () => {
+    if (!deleteTarget || deleteConfirmName.trim() !== deleteTarget.name) {
       return;
     }
 
     try {
-      const res = await api.delete(`/users/${staff.id}`);
+      setDeletingStaff(true);
+      const res = await api.delete(`/users/${deleteTarget.id}`);
       if (res.data.success) {
         setMessage({ type: 'success', text: res.data.message });
+        setDeleteTarget(null);
+        setDeleteConfirmName('');
+        invalidateCacheByPrefix('/users');
         fetchStaff();
       }
     } catch (err: any) {
-      setMessage({ type: 'error', text: err.response?.data?.message || 'Gagal menonaktifkan akun staf.' });
+      setMessage({ type: 'error', text: err.response?.data?.message || 'Gagal menghapus akun staf.' });
+    } finally {
+      setDeletingStaff(false);
     }
   };
 
@@ -226,6 +252,7 @@ export const StaffPage: React.FC = () => {
       const res = await api.patch(`/users/${staff.id}`, { unlock: true });
       if (res.data.success) {
         setMessage({ type: 'success', text: `Kunci PIN staf "${staff.name}" berhasil dibuka.` });
+        invalidateCacheByPrefix('/users');
         fetchStaff();
       }
     } catch (err: any) {
@@ -314,12 +341,18 @@ export const StaffPage: React.FC = () => {
             </thead>
             <tbody className="divide-y divide-gray-200">
               {loading ? (
-                <tr>
-                  <td colSpan={5} className="text-center py-12 text-gray-500">
-                    <div className="inline-block w-6 h-6 border-2 border-emerald-600 border-t-transparent rounded-full animate-spin mr-2"></div>
-                    Memuat daftar pengguna staf...
-                  </td>
-                </tr>
+                Array.from({ length: 4 }).map((_, idx) => (
+                  <tr key={idx}>
+                    <td className="px-6 py-4">
+                      <Skeleton className="h-4 w-36 mb-1.5" />
+                      <Skeleton className="h-3 w-28" />
+                    </td>
+                    <td className="px-6 py-4"><Skeleton className="h-5 w-20 rounded-full" /></td>
+                    <td className="px-6 py-4"><Skeleton className="h-4 w-28" /></td>
+                    <td className="px-6 py-4"><Skeleton className="h-5 w-16 rounded" /></td>
+                    <td className="px-6 py-4 text-right"><Skeleton className="h-4 w-16 ml-auto" /></td>
+                  </tr>
+                ))
               ) : staffList.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="text-center py-12 text-gray-400">
@@ -396,13 +429,13 @@ export const StaffPage: React.FC = () => {
                       >
                         <Edit2 className="w-4 h-4" />
                       </button>
-                      {st.id !== currentUser?.id && st.is_active && (
+                      {st.id !== currentUser?.id && (st.role !== 'OWNER' || currentUser?.role === 'OWNER') && (
                         <button
-                          onClick={() => handleDeactivate(st)}
-                          title="Nonaktifkan Akun"
+                          onClick={() => handleOpenDelete(st)}
+                          title="Hapus Staf"
                           className="p-1.5 text-red-600 hover:bg-red-50 rounded-md transition-colors"
                         >
-                          <UserX className="w-4 h-4" />
+                          <Trash2 className="w-4 h-4" />
                         </button>
                       )}
                     </td>
@@ -617,6 +650,45 @@ export const StaffPage: React.FC = () => {
       )}
 
       <PairingCodeModal data={pairingModal} onClose={() => setPairingModal(null)} />
+
+      {/* Modal Delete Staff Confirmation */}
+      <Dialog open={Boolean(deleteTarget)} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="text-red-700">Hapus Staf</DialogTitle>
+            <DialogDescription>
+              Akun staf yang memiliki riwayat transaksi akan dinonaktifkan; staf tanpa riwayat transaksi akan dihapus permanen.
+              Ketik nama staf <span className="font-bold text-gray-900">{deleteTarget?.name}</span> untuk konfirmasi.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-2">
+            <Input
+              type="text"
+              value={deleteConfirmName}
+              onChange={(e) => setDeleteConfirmName(e.target.value)}
+              placeholder={deleteTarget?.name || 'Ketik nama staf'}
+            />
+          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setDeleteTarget(null)}
+              disabled={deletingStaff}
+            >
+              Batal
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={handleDeleteStaff}
+              disabled={!deleteTarget || deleteConfirmName.trim() !== deleteTarget.name || deletingStaff}
+            >
+              {deletingStaff ? 'Menghapus...' : 'Hapus Staf'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

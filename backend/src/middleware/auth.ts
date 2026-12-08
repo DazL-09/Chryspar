@@ -174,14 +174,14 @@ export async function authenticateToken(req: Request, res: Response, next: NextF
       let userRes;
       try {
         userRes = await pool.query(
-          'SELECT id, name, mfa_verified_at FROM users WHERE firebase_uid = $1 AND company_id = $2 LIMIT 1',
+          'SELECT id, name, mfa_verified_at, is_active FROM users WHERE firebase_uid = $1 AND company_id = $2 LIMIT 1',
           [decoded.uid, decoded.companyId]
         );
       } catch (colErr: any) {
         if (colErr?.code === '42703') {
           await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS mfa_verified_at TIMESTAMPTZ');
           userRes = await pool.query(
-            'SELECT id, name, mfa_verified_at FROM users WHERE firebase_uid = $1 AND company_id = $2 LIMIT 1',
+            'SELECT id, name, mfa_verified_at, is_active FROM users WHERE firebase_uid = $1 AND company_id = $2 LIMIT 1',
             [decoded.uid, decoded.companyId]
           );
         } else {
@@ -189,6 +189,10 @@ export async function authenticateToken(req: Request, res: Response, next: NextF
         }
       }
       if (userRes.rows.length > 0) {
+        if (userRes.rows[0].is_active === false) {
+          res.status(401).json({ success: false, message: 'Akun telah dinonaktifkan' });
+          return;
+        }
         if (!userId) {
           userId = userRes.rows[0].id;
         }
