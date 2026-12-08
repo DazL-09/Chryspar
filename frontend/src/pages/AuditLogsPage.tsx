@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import api from '../api/client';
+import { cachedGet } from '../api/cache';
+import { Skeleton } from '@/components/ui/skeleton';
 import {
   ShieldCheck,
   Search,
@@ -34,14 +35,11 @@ export const AuditLogsPage: React.FC = () => {
 
   const fetchLogs = async () => {
     try {
-      setLoading(true);
       setError(null);
-      const res = await api.get('/audit-logs');
-      if (res.data.success) {
-        setLogs(res.data.data);
-      } else {
-        setError(res.data.message || 'Gagal memuat log audit');
-      }
+      await cachedGet<AuditLog[]>('/audit-logs', (data) => {
+        setLogs(data);
+        setLoading(false);
+      });
     } catch (err: any) {
       console.error('Failed to fetch audit logs:', err);
       setError(err.response?.data?.message || 'Gagal memuat log audit sistem');
@@ -221,12 +219,15 @@ export const AuditLogsPage: React.FC = () => {
             </thead>
             <tbody className="divide-y divide-slate-100">
               {loading ? (
-                <tr>
-                  <td colSpan={5} className="py-12 text-center text-slate-400">
-                    <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-emerald-600" />
-                    Memuat log aktivitas...
-                  </td>
-                </tr>
+                Array.from({ length: 6 }).map((_, idx) => (
+                  <tr key={idx}>
+                    <td className="py-3.5 px-4"><Skeleton className="h-4 w-32" /></td>
+                    <td className="py-3.5 px-4"><Skeleton className="h-5 w-24 rounded-full" /></td>
+                    <td className="py-3.5 px-4"><Skeleton className="h-4 w-28" /></td>
+                    <td className="py-3.5 px-4"><Skeleton className="h-4 w-36" /></td>
+                    <td className="py-3.5 px-4 text-right"><Skeleton className="h-4 w-16 ml-auto" /></td>
+                  </tr>
+                ))
               ) : filteredLogs.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="py-12 text-center text-slate-400">

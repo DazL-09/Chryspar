@@ -8,6 +8,7 @@ import {
   updateProfile,
 } from 'firebase/auth';
 import api from '../api/client';
+import { clearAllTenantCache, getActiveCompanyId, setActiveCompanyId } from '../api/cache';
 import { auth, googleProvider, isFirebaseConfigured } from '../config/firebase';
 
 export interface User {
@@ -65,6 +66,7 @@ function clearLocalSession() {
   localStorage.removeItem('chryspar_token');
   localStorage.removeItem('chryspar_refresh_token');
   localStorage.removeItem('chryspar_user');
+  clearAllTenantCache();
 }
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -94,6 +96,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (response.data.success) {
         const { user: u, company: c, stores, storeId, mfa_verified } = response.data.data;
         const requiresMfa = (u.role === 'OWNER' || u.role === 'MANAGER') && !mfa_verified;
+        const prevCompanyId = getActiveCompanyId();
+        if (prevCompanyId && c?.id && prevCompanyId !== c.id) {
+          clearAllTenantCache();
+        }
+        setActiveCompanyId(c?.id ?? null);
         setUser(u);
         setCompany(c);
         const currentStore = stores.find((s: Store) => s.id === storeId) || stores[0] || null;
@@ -153,6 +160,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (newRefreshToken) {
       localStorage.setItem('chryspar_refresh_token', newRefreshToken);
     }
+    const prevCompanyId = getActiveCompanyId();
+    if (prevCompanyId && newCompany?.id && prevCompanyId !== newCompany.id) {
+      clearAllTenantCache();
+    }
+    setActiveCompanyId(newCompany?.id ?? null);
     setToken(newToken);
     setUser(newUser);
     setCompany(newCompany);

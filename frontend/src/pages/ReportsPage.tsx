@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import api from '../api/client';
+import { cachedGet } from '../api/cache';
+import { Skeleton } from '@/components/ui/skeleton';
 import {
   BarChart3,
   Calendar,
@@ -91,10 +92,9 @@ export const ReportsPage: React.FC = () => {
     // Fetch stores for filter dropdown
     const fetchStores = async () => {
       try {
-        const res = await api.get('/stores');
-        if (res.data.success) {
-          setStores(res.data.data);
-        }
+        await cachedGet<StoreItem[]>('/stores', (storeList) => {
+          setStores(storeList);
+        });
       } catch (err) {
         console.error('Failed to load stores:', err);
       }
@@ -104,19 +104,20 @@ export const ReportsPage: React.FC = () => {
 
   const fetchReport = async () => {
     try {
-      setLoading(true);
       setError(null);
       const params: Record<string, string> = {};
       if (selectedStore) params.store_id = selectedStore;
       if (fromDate) params.from = `${fromDate}T00:00:00Z`;
       if (toDate) params.to = `${toDate}T23:59:59Z`;
 
-      const res = await api.get('/reports/summary', { params });
-      if (res.data.success) {
-        setData(res.data.data);
-      } else {
-        setError(res.data.message || 'Gagal memuat laporan');
-      }
+      await cachedGet<ReportData>(
+        '/reports/summary',
+        (summary) => {
+          setData(summary);
+          setLoading(false);
+        },
+        { params }
+      );
     } catch (err: any) {
       console.error('Failed to fetch report summary:', err);
       setError(err.response?.data?.message || 'Terjadi kesalahan saat memuat laporan');
@@ -261,7 +262,22 @@ export const ReportsPage: React.FC = () => {
         </div>
       )}
 
-      {/* 4 Financial KPI Cards */}
+      {loading && !data ? (
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <Skeleton className="h-32 rounded-xl" />
+            <Skeleton className="h-32 rounded-xl" />
+            <Skeleton className="h-32 rounded-xl" />
+            <Skeleton className="h-32 rounded-xl" />
+          </div>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <Skeleton className="h-72 rounded-xl" />
+            <Skeleton className="h-72 rounded-xl" />
+          </div>
+        </div>
+      ) : (
+        <>
+          {/* 4 Financial KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Omzet Kotor */}
         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm hover:shadow transition">
@@ -517,6 +533,8 @@ export const ReportsPage: React.FC = () => {
           </div>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 };

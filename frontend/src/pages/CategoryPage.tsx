@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import api from '../api/client';
+import { cachedGet } from '../api/cache';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Tags, Plus, Trash2, Edit, CheckCircle, AlertCircle, X, Check } from 'lucide-react';
 
 interface Category {
@@ -19,11 +21,10 @@ export const CategoryPage: React.FC = () => {
 
   const fetchCategories = async () => {
     try {
-      setLoading(true);
-      const res = await api.get('/categories');
-      if (res.data.success) {
-        setCategories(res.data.data);
-      }
+      await cachedGet<Category[]>('/categories', (data) => {
+        setCategories(data);
+        setLoading(false);
+      });
     } catch (err: any) {
       console.error(err);
     } finally {
@@ -140,9 +141,13 @@ export const CategoryPage: React.FC = () => {
             </thead>
             <tbody className="divide-y divide-gray-200">
               {loading ? (
-                <tr>
-                  <td colSpan={3} className="text-center py-8 text-gray-500">Memuat kategori...</td>
-                </tr>
+                Array.from({ length: 4 }).map((_, idx) => (
+                  <tr key={idx}>
+                    <td className="px-6 py-4"><Skeleton className="h-4 w-40" /></td>
+                    <td className="px-6 py-4"><Skeleton className="h-4 w-28" /></td>
+                    <td className="px-6 py-4 text-right"><Skeleton className="h-4 w-16 ml-auto" /></td>
+                  </tr>
+                ))
               ) : categories.length === 0 ? (
                 <tr>
                   <td colSpan={3} className="text-center py-8 text-gray-400">Belum ada kategori yang dibuat.</td>

@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import api from '../api/client';
+import { cachedGet } from '../api/cache';
+import { Skeleton } from '@/components/ui/skeleton';
 import {
   Package,
   Plus,
@@ -72,15 +74,18 @@ export const ProductPage: React.FC = () => {
 
   const fetchProducts = async () => {
     try {
-      setLoading(true);
-      const params: any = {};
+      const params: Record<string, string> = {};
       if (search) params.search = search;
       if (selectedCategory) params.category_id = selectedCategory;
 
-      const res = await api.get('/products', { params });
-      if (res.data.success) {
-        setProducts(res.data.data);
-      }
+      await cachedGet<Product[]>(
+        '/products',
+        (data) => {
+          setProducts(data);
+          setLoading(false);
+        },
+        { params }
+      );
     } catch (err: any) {
       console.error('Error fetching products:', err);
     } finally {
@@ -90,10 +95,9 @@ export const ProductPage: React.FC = () => {
 
   const fetchCategories = async () => {
     try {
-      const res = await api.get('/categories');
-      if (res.data.success) {
-        setCategories(res.data.data);
-      }
+      await cachedGet<Category[]>('/categories', (data) => {
+        setCategories(data);
+      });
     } catch (err) {
       console.error('Error fetching categories:', err);
     }
@@ -364,12 +368,24 @@ export const ProductPage: React.FC = () => {
             </thead>
             <tbody className="divide-y divide-gray-200">
               {loading ? (
-                <tr>
-                  <td colSpan={6} className="text-center py-12 text-gray-500">
-                    <div className="inline-block w-6 h-6 border-2 border-emerald-600 border-t-transparent rounded-full animate-spin mr-2"></div>
-                    Memuat katalog produk...
-                  </td>
-                </tr>
+                Array.from({ length: 6 }).map((_, idx) => (
+                  <tr key={idx}>
+                    <td className="px-6 py-4">
+                      <div className="flex items-center space-x-3">
+                        <Skeleton className="w-10 h-10 rounded-lg" />
+                        <div className="space-y-2">
+                          <Skeleton className="h-4 w-36" />
+                          <Skeleton className="h-3 w-24" />
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-6 py-4"><Skeleton className="h-4 w-24" /></td>
+                    <td className="px-6 py-4"><Skeleton className="h-4 w-24" /></td>
+                    <td className="px-6 py-4"><Skeleton className="h-4 w-24" /></td>
+                    <td className="px-6 py-4"><Skeleton className="h-5 w-16 rounded-full" /></td>
+                    <td className="px-6 py-4 text-right"><Skeleton className="h-4 w-20 ml-auto" /></td>
+                  </tr>
+                ))
               ) : products.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="text-center py-12 text-gray-400">
