@@ -289,6 +289,8 @@ class _PairDeviceScreenState extends ConsumerState<PairDeviceScreen> {
             ),
           ),
         ),
+        const SizedBox(height: 16),
+        const LegalConsentNotice(),
       ],
     );
   }
