@@ -33,7 +33,7 @@ class _SyncStatusSheetState extends ConsumerState<SyncStatusSheet> {
           final err = result.errorMessage ?? 'Gagal sinkronisasi';
           // Clean long network or dio error string
           _statusMessage = err.contains('401')
-              ? 'Autentikasi gagal (401). Silakan lakukan pairing ulang di menu Pengaturan.'
+              ? 'Autentikasi gagal (401). Masuk ulang sebagai owner dari menu Perangkat & Outlet.'
               : err;
         }
       });

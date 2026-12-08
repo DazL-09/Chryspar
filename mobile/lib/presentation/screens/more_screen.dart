@@ -6,8 +6,8 @@ import '../providers/app_providers.dart';
 import '../widgets/app_ui.dart';
 import 'account_screen.dart';
 import 'owner_analytics_screen.dart';
+import 'device_screen.dart';
 import 'pin_lock_screen.dart';
-import 'setup_screen.dart';
 import 'sign_in_screen.dart';
 import 'shift_modal.dart';
 import 'sync_status_sheet.dart';
@@ -151,9 +151,9 @@ class MoreScreen extends ConsumerWidget {
                         ),
                         _MenuRow(
                           icon: Icons.devices_other_outlined,
-                          label: 'Pairing Perangkat',
+                          label: 'Perangkat & Outlet',
                           onTap: () => Navigator.of(context).push(
-                            MaterialPageRoute(builder: (_) => const SetupScreen()),
+                            MaterialPageRoute(builder: (_) => const DeviceScreen()),
                           ),
                         ),
                         _MenuRow(

@@ -5,7 +5,6 @@ import '../../data/repositories/sync_repository.dart';
 import '../../core/security/pin_security_service.dart';
 import '../../core/network/auth_interceptor.dart';
 import '../../core/auth/firebase_auth_repository.dart';
-import '../../core/auth/terminal_pairing_service.dart';
 import '../../services/receipt_service.dart';
 import '../../services/sync_worker.dart';
 
@@ -79,14 +78,6 @@ final firebaseAuthRepositoryProvider = Provider<FirebaseAuthRepository>((ref) {
   return FirebaseAuthRepository(
     dio: dio,
     pinSecurityService: pinSecurity,
-  );
-});
-
-// Terminal re-pairing provider (ADR-0003)
-final terminalPairingProvider = Provider<TerminalPairingService>((ref) {
-  return TerminalPairingService(
-    pinSecurity: ref.watch(pinSecurityProvider),
-    database: ref.watch(databaseProvider),
   );
 });
 

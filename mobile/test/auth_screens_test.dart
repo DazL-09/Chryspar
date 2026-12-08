@@ -4,9 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:chryspar_mobile/core/security/pin_security_service.dart';
 import 'package:chryspar_mobile/presentation/providers/app_providers.dart';
 import 'package:chryspar_mobile/presentation/screens/pin_lock_screen.dart';
-import 'package:chryspar_mobile/presentation/screens/setup_screen.dart';
 import 'package:chryspar_mobile/presentation/screens/sign_in_screen.dart';
-import 'package:chryspar_mobile/presentation/screens/sign_up_screen.dart';
 import 'package:chryspar_mobile/presentation/screens/splash_screen.dart';
 
 Widget _app(Widget home, {Map<String, dynamic>? storeInfo}) {
@@ -61,19 +59,5 @@ void main() {
 
     expect(find.byType(PinLockScreen), findsOneWidget);
     expect(find.text('Outlet Dago · Device Bound'), findsOneWidget);
-  });
-
-  testWidgets('[T-AUTH-UI-06] Setup is pairing only and asks for an owner session', (tester) async {
-    await tester.pumpWidget(_app(const SetupScreen()));
-    await tester.pumpAndSettle();
-
-    expect(find.byType(SignUpScreen), findsNothing);
-    expect(find.widgetWithText(TextField, 'Email'), findsNothing);
-    expect(find.widgetWithText(TextField, 'Password'), findsNothing);
-
-    await tester.tap(find.widgetWithText(ElevatedButton, 'Pairing & Unduh Data'));
-    await tester.pumpAndSettle();
-
-    expect(find.textContaining('Masuk sebagai owner terlebih dahulu'), findsOneWidget);
   });
 }
