@@ -11,9 +11,11 @@ export const Sidebar: React.FC = () => {
       {/* Brand Header */}
       <div className="h-16 px-6 flex items-center border-b border-slate-800">
         <div className="flex items-center space-x-2.5">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-emerald-500 to-teal-400 flex items-center justify-center shadow-lg shadow-emerald-500/20 text-white font-bold text-xl">
-            C
-          </div>
+          <img
+            src="/logo.png"
+            alt="Chryspar"
+            className="w-9 h-9 rounded-xl object-contain"
+          />
           <div>
             <div className="text-lg font-bold tracking-tight text-white flex items-center gap-1.5">
               <span>Chryspar</span>

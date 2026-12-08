@@ -244,7 +244,17 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
                       const SizedBox(width: 48),
                     ],
                   ),
-                  const SizedBox(height: 56),
+                  const SizedBox(height: 20),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(14),
+                    child: Image.asset(
+                      'assets/images/chryspar_logo.png',
+                      width: 56,
+                      height: 56,
+                      fit: BoxFit.contain,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
                   if (identity.isPaired) ...[
                     Text(
                       identity.companyLabel.toUpperCase(),
