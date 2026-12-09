@@ -431,8 +431,8 @@ export const ProductPage: React.FC = () => {
 
       {/* Filter and Search Bar */}
       <div className="bg-white p-4 rounded-xl border border-[#E5E7EB] space-y-3">
-        <div className="flex flex-col md:flex-row items-stretch md:items-center gap-3">
-          <div className="relative flex-1 min-w-0">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap lg:flex-nowrap items-stretch sm:items-center gap-3">
+          <div className="relative flex-1 min-w-[200px]">
             <Search className="w-4 h-4 text-[#71717A] absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
@@ -443,9 +443,9 @@ export const ProductPage: React.FC = () => {
             />
           </div>
 
-          <DateRangePicker value={dateRange} onChange={handleDateRangeChange} className="w-full md:w-auto" />
+          <DateRangePicker value={dateRange} onChange={handleDateRangeChange} className="w-full sm:w-auto" />
 
-          <div className="w-full md:w-44">
+          <div className="w-full sm:w-44">
             <Select
               value={filters.category || 'ALL'}
               onValueChange={(val) => setFilters({ category: val === 'ALL' ? null : val, page: 1 })}
@@ -464,7 +464,7 @@ export const ProductPage: React.FC = () => {
             </Select>
           </div>
 
-          <div className="w-full md:w-40">
+          <div className="w-full sm:w-40">
             <Select
               value={filters.stock}
               onValueChange={(val) =>
@@ -482,7 +482,7 @@ export const ProductPage: React.FC = () => {
             </Select>
           </div>
 
-          <div className="w-full md:w-44">
+          <div className="w-full sm:w-44">
             <Select
               value={filters.sort}
               onValueChange={(val) =>

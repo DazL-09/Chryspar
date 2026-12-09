@@ -353,7 +353,7 @@ export const StaffPage: React.FC = () => {
               value={pairingStoreId || stores[0]?.id || undefined}
               onValueChange={(val) => setPairingStoreId(val)}
             >
-              <SelectTrigger aria-label="Pilih gerai untuk pairing" className="h-10 w-48">
+              <SelectTrigger aria-label="Pilih gerai untuk pairing" className="h-10 w-full sm:w-48">
                 <SelectValue placeholder="Pilih Gerai..." />
               </SelectTrigger>
               <SelectContent>
@@ -583,7 +583,7 @@ export const StaffPage: React.FC = () => {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold uppercase text-[#18181B]">Peran (Role) *</label>
                   <Select

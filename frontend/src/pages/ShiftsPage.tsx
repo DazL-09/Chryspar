@@ -184,15 +184,15 @@ export const ShiftsPage: React.FC = () => {
       </div>
 
       {/* Filter Toolbar */}
-      <div className="bg-white p-4 rounded-xl border border-[#E5E7EB] flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center space-x-2">
+      <div className="bg-white p-4 rounded-xl border border-[#E5E7EB] flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap items-center gap-3 w-full lg:w-auto">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2">
             <span className="text-sm font-medium text-[#18181B]">Status:</span>
             <Select
               value={statusFilter || 'ALL'}
               onValueChange={(val) => setStatusFilter(val === 'ALL' ? '' : val)}
             >
-              <SelectTrigger aria-label="Filter status shift" className="w-48">
+              <SelectTrigger aria-label="Filter status shift" className="w-full sm:w-48">
                 <SelectValue placeholder="Semua Status" />
               </SelectTrigger>
               <SelectContent>
@@ -206,7 +206,7 @@ export const ShiftsPage: React.FC = () => {
             value={selectedStore || 'ALL'}
             onValueChange={(val) => setSelectedStore(val === 'ALL' ? '' : val)}
           >
-            <SelectTrigger aria-label="Filter cabang" className="w-48">
+            <SelectTrigger aria-label="Filter cabang" className="w-full sm:w-48">
               <SelectValue placeholder="Semua Cabang" />
             </SelectTrigger>
             <SelectContent>
@@ -223,14 +223,14 @@ export const ShiftsPage: React.FC = () => {
             value={fromDate}
             onChange={(e) => setFromDate(e.target.value)}
             aria-label="Dari tanggal"
-            className="text-sm border border-[#E5E7EB] rounded-xl px-3 py-1.5 text-[#18181B] focus:outline-none focus:ring-2 focus:ring-[#18181B] tabular-nums"
+            className="w-full sm:w-auto text-sm border border-[#E5E7EB] rounded-xl px-3 py-1.5 text-[#18181B] focus:outline-none focus:ring-2 focus:ring-[#18181B] tabular-nums"
           />
           <input
             type="date"
             value={toDate}
             onChange={(e) => setToDate(e.target.value)}
             aria-label="Sampai tanggal"
-            className="text-sm border border-[#E5E7EB] rounded-xl px-3 py-1.5 text-[#18181B] focus:outline-none focus:ring-2 focus:ring-[#18181B] tabular-nums"
+            className="w-full sm:w-auto text-sm border border-[#E5E7EB] rounded-xl px-3 py-1.5 text-[#18181B] focus:outline-none focus:ring-2 focus:ring-[#18181B] tabular-nums"
           />
         </div>
         <div className="text-xs text-[#71717A] tabular-nums">

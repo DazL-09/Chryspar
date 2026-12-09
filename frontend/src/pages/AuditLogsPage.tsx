@@ -239,7 +239,7 @@ function formatActionLabel(action: string): string {
           />
         </div>
 
-        <div className="flex items-center gap-3 w-full sm:w-auto">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 w-full sm:w-auto">
           <span className="text-xs font-semibold text-[#71717A] uppercase tracking-wider">
             Filter Aksi:
           </span>
@@ -247,7 +247,7 @@ function formatActionLabel(action: string): string {
             value={actionFilter || 'ALL'}
             onValueChange={(val) => setActionFilter(val === 'ALL' ? '' : val)}
           >
-            <SelectTrigger aria-label="Filter aksi" className="w-48">
+            <SelectTrigger aria-label="Filter aksi" className="w-full sm:w-48">
               <SelectValue placeholder="Semua Aksi" />
             </SelectTrigger>
             <SelectContent>

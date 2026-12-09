@@ -30,13 +30,12 @@ import {
 } from 'lucide-react';
 import {
   ResponsiveContainer,
-  BarChart,
-  Bar,
+  AreaChart,
+  Area,
   XAxis,
   YAxis,
   Tooltip,
   CartesianGrid,
-  Cell,
 } from 'recharts';
 
 interface ReportData {
@@ -233,7 +232,7 @@ export const ReportsPage: React.FC = () => {
               value={filters.store || 'ALL'}
               onValueChange={(val) => setFilters({ store: val === 'ALL' ? null : val })}
             >
-              <SelectTrigger aria-label="Filter toko" className="w-48">
+              <SelectTrigger aria-label="Filter toko" className="w-full sm:w-48">
                 <SelectValue placeholder="Semua Toko / Cabang" />
               </SelectTrigger>
               <SelectContent>
@@ -383,17 +382,26 @@ export const ReportsPage: React.FC = () => {
         ) : (
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart
+              <AreaChart
                 data={[
                   { name: 'Omzet', nilai: data?.gross_sales || 0 },
                   { name: 'Total HPP', nilai: data?.total_cogs || 0 },
                   { name: 'Laba Kotor', nilai: data?.gross_profit || 0 },
                 ]}
+                margin={{ top: 8, right: 16, left: 0, bottom: 0 }}
               >
-                <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
-                <XAxis dataKey="name" tick={{ fontSize: 12 }} />
+                <defs>
+                  <linearGradient id="reportAreaGradient" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#15803D" stopOpacity={0.22} />
+                    <stop offset="95%" stopColor="#15803D" stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E5E7EB" />
+                <XAxis dataKey="name" tick={{ fontSize: 12, fill: '#71717A' }} axisLine={false} tickLine={false} />
                 <YAxis
-                  tick={{ fontSize: 11 }}
+                  tick={{ fontSize: 11, fill: '#71717A' }}
+                  axisLine={false}
+                  tickLine={false}
                   allowDecimals={false}
                   domain={[0, (dataMax: number) => (dataMax > 0 ? dataMax : 100000)]}
                   tickFormatter={(v) =>
@@ -406,13 +414,24 @@ export const ReportsPage: React.FC = () => {
                       : String(v)
                   }
                 />
-                <Tooltip formatter={(value) => formatCurrency(Number(value ?? 0))} />
-                <Bar dataKey="nilai" radius={[6, 6, 0, 0]} maxBarSize={64}>
-                  <Cell fill="#15803D" />
-                  <Cell fill="#B45309" />
-                  <Cell fill="#18181B" />
-                </Bar>
-              </BarChart>
+                <Tooltip
+                  formatter={(value) => [formatCurrency(Number(value ?? 0)), 'Nilai']}
+                  contentStyle={{
+                    borderRadius: '0.75rem',
+                    border: '1px solid #E5E7EB',
+                    fontSize: '12px',
+                  }}
+                />
+                <Area
+                  type="monotone"
+                  dataKey="nilai"
+                  stroke="#15803D"
+                  strokeWidth={2.5}
+                  fill="url(#reportAreaGradient)"
+                  dot={{ r: 4, fill: '#15803D', strokeWidth: 0 }}
+                  activeDot={{ r: 6, fill: '#15803D' }}
+                />
+              </AreaChart>
             </ResponsiveContainer>
           </div>
         )}

@@ -200,7 +200,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold uppercase text-[#18181B]">Barcode / SKU</label>
               <input
@@ -232,7 +232,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold uppercase text-[#18181B]">
                 Harga Jual (Rp) *
@@ -264,7 +264,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
               <span className="block text-xs font-bold text-[#18181B] uppercase mb-2">
                 Saldo Awal Persediaan (Opsional)
               </span>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[11px] text-[#71717A]">Stok Awal (pcs)</label>
                   <input
