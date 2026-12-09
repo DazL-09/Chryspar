@@ -1,0 +1,7 @@
+-keep class com.google.mlkit.** { *; }
+-dontwarn com.google.mlkit.**
+-keep class com.google.android.gms.internal.mlkit_vision_barcode.** { *; }
+-keep class androidx.camera.** { *; }
+-keep class dev.steenbakker.mobile_scanner.** { *; }
+-keep class com.it_nomads.fluttersecurestorage.** { *; }
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod

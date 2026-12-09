@@ -1,8 +1,6 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-/// Pure-Dart RFC 9106 Argon2id PHC verifier (supports $argon2id$v=19$m=...,t=...,p=...$salt$hash).
-/// Uses Uint32List (lo, hi) 64-bit arithmetic so it works on all Dart targets including Web.
 bool verifyArgon2idPhc(String password, String phcHash) {
   if (!phcHash.startsWith(r'$argon2id$')) return false;
   final parts = phcHash.split(r'$');
@@ -68,30 +66,27 @@ Uint8List argon2id(
   memoryBlocks = segmentLength * lanes * syncPoints;
   final int laneLength = segmentLength * syncPoints;
 
-  // H0 = Blake2b-512(le32(p), le32(dkLen), le32(m), le32(t), le32(0x13), le32(2), ...)
   final h0Input = BytesBuilder(copy: false);
   h0Input.add(_le32(p));
   h0Input.add(_le32(dkLen));
   h0Input.add(_le32(m));
   h0Input.add(_le32(t));
-  h0Input.add(_le32(0x13)); // version 1.3
-  h0Input.add(_le32(2)); // Argon2id
+  h0Input.add(_le32(0x13)); 
+  h0Input.add(_le32(2)); 
   h0Input.add(_le32(password.length));
   h0Input.add(password);
   h0Input.add(_le32(salt.length));
   h0Input.add(salt);
-  h0Input.add(_le32(0)); // secret len
-  h0Input.add(_le32(0)); // associated data len
+  h0Input.add(_le32(0)); 
+  h0Input.add(_le32(0)); 
   final h0 = _blake2b(h0Input.toBytes(), 64);
 
-  // Allocate memory: each block is 1024 bytes = 256 uint32 words (128 uint64 words as (lo, hi))
   final blocks = List<Uint32List>.generate(
     memoryBlocks,
     (_) => Uint32List(256),
     growable: false,
   );
 
-  // Initial blocks B[i][0] and B[i][1]
   for (var lane = 0; lane < lanes; lane++) {
     for (var idx = 0; idx < 2; idx++) {
       final seed = Uint8List(72);
@@ -119,7 +114,7 @@ Uint8List argon2id(
           tmpInputBlock[4] = slice;
           tmpInputBlock[6] = memoryBlocks;
           tmpInputBlock[8] = t;
-          tmpInputBlock[10] = 2; // Argon2id
+          tmpInputBlock[10] = 2; 
         }
 
         final int startIndex = (pass == 0 && slice == 0) ? 2 : 0;
@@ -182,7 +177,6 @@ Uint8List argon2id(
     }
   }
 
-  // Finalize: XOR last block of each lane
   final finalBlock = Uint32List.fromList(blocks[laneLength - 1]);
   for (var lane = 1; lane < lanes; lane++) {
     final last = blocks[lane * laneLength + laneLength - 1];
@@ -195,12 +189,8 @@ Uint8List argon2id(
 }
 
 int _indexAlpha(int j1, int referenceAreaSize) {
-  // RFC 9106 Section 3.4:
-  // x = (j1 * j1) >> 32
-  // y = (referenceAreaSize * x) >> 32
-  // z = referenceAreaSize - 1 - y
-  final int x = (j1 * j1) ~/ 0x100000000;
-  final int y = (referenceAreaSize * x) ~/ 0x100000000;
+  final int x = (j1 * j1) >>> 32;
+  final int y = (referenceAreaSize * x) >>> 32;
   return referenceAreaSize - 1 - y;
 }
 
@@ -229,7 +219,6 @@ void _compressXor(Uint32List x, Uint32List y, Uint32List out) {
 }
 
 void _permuteArgon2(Uint32List v) {
-  // Row-wise P
   for (var i = 0; i < 8; i++) {
     final base = i * 32;
     _p(
@@ -240,7 +229,6 @@ void _permuteArgon2(Uint32List v) {
       base + 24, base + 26, base + 28, base + 30,
     );
   }
-  // Column-wise P
   for (var i = 0; i < 8; i++) {
     final base = i * 4;
     _p(
@@ -282,13 +270,11 @@ void _gA(Uint32List v, int a, int b, int c, int d) {
 }
 
 void _fBlaMka(Uint32List v, int a, int b) {
-  // a = a + b + 2 * lo(a) * lo(b) (mod 2^64)
   final int alo = v[a];
   final int ahi = v[a + 1];
   final int blo = v[b];
   final int bhi = v[b + 1];
 
-  // lo(a) * lo(b) fits in 53-bit IEEE 754? No, up to 2^64-2^33+1! Split into 16-bit halves!
   final int a0 = alo & 0xffff;
   final int a1 = alo >>> 16;
   final int b0 = blo & 0xffff;
@@ -303,11 +289,9 @@ void _fBlaMka(Uint32List v, int a, int b) {
   final int mulLo = ((mid & 0xffff) << 16) | (p00 & 0xffff);
   final int mulHi = (p11 + (p01 >>> 16) + (p10 >>> 16) + (mid >>> 16)) & 0xffffffff;
 
-  // 2 * mul
   final int twoMulLo = (mulLo << 1) & 0xffffffff;
   final int twoMulHi = ((mulHi << 1) | (mulLo >>> 31)) & 0xffffffff;
 
-  // sum = a + b + 2*mul
   final int sumLo = alo + blo + twoMulLo;
   final int carry = sumLo ~/ 0x100000000;
   v[a] = sumLo & 0xffffffff;
@@ -358,7 +342,6 @@ Uint8List _blake2bLong(Uint8List input, int outLen) {
   return out;
 }
 
-// Standard BLAKE2b (unkeyed) using 32-bit (lo, hi) pairs
 const List<int> _blake2bIv = [
   0xf3bcc908, 0x6a09e667,
   0x84caa73b, 0xbb67ae85,

@@ -286,6 +286,7 @@ class _QrScannerDialogState extends State<_QrScannerDialog> {
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTheme.radiusLg)),
       child: SizedBox(
+        width: 320,
         height: 360,
         child: Column(
           children: [

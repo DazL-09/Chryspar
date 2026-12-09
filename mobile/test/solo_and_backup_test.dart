@@ -1,3 +1,4 @@
+import 'package:chryspar_mobile/core/security/argon2id.dart';
 import 'package:chryspar_mobile/core/security/pin_security_service.dart';
 import 'package:chryspar_mobile/data/local/database.dart';
 import 'package:chryspar_mobile/presentation/providers/app_providers.dart';
@@ -11,6 +12,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('verifyArgon2idPhc matches backend @noble/hashes argon2id PHC hash', () {
+    const phc = r'$argon2id$v=19$m=19456,t=2,p=1$MDEyMzQ1Njc4OWFiY2RlZg$f3d12C0EQIKpnZYH5jzcMOPeUh0nbjDEC5U1ah89jX0';
+    expect(verifyArgon2idPhc('123456', phc), isTrue);
+    expect(verifyArgon2idPhc('654321', phc), isFalse);
+  });
+
   test('PinSecurityService.setupSoloStore stores mode, store info, and verifies PIN offline', () async {
     final security = PinSecurityService(inMemory: <String, String>{});
 
