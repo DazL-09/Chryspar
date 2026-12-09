@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { pool } from '../config/db';
 import { resolveStoreForCompany } from '../services/storeService';
+import { getWibDayBounds } from '../utils/timezone';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -43,15 +44,17 @@ export async function getDashboardSummary(req: Request, res: Response): Promise<
     );
     const totalStores = parseInt(storeCountRes.rows[0].count, 10);
 
-    // 4. Today's sales & order count
+    const { startIso: wibTodayStartIso } = getWibDayBounds();
+
+    // 4. Today's sales & order count (Asia/Jakarta UTC+7 day boundary)
     const todaySalesRes = await pool.query(
       `SELECT COALESCE(SUM(total_amount), 0) AS total_sales,
               COUNT(id) AS order_count
        FROM orders
        WHERE company_id = $1 AND status = 'COMPLETED'
          AND ($2::uuid IS NULL OR store_id = $2)
-         AND created_at >= CURRENT_DATE`,
-      [companyId, storeId]
+         AND created_at >= $3::timestamptz`,
+      [companyId, storeId, wibTodayStartIso]
     );
     const todaySales = parseInt(todaySalesRes.rows[0].total_sales, 10);
     const todayOrders = parseInt(todaySalesRes.rows[0].order_count, 10);
@@ -106,24 +109,28 @@ export async function getDashboardSummary(req: Request, res: Response): Promise<
     );
     const needsReviewCount = parseInt(needsReviewRes.rows[0].count, 10);
 
-    // 8. 7-day sales trend
+    // 8. 7-day sales trend (Asia/Jakarta UTC+7 day boundaries)
     const trendRes = await pool.query(
-      `SELECT to_char(d::date, 'YYYY-MM-DD') AS date,
+      `WITH wib_today AS (
+         SELECT (NOW() AT TIME ZONE 'Asia/Jakarta')::date AS today_wib
+       )
+       SELECT to_char(d::date, 'YYYY-MM-DD') AS date,
               COALESCE(SUM(o.total_amount), 0) AS total_sales,
               COUNT(o.id) AS order_count
-       FROM generate_series(CURRENT_DATE - INTERVAL '6 days', CURRENT_DATE, '1 day') AS d
+       FROM wib_today,
+            generate_series(wib_today.today_wib - INTERVAL '6 days', wib_today.today_wib, '1 day') AS d
        LEFT JOIN orders o
          ON o.company_id = $1
          AND o.status = 'COMPLETED'
          AND ($2::uuid IS NULL OR o.store_id = $2)
-         AND o.created_at >= d::date
-         AND o.created_at < (d::date + INTERVAL '1 day')
+         AND o.created_at >= (d::date AT TIME ZONE 'Asia/Jakarta')
+         AND o.created_at < ((d::date + INTERVAL '1 day') AT TIME ZONE 'Asia/Jakarta')
        GROUP BY d::date
        ORDER BY d::date ASC`,
       [companyId, storeId]
     );
 
-    // 9. Top product today
+    // 9. Top product today (Asia/Jakarta UTC+7)
     const topProductRes = await pool.query(
       `SELECT p.name, SUM(oi.quantity) AS total_qty
        FROM order_items oi
@@ -132,11 +139,11 @@ export async function getDashboardSummary(req: Request, res: Response): Promise<
        WHERE o.company_id = $1
          AND o.status = 'COMPLETED'
          AND ($2::uuid IS NULL OR o.store_id = $2)
-         AND o.created_at >= CURRENT_DATE
+         AND o.created_at >= $3::timestamptz
        GROUP BY p.id, p.name
        ORDER BY total_qty DESC
        LIMIT 1`,
-      [companyId, storeId]
+      [companyId, storeId, wibTodayStartIso]
     );
     const topProductToday = topProductRes.rows[0]
       ? {

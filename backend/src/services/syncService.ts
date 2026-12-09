@@ -189,6 +189,65 @@ async function processShiftRecord(
 /**
  * Handles individual order record within a savepoint.
  */
+export function validateOrderPricing(
+  items: any[],
+  catalogPrices: Map<string, number>,
+  clientTotalAmount: unknown,
+  clientPaymentAmount: unknown
+): {
+  totalAmount: number;
+  paymentAmount: number;
+  changeAmount: number;
+  normalizedItems: Array<{ product_id: string; quantity: number; unitPrice: number; subtotal: number }>;
+} {
+  let computedTotal = 0;
+  const normalizedItems: Array<{ product_id: string; quantity: number; unitPrice: number; subtotal: number }> = [];
+
+  for (const item of items) {
+    const productId = String(item.product_id || '');
+    const qty = parseInt(String(item.quantity), 10);
+    if (isNaN(qty) || qty <= 0) {
+      throw new Error(`Quantity item produk ${productId} harus lebih dari 0`);
+    }
+
+    const catalogPrice = Math.round(Number(catalogPrices.get(productId) ?? 0));
+    const hasClientPrice = item.unit_price !== undefined && item.unit_price !== null;
+    const unitPrice = hasClientPrice ? Math.round(Number(item.unit_price)) : catalogPrice;
+    if (isNaN(unitPrice) || unitPrice < 0) {
+      throw new Error(`Harga satuan item produk ${productId} tidak valid`);
+    }
+    if (catalogPrice > 0 && unitPrice !== catalogPrice) {
+      throw new Error(`Harga satuan item produk ${productId} (${unitPrice}) tidak sesuai harga katalog (${catalogPrice})`);
+    }
+
+    const subtotal = qty * unitPrice;
+    computedTotal += subtotal;
+    normalizedItems.push({ product_id: productId, quantity: qty, unitPrice, subtotal });
+  }
+
+  if (clientTotalAmount === undefined || clientTotalAmount === null) {
+    throw new Error('Total pesanan (total_amount) wajib diisi');
+  }
+  const parsedTotal = Math.round(Number(clientTotalAmount));
+  if (isNaN(parsedTotal) || parsedTotal !== computedTotal) {
+    throw new Error(`Total pesanan (${clientTotalAmount}) tidak cocok dengan subtotal item (${computedTotal})`);
+  }
+
+  const paymentAmount = clientPaymentAmount !== undefined && clientPaymentAmount !== null
+    ? Math.round(Number(clientPaymentAmount))
+    : computedTotal;
+  if (isNaN(paymentAmount) || paymentAmount < computedTotal) {
+    throw new Error(`Jumlah pembayaran (${paymentAmount}) kurang dari total pesanan (${computedTotal})`);
+  }
+
+  return {
+    totalAmount: computedTotal,
+    paymentAmount,
+    changeAmount: paymentAmount - computedTotal,
+    normalizedItems,
+  };
+}
+
 async function processOrderRecord(
   client: PoolClient,
   user: AuthPayload,
@@ -216,11 +275,36 @@ async function processOrderRecord(
     `INV/${new Date().toISOString().slice(0, 10).replace(/-/g, '')}/${orderId.substring(0, 8).toUpperCase()}`;
 
   const paymentMethod = o.payment_method || 'CASH';
-  const totalAmount = Math.max(0, Math.round(Number(o.total_amount) || 0));
-  const paymentAmount = Math.round(Number(o.payment_amount ?? totalAmount));
-  const changeAmount = Math.round(Number(o.change_amount ?? (paymentAmount - totalAmount)));
   const qrisProofUrl = o.qris_proof_url ? String(o.qris_proof_url).trim() : null;
   const createdAt = o.created_at_client || o.created_at || new Date().toISOString();
+
+  // Fetch authoritative catalog prices for all items in the order
+  const productIds = Array.from(
+    new Set(
+      o.items.map((item: any) => {
+        if (!item.product_id) {
+          throw new Error('Product ID pada item pesanan wajib diisi');
+        }
+        return String(item.product_id);
+      })
+    )
+  );
+  const catalogRes = await client.query(
+    'SELECT id, name, selling_price FROM products WHERE id = ANY($1::uuid[]) AND company_id = $2',
+    [productIds, companyId]
+  );
+  const catalogPrices = new Map<string, number>();
+  for (const row of catalogRes.rows) {
+    catalogPrices.set(row.id, Math.round(Number(row.selling_price) || 0));
+  }
+  for (const pid of productIds) {
+    if (!catalogPrices.has(pid)) {
+      throw new Error(`Produk dengan ID ${pid} tidak ditemukan pada Company ini`);
+    }
+  }
+
+  const pricing = validateOrderPricing(o.items, catalogPrices, o.total_amount, o.payment_amount);
+  const { totalAmount, paymentAmount, changeAmount, normalizedItems } = pricing;
 
   // ADR-006: Atomic Insert with ON CONFLICT (id) DO NOTHING
   const insertRes = await client.query(
@@ -263,29 +347,13 @@ async function processOrderRecord(
   let requiresReview = false;
 
   // Process order items & inventory ledger
-  for (const item of o.items) {
-    if (!item.product_id) {
-      throw new Error('Product ID pada item pesanan wajib diisi');
-    }
-    const qty = parseInt(String(item.quantity), 10);
-    if (isNaN(qty) || qty <= 0) {
-      throw new Error(`Quantity item produk ${item.product_id} harus lebih dari 0`);
-    }
-
-    // Verify product belongs to Company
-    const prodRes = await client.query(
-      'SELECT id, name FROM products WHERE id = $1 AND company_id = $2',
-      [item.product_id, companyId]
-    );
-
-    if (prodRes.rows.length === 0) {
-      throw new Error(`Produk dengan ID ${item.product_id} tidak ditemukan pada Company ini`);
-    }
+  for (const item of normalizedItems) {
+    const qty = item.quantity;
 
     // ADR-005: Snapshot Moving Average Cost
     const unitCostSnapshot = await getMovingAverageCost(item.product_id, storeId, client);
-    const unitPrice = Math.round(Number(item.unit_price) || 0);
-    const subtotal = qty * unitPrice;
+    const unitPrice = item.unitPrice;
+    const subtotal = item.subtotal;
     const itemCogs = qty * unitCostSnapshot;
     orderTotalCogs += itemCogs;
 

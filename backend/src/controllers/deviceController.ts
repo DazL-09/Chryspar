@@ -92,6 +92,7 @@ export async function pairDevice(req: Request, res: Response): Promise<void> {
   const rawFp = (typeof headerFp === 'string' ? headerFp : undefined) || req.body?.device_fingerprint;
   const deviceFingerprint = typeof rawFp === 'string' ? rawFp.trim() : '';
   const code = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
+  const storeId = typeof req.body?.store_id === 'string' ? req.body.store_id.trim() : '';
   const deviceName = typeof req.body?.device_name === 'string' ? req.body.device_name.trim() || 'POS Terminal' : 'POS Terminal';
 
   if (!deviceFingerprint) {
@@ -101,6 +102,11 @@ export async function pairDevice(req: Request, res: Response): Promise<void> {
 
   if (!/^\d{6}$/.test(code)) {
     res.status(400).json({ success: false, message: 'Kode pairing harus berupa 6 digit angka' });
+    return;
+  }
+
+  if (storeId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(storeId)) {
+    res.status(400).json({ success: false, message: 'Format store_id tidak valid' });
     return;
   }
 
@@ -122,19 +128,23 @@ export async function pairDevice(req: Request, res: Response): Promise<void> {
   try {
     await client.query('BEGIN');
 
+    const claimParams: any[] = [code];
+    const storeFilter = storeId ? 'AND store_id = $2' : '';
+    if (storeId) claimParams.push(storeId);
+
     const claimRes = await client.query(
       `UPDATE device_pairing_codes
        SET used_at = NOW()
        WHERE id = (
          SELECT id
          FROM device_pairing_codes
-         WHERE code = $1 AND used_at IS NULL AND expires_at > NOW()
+         WHERE code = $1 AND used_at IS NULL AND expires_at > NOW() ${storeFilter}
          ORDER BY created_at DESC
          LIMIT 1
          FOR UPDATE SKIP LOCKED
        )
        RETURNING id, company_id, store_id, created_by`,
-      [code]
+      claimParams
     );
 
     if (claimRes.rows.length === 0) {

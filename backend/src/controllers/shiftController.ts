@@ -1,62 +1,105 @@
 import { Request, Response } from 'express';
 import { pool } from '../config/db';
 import { reconcileShift } from '../services/shiftService';
+import { resolveStoreForCompany } from '../services/storeService';
 
 export async function getShifts(req: Request, res: Response): Promise<void> {
   const companyId = req.user!.companyId;
-  const storeId = (req.query.store_id as string) || req.user!.storeId;
+  const requestedStoreId = (req.query.store_id as string) || req.user!.storeId;
   const status = req.query.status as string;
   const fromDate = req.query.from as string;
   const toDate = req.query.to as string;
 
   try {
-    let queryText = `
-      SELECT cs.id, cs.company_id, cs.store_id, cs.user_id,
-             cs.start_cash::text AS start_cash,
-             cs.actual_cash::text AS actual_cash,
-             cs.expected_cash::text AS expected_cash,
-             cs.variance::text AS variance,
-             cs.status, cs.opened_at, cs.closed_at,
-             s.name AS store_name,
-             u.name AS cashier_name,
-             (SELECT COUNT(o.id) FROM orders o WHERE o.shift_id = cs.id AND o.status NOT IN ('VOID', 'VOIDED')) AS total_orders,
-             (SELECT COALESCE(SUM(o.total_amount), 0)::text FROM orders o WHERE o.shift_id = cs.id AND o.status NOT IN ('VOID', 'VOIDED')) AS total_sales
-      FROM cash_shifts cs
-      JOIN stores s ON s.id = cs.store_id
-      JOIN users u ON u.id = cs.user_id
-      WHERE cs.company_id = $1
-    `;
+    let storeId: string | undefined;
+    if (requestedStoreId) {
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestedStoreId)) {
+        res.status(400).json({ success: false, message: 'Parameter store_id tidak valid' });
+        return;
+      }
+      const { storeId: resolvedStoreId, forbidden } = await resolveStoreForCompany(companyId, requestedStoreId);
+      if (forbidden) {
+        res.status(403).json({ success: false, message: 'Akses ditolak: Toko bukan milik perusahaan Anda' });
+        return;
+      }
+      storeId = resolvedStoreId ?? undefined;
+    }
+    const page = Math.max(1, parseInt(String(req.query.page || '1'), 10) || 1);
+    const pageSize = Math.min(100, Math.max(1, parseInt(String(req.query.page_size || '20'), 10) || 20));
+    const offset = (page - 1) * pageSize;
 
+    const filterConditions: string[] = ['cs.company_id = $1'];
     const params: any[] = [companyId];
     let paramIndex = 2;
 
     if (storeId) {
-      queryText += ` AND cs.store_id = $${paramIndex}`;
+      filterConditions.push(`cs.store_id = $${paramIndex}`);
       params.push(storeId);
       paramIndex++;
     }
 
     if (status) {
-      queryText += ` AND cs.status = $${paramIndex}`;
+      filterConditions.push(`cs.status = $${paramIndex}`);
       params.push(status);
       paramIndex++;
     }
 
     if (fromDate) {
-      queryText += ` AND cs.opened_at >= $${paramIndex}`;
+      filterConditions.push(`cs.opened_at >= $${paramIndex}`);
       params.push(fromDate);
       paramIndex++;
     }
 
     if (toDate) {
-      queryText += ` AND cs.opened_at <= $${paramIndex}`;
+      filterConditions.push(`cs.opened_at <= $${paramIndex}`);
       params.push(toDate);
       paramIndex++;
     }
 
-    queryText += ` ORDER BY cs.opened_at DESC`;
+    const whereClause = filterConditions.join(' AND ');
+    const countRes = await pool.query(
+      `SELECT COUNT(*)::int AS total FROM cash_shifts cs WHERE ${whereClause}`,
+      params
+    );
+    const total = countRes.rows[0]?.total ?? 0;
 
-    const result = await pool.query(queryText, params);
+    const limitParam = `$${paramIndex}`;
+    const offsetParam = `$${paramIndex + 1}`;
+    const queryText = `
+      WITH paged_shifts AS (
+        SELECT cs.id, cs.company_id, cs.store_id, cs.user_id,
+               cs.start_cash::text AS start_cash,
+               cs.actual_cash::text AS actual_cash,
+               cs.expected_cash::text AS expected_cash,
+               cs.variance::text AS variance,
+               cs.status, cs.opened_at, cs.closed_at,
+               s.name AS store_name,
+               u.name AS cashier_name
+        FROM cash_shifts cs
+        JOIN stores s ON s.id = cs.store_id
+        JOIN users u ON u.id = cs.user_id
+        WHERE ${whereClause}
+        ORDER BY cs.opened_at DESC
+        LIMIT ${limitParam} OFFSET ${offsetParam}
+      ),
+      order_agg AS (
+        SELECT o.shift_id,
+               COUNT(o.id)::int AS total_orders,
+               COALESCE(SUM(o.total_amount), 0)::text AS total_sales
+        FROM orders o
+        WHERE o.shift_id IN (SELECT id FROM paged_shifts)
+          AND o.status NOT IN ('VOID', 'VOIDED')
+        GROUP BY o.shift_id
+      )
+      SELECT ps.*,
+             COALESCE(oa.total_orders, 0) AS total_orders,
+             COALESCE(oa.total_sales, '0') AS total_sales
+      FROM paged_shifts ps
+      LEFT JOIN order_agg oa ON oa.shift_id = ps.id
+      ORDER BY ps.opened_at DESC
+    `;
+
+    const result = await pool.query(queryText, [...params, pageSize, offset]);
 
     res.json({
       success: true,
@@ -69,6 +112,12 @@ export async function getShifts(req: Request, res: Response): Promise<void> {
         total_orders: parseInt(row.total_orders, 10),
         total_sales: parseInt(row.total_sales, 10),
       })),
+      pagination: {
+        page,
+        page_size: pageSize,
+        total,
+        total_pages: Math.max(1, Math.ceil(total / pageSize)),
+      },
     });
   } catch (error: any) {
     console.error('[ShiftController.getShifts] Error:', error);

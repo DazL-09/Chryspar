@@ -4,6 +4,34 @@ import { recordAuditLog } from '../services/auditService';
 import { applyMovingAverageRestock, recordStockAdjustment } from '../services/inventoryService';
 import { HttpError } from '../utils/httpError';
 
+export function buildOrderFilterClause(opts: {
+  companyId: string;
+  storeId?: string | null;
+  startDate?: string;
+  endDate?: string;
+  alias?: string;
+}): { whereSql: string; params: any[] } {
+  const prefix = opts.alias ? `${opts.alias}.` : '';
+  const conditions = [`${prefix}company_id = $1`, `${prefix}status = 'COMPLETED'`];
+  const params: any[] = [opts.companyId];
+  let idx = 2;
+
+  if (opts.storeId) {
+    conditions.push(`${prefix}store_id = $${idx++}`);
+    params.push(opts.storeId);
+  }
+  if (opts.startDate) {
+    conditions.push(`${prefix}created_at >= $${idx++}`);
+    params.push(opts.startDate);
+  }
+  if (opts.endDate) {
+    conditions.push(`${prefix}created_at <= $${idx++}`);
+    params.push(opts.endDate);
+  }
+
+  return { whereSql: conditions.join(' AND '), params };
+}
+
 export async function getSummaryReport(req: Request, res: Response): Promise<void> {
   const companyId = req.user!.companyId;
   const storeIdParam = (req.query.store_id as string) || req.user!.storeId;
@@ -23,35 +51,28 @@ export async function getSummaryReport(req: Request, res: Response): Promise<voi
       }
     }
 
-    let salesQuery = `
+    const unaliasedFilter = buildOrderFilterClause({
+      companyId,
+      storeId: storeIdParam,
+      startDate,
+      endDate,
+    });
+    const aliasedFilter = buildOrderFilterClause({
+      companyId,
+      storeId: storeIdParam,
+      startDate,
+      endDate,
+      alias: 'o',
+    });
+
+    const salesQuery = `
       SELECT COALESCE(SUM(total_amount), 0)::text AS total_sales,
              COALESCE(SUM(total_cogs), 0)::text AS total_cogs,
              COUNT(id)::text AS order_count
       FROM orders
-      WHERE company_id = $1 AND status = 'COMPLETED'
+      WHERE ${unaliasedFilter.whereSql}
     `;
-    const params: any[] = [companyId];
-    let paramIndex = 2;
-
-    if (storeIdParam) {
-      salesQuery += ` AND store_id = $${paramIndex}`;
-      params.push(storeIdParam);
-      paramIndex++;
-    }
-
-    if (startDate) {
-      salesQuery += ` AND created_at >= $${paramIndex}`;
-      params.push(startDate);
-      paramIndex++;
-    }
-
-    if (endDate) {
-      salesQuery += ` AND created_at <= $${paramIndex}`;
-      params.push(endDate);
-      paramIndex++;
-    }
-
-    const salesRes = await pool.query(salesQuery, params);
+    const salesRes = await pool.query(salesQuery, unaliasedFilter.params);
     const grossSales = parseInt(salesRes.rows[0].total_sales, 10);
     const totalCogs = parseInt(salesRes.rows[0].total_cogs, 10);
     const orderCount = parseInt(salesRes.rows[0].order_count, 10);
@@ -59,62 +80,30 @@ export async function getSummaryReport(req: Request, res: Response): Promise<voi
     const profitMarginPct = grossSales > 0 ? Number(((grossProfit / grossSales) * 100).toFixed(1)) : 0;
 
     // Payment methods breakdown
-    let pmQuery = `
+    const pmQuery = `
       SELECT payment_method,
              COUNT(id) AS count,
              COALESCE(SUM(total_amount), 0)::text AS total
       FROM orders
-      WHERE company_id = $1 AND status = 'COMPLETED'
+      WHERE ${unaliasedFilter.whereSql}
+      GROUP BY payment_method
     `;
-    const pmParams: any[] = [companyId];
-    let pmIndex = 2;
-    if (storeIdParam) {
-      pmQuery += ` AND store_id = $${pmIndex}`;
-      pmParams.push(storeIdParam);
-      pmIndex++;
-    }
-    if (startDate) {
-      pmQuery += ` AND created_at >= $${pmIndex}`;
-      pmParams.push(startDate);
-      pmIndex++;
-    }
-    if (endDate) {
-      pmQuery += ` AND created_at <= $${pmIndex}`;
-      pmParams.push(endDate);
-      pmIndex++;
-    }
-    pmQuery += ` GROUP BY payment_method`;
-    const pmRes = await pool.query(pmQuery, pmParams);
+    const pmRes = await pool.query(pmQuery, unaliasedFilter.params);
 
     // Top selling SKUs
-    let topQuery = `
+    const topQuery = `
       SELECT p.id, p.name AS product_name, p.barcode,
              COALESCE(SUM(oi.quantity), 0)::text AS total_quantity,
              COALESCE(SUM(oi.subtotal), 0)::text AS total_revenue
       FROM order_items oi
       JOIN orders o ON o.id = oi.order_id
       JOIN products p ON p.id = oi.product_id
-      WHERE o.company_id = $1 AND o.status = 'COMPLETED'
+      WHERE ${aliasedFilter.whereSql}
+      GROUP BY p.id, p.name, p.barcode
+      ORDER BY SUM(oi.quantity) DESC
+      LIMIT 5
     `;
-    const topParams: any[] = [companyId];
-    let topIndex = 2;
-    if (storeIdParam) {
-      topQuery += ` AND o.store_id = $${topIndex}`;
-      topParams.push(storeIdParam);
-      topIndex++;
-    }
-    if (startDate) {
-      topQuery += ` AND o.created_at >= $${topIndex}`;
-      topParams.push(startDate);
-      topIndex++;
-    }
-    if (endDate) {
-      topQuery += ` AND o.created_at <= $${topIndex}`;
-      topParams.push(endDate);
-      topIndex++;
-    }
-    topQuery += ` GROUP BY p.id, p.name, p.barcode ORDER BY SUM(oi.quantity) DESC LIMIT 5`;
-    const topRes = await pool.query(topQuery, topParams);
+    const topRes = await pool.query(topQuery, aliasedFilter.params);
 
     // Shifts variance summary
     let varQuery = `

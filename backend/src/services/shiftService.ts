@@ -1,5 +1,5 @@
 import { PoolClient } from 'pg';
-import { pool } from '../config/db';
+import { pool, withTransaction } from '../config/db';
 
 export interface ShiftInput {
   id?: string;
@@ -56,12 +56,16 @@ export async function reconcileShift(
   closedAtInput?: string | null,
   client?: PoolClient
 ): Promise<ShiftReconciliationResult> {
-  const db = client || pool;
+  if (!client) {
+    return withTransaction((txClient) => reconcileShift(shiftId, actualCashInput, closedAtInput, txClient));
+  }
+  const db = client;
 
   const shiftRes = await db.query(
     `SELECT id, start_cash, actual_cash, status
      FROM cash_shifts
-     WHERE id = $1`,
+     WHERE id = $1
+     FOR UPDATE`,
     [shiftId]
   );
 

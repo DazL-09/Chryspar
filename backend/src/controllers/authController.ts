@@ -422,8 +422,8 @@ export async function logout(req: Request, res: Response): Promise<void> {
 export async function loginCashier(req: Request, res: Response): Promise<void> {
   const { store_id, pin, cashier_id } = req.body;
 
-  if (!store_id || !pin) {
-    res.status(400).json({ success: false, message: 'store_id dan pin 6-digit diperlukan' });
+  if (!store_id || !pin || !cashier_id) {
+    res.status(400).json({ success: false, message: 'store_id, cashier_id, dan pin 6-digit diperlukan' });
     return;
   }
 

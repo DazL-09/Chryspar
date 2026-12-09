@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../api/client';
-import { formatRupiah } from '../lib/utils';
+import { formatRupiah, toIsoStart, toIsoEnd } from '../lib/utils';
 import { useAuth } from '../context/AuthContext';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
@@ -61,6 +61,8 @@ export const ShiftsPage: React.FC = () => {
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [page, setPage] = useState(1);
+  const pageSize = 20;
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [selectedShift, setSelectedShift] = useState<any | null>(null);
   const [showDetailModal, setShowDetailModal] = useState(false);
@@ -78,26 +80,38 @@ export const ShiftsPage: React.FC = () => {
   });
 
   const shiftsQuery = useQuery({
-    queryKey: ['shifts', company?.id ?? null, statusFilter, selectedStore, fromDate, toDate],
+    queryKey: ['shifts', company?.id ?? null, statusFilter, selectedStore, fromDate, toDate, page],
     queryFn: async () => {
-      const params: Record<string, string> = {};
+      const params: Record<string, string | number> = { page, page_size: pageSize };
       if (statusFilter) params.status = statusFilter;
       if (selectedStore) params.store_id = selectedStore;
-      if (fromDate) params.from = `${fromDate}T00:00:00Z`;
-      if (toDate) params.to = `${toDate}T23:59:59Z`;
+      if (fromDate) params.from = toIsoStart(fromDate);
+      if (toDate) params.to = toIsoEnd(toDate);
 
-      const res = await api.get<{ success: boolean; data: ShiftItem[] }>('/shifts', { params });
+      const res = await api.get<{
+        success: boolean;
+        data: ShiftItem[];
+        pagination?: { page: number; page_size: number; total: number; total_pages: number };
+      }>('/shifts', { params });
       if (!res.data?.success) {
         throw new Error('Gagal memuat data shift');
       }
-      return res.data.data;
+      return {
+        items: res.data.data,
+        pagination: res.data.pagination ?? { page: 1, page_size: pageSize, total: res.data.data.length, total_pages: 1 },
+      };
     },
   });
 
   const stores = storesQuery.data ?? [];
-  const shifts = shiftsQuery.data ?? [];
+  const shifts = shiftsQuery.data?.items ?? [];
+  const pagination = shiftsQuery.data?.pagination ?? { page: 1, page_size: pageSize, total: 0, total_pages: 1 };
   const loading = shiftsQuery.isLoading;
   const refreshing = shiftsQuery.isFetching;
+
+  useEffect(() => {
+    setPage(1);
+  }, [statusFilter, selectedStore, fromDate, toDate]);
 
   const {
     sortedItems: sortedShifts,
@@ -501,6 +515,31 @@ export const ShiftsPage: React.FC = () => {
             </tbody>
           </table>
         </div>
+        {pagination.total_pages > 1 && (
+          <div className="flex items-center justify-between px-4 py-3 border-t border-[#E5E7EB] text-xs text-[#71717A]">
+            <span>
+              Halaman {pagination.page} dari {pagination.total_pages} ({pagination.total} shift)
+            </span>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={page <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+              >
+                Sebelumnya
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={page >= pagination.total_pages}
+                onClick={() => setPage((p) => Math.min(pagination.total_pages, p + 1))}
+              >
+                Berikutnya
+              </Button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Modal Detail Shift */}

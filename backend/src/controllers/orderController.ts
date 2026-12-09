@@ -14,7 +14,54 @@ export async function getOrders(req: Request, res: Response): Promise<void> {
   const search = (req.query.search as string || '').trim().toLowerCase();
 
   try {
-    let queryText = `
+    const filterConditions: string[] = ['o.company_id = $1'];
+    const params: any[] = [companyId];
+    let paramIndex = 2;
+
+    if (storeId) {
+      filterConditions.push(`o.store_id = $${paramIndex}`);
+      params.push(storeId);
+      paramIndex++;
+    }
+
+    if (shiftId) {
+      filterConditions.push(`o.shift_id = $${paramIndex}`);
+      params.push(shiftId);
+      paramIndex++;
+    }
+
+    if (status) {
+      filterConditions.push(`o.status = $${paramIndex}`);
+      params.push(status);
+      paramIndex++;
+    }
+
+    if (needsReview === 'true') {
+      filterConditions.push(`o.needs_review = true`);
+    } else if (needsReview === 'false') {
+      filterConditions.push(`o.needs_review = false`);
+    }
+
+    if (from) {
+      filterConditions.push(`o.created_at >= $${paramIndex}`);
+      params.push(from);
+      paramIndex++;
+    }
+
+    if (to) {
+      filterConditions.push(`o.created_at <= $${paramIndex}`);
+      params.push(to);
+      paramIndex++;
+    }
+
+    if (search) {
+      filterConditions.push(`(LOWER(o.invoice_number) LIKE $${paramIndex})`);
+      params.push(`%${search}%`);
+      paramIndex++;
+    }
+
+    const whereClause = filterConditions.join(' AND ');
+    const queryText = `
       SELECT o.id, o.company_id, o.store_id, o.cashier_id, o.shift_id, o.device_id,
              o.invoice_number, o.total_amount::text AS total_amount,
              o.total_cogs::text AS total_cogs,
@@ -30,57 +77,24 @@ export async function getOrders(req: Request, res: Response): Promise<void> {
       JOIN stores s ON s.id = o.store_id
       LEFT JOIN users u ON u.id = o.cashier_id
       LEFT JOIN users uv ON uv.id = o.void_by
-      WHERE o.company_id = $1
+      WHERE ${whereClause}
+      ORDER BY o.created_at DESC
     `;
 
-    const params: any[] = [companyId];
-    let paramIndex = 2;
+    const summaryQuery = `
+      SELECT
+        COALESCE(SUM(CASE WHEN o.status NOT IN ('VOID', 'VOIDED') THEN o.total_amount ELSE 0 END), 0)::text AS completed_revenue,
+        COUNT(CASE WHEN o.status NOT IN ('VOID', 'VOIDED') THEN 1 END)::int AS completed_count,
+        COALESCE(SUM(CASE WHEN o.status IN ('VOID', 'VOIDED') THEN o.total_amount ELSE 0 END), 0)::text AS void_amount
+      FROM orders o
+      WHERE ${whereClause}
+    `;
 
-    if (storeId) {
-      queryText += ` AND o.store_id = $${paramIndex}`;
-      params.push(storeId);
-      paramIndex++;
-    }
-
-    if (shiftId) {
-      queryText += ` AND o.shift_id = $${paramIndex}`;
-      params.push(shiftId);
-      paramIndex++;
-    }
-
-    if (status) {
-      queryText += ` AND o.status = $${paramIndex}`;
-      params.push(status);
-      paramIndex++;
-    }
-
-    if (needsReview === 'true') {
-      queryText += ` AND o.needs_review = true`;
-    } else if (needsReview === 'false') {
-      queryText += ` AND o.needs_review = false`;
-    }
-
-    if (from) {
-      queryText += ` AND o.created_at >= $${paramIndex}`;
-      params.push(from);
-      paramIndex++;
-    }
-
-    if (to) {
-      queryText += ` AND o.created_at <= $${paramIndex}`;
-      params.push(to);
-      paramIndex++;
-    }
-
-    if (search) {
-      queryText += ` AND (LOWER(o.invoice_number) LIKE $${paramIndex})`;
-      params.push(`%${search}%`);
-      paramIndex++;
-    }
-
-    queryText += ` ORDER BY o.created_at DESC`;
-
-    const result = await pool.query(queryText, params);
+    const [result, summaryRes] = await Promise.all([
+      pool.query(queryText, params),
+      pool.query(summaryQuery, params),
+    ]);
+    const sRow = summaryRes.rows[0] || {};
 
     res.json({
       success: true,
@@ -92,6 +106,11 @@ export async function getOrders(req: Request, res: Response): Promise<void> {
         change_amount: parseInt(r.change_amount, 10),
         item_count: parseInt(r.item_count, 10),
       })),
+      summary: {
+        completed_revenue: parseInt(sRow.completed_revenue || '0', 10),
+        completed_count: Number(sRow.completed_count || 0),
+        void_amount: parseInt(sRow.void_amount || '0', 10),
+      },
     });
   } catch (error: any) {
     console.error('[OrderController.getOrders] Error:', error);

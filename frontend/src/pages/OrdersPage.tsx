@@ -102,15 +102,27 @@ export const OrdersPage: React.FC = () => {
       if (filters.from) params.from = toIsoStart(filters.from);
       if (filters.to) params.to = toIsoEnd(filters.to);
 
-      const res = await api.get<{ success: boolean; data: OrderItem[] }>('/orders', { params });
+      const res = await api.get<{
+        success: boolean;
+        data: OrderItem[];
+        summary?: {
+          completed_revenue: number;
+          completed_count: number;
+          void_amount: number;
+        };
+      }>('/orders', { params });
       if (!res.data?.success) {
         throw new Error('Gagal mengambil data pesanan');
       }
-      return res.data.data;
+      return {
+        items: res.data.data,
+        summary: res.data.summary,
+      };
     },
   });
 
-  const orders = ordersQuery.data ?? [];
+  const orders = ordersQuery.data?.items ?? [];
+  const serverSummary = ordersQuery.data?.summary;
   const loading = ordersQuery.isLoading;
 
   const {
@@ -309,9 +321,10 @@ export const OrdersPage: React.FC = () => {
           ) : (
             <p className="text-xl font-bold text-slate-900 mt-1 tabular-nums">
               {formatRupiah(
-                orders
-                  .filter((o) => o.status !== 'VOID' && o.status !== 'VOIDED')
-                  .reduce((sum, o) => sum + Number(o.total_amount || 0), 0)
+                serverSummary?.completed_revenue ??
+                  orders
+                    .filter((o) => o.status !== 'VOID' && o.status !== 'VOIDED')
+                    .reduce((sum, o) => sum + Number(o.total_amount || 0), 0)
               )}
             </p>
           )}
@@ -322,7 +335,9 @@ export const OrdersPage: React.FC = () => {
             <Skeleton className="h-7 w-20 mt-1.5" />
           ) : (
             <p className="text-xl font-bold text-emerald-700 mt-1 tabular-nums">
-              {orders.filter((o) => o.status !== 'VOID' && o.status !== 'VOIDED').length} Transaksi
+              {serverSummary?.completed_count ??
+                orders.filter((o) => o.status !== 'VOID' && o.status !== 'VOIDED').length}{' '}
+              Transaksi
             </p>
           )}
         </div>
@@ -333,9 +348,10 @@ export const OrdersPage: React.FC = () => {
           ) : (
             <p className="text-xl font-bold text-red-600 mt-1 tabular-nums">
               {formatRupiah(
-                orders
-                  .filter((o) => o.status === 'VOID' || o.status === 'VOIDED')
-                  .reduce((sum, o) => sum + Number(o.total_amount || 0), 0)
+                serverSummary?.void_amount ??
+                  orders
+                    .filter((o) => o.status === 'VOID' || o.status === 'VOIDED')
+                    .reduce((sum, o) => sum + Number(o.total_amount || 0), 0)
               )}
             </p>
           )}

@@ -4,7 +4,6 @@ import {
   createColumnHelper,
   flexRender,
   getCoreRowModel,
-  getSortedRowModel,
   type SortingState,
   useReactTable,
 } from '@tanstack/react-table';
@@ -103,6 +102,7 @@ export const ProductPage: React.FC = () => {
       filters.stock,
       filters.from,
       filters.to,
+      filters.sort,
       filters.page,
     ],
     placeholderData: keepPreviousData,
@@ -111,6 +111,7 @@ export const ProductPage: React.FC = () => {
         page: filters.page,
         page_size: PAGE_SIZE,
         stock_status: filters.stock,
+        sort: filters.sort,
       };
       if (filters.q) params.search = filters.q;
       if (filters.category) params.category_id = filters.category;
@@ -244,6 +245,7 @@ export const ProductPage: React.FC = () => {
   const toggleColumnSort = (ascKey: (typeof SORT_OPTIONS)[number], descKey: (typeof SORT_OPTIONS)[number]) => {
     setFilters({
       sort: filters.sort === ascKey ? descKey : ascKey,
+      page: 1,
     });
   };
 
@@ -387,8 +389,8 @@ export const ProductPage: React.FC = () => {
     data: products,
     columns,
     state: { sorting },
+    manualSorting: true,
     getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel(),
   });
 
   return (

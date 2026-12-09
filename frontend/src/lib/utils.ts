@@ -43,9 +43,9 @@ export function fromDateRange(range: DateRange): { from: string | null; to: stri
 }
 
 export function toIsoStart(date: string): string {
-  return `${date}T00:00:00Z`;
+  return `${date}T00:00:00+07:00`;
 }
 
 export function toIsoEnd(date: string): string {
-  return `${date}T23:59:59Z`;
+  return `${date}T23:59:59+07:00`;
 }
