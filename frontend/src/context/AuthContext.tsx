@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import {
   createUserWithEmailAndPassword,
   onAuthStateChanged,
@@ -8,7 +8,7 @@ import {
   updateProfile,
 } from 'firebase/auth';
 import api from '../api/client';
-import { clearAllTenantCache, getActiveCompanyId, setActiveCompanyId } from '../api/cache';
+import { queryClient } from '../lib/queryClient';
 import { auth, googleProvider, isFirebaseConfigured } from '../config/firebase';
 
 export interface User {
@@ -72,10 +72,11 @@ function clearLocalSession() {
   localStorage.removeItem('chryspar_refresh_token');
   localStorage.removeItem('chryspar_user');
   localStorage.removeItem(ACTIVE_STORE_STORAGE_KEY);
-  clearAllTenantCache();
+  queryClient.clear();
 }
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const activeCompanyIdRef = useRef<string | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [company, setCompany] = useState<Company | null>(null);
   const [store, setStore] = useState<Store | null>(null);
@@ -103,11 +104,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (response.data.success) {
         const { user: u, company: c, stores, storeId, mfa_verified } = response.data.data;
         const requiresMfa = (u.role === 'OWNER' || u.role === 'MANAGER') && !mfa_verified;
-        const prevCompanyId = getActiveCompanyId();
-        if (prevCompanyId && c?.id && prevCompanyId !== c.id) {
-          clearAllTenantCache();
+        if (activeCompanyIdRef.current && c?.id && activeCompanyIdRef.current !== c.id) {
+          queryClient.clear();
         }
-        setActiveCompanyId(c?.id ?? null);
+        activeCompanyIdRef.current = c?.id ?? null;
         setUser(u);
         setCompany(c);
         setStores(stores);
@@ -134,6 +134,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
       console.error('Failed to verify token:', err);
       clearLocalSession();
+      activeCompanyIdRef.current = null;
       setToken(null);
       setUser(null);
       setCompany(null);
@@ -177,11 +178,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (newRefreshToken) {
       localStorage.setItem('chryspar_refresh_token', newRefreshToken);
     }
-    const prevCompanyId = getActiveCompanyId();
-    if (prevCompanyId && newCompany?.id && prevCompanyId !== newCompany.id) {
-      clearAllTenantCache();
+    if (activeCompanyIdRef.current && newCompany?.id && activeCompanyIdRef.current !== newCompany.id) {
+      queryClient.clear();
     }
-    setActiveCompanyId(newCompany?.id ?? null);
+    activeCompanyIdRef.current = newCompany?.id ?? null;
     setToken(newToken);
     setUser(newUser);
     setCompany(newCompany);
@@ -298,6 +298,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // Ignore if not signed into Firebase
     }
     clearLocalSession();
+    activeCompanyIdRef.current = null;
     setToken(null);
     setUser(null);
     setCompany(null);

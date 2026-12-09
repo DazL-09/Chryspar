@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../api/client';
-import { cachedGet } from '../api/cache';
+import { useAuth } from '../context/AuthContext';
 import { Skeleton } from '@/components/ui/skeleton';
 import { LoadingButton } from '@/components/ui/loading-button';
 import {
@@ -42,12 +43,11 @@ interface ShiftItem {
 }
 
 export const ShiftsPage: React.FC = () => {
-  const [shifts, setShifts] = useState<ShiftItem[]>([]);
-  const [stores, setStores] = useState<Array<{ id: string; name: string }>>([]);
+  const { company } = useAuth();
+  const queryClient = useQueryClient();
   const [selectedStore, setSelectedStore] = useState('');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
-  const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState('');
   const [selectedShift, setSelectedShift] = useState<any | null>(null);
   const [showDetailModal, setShowDetailModal] = useState(false);
@@ -55,40 +55,60 @@ export const ShiftsPage: React.FC = () => {
   const [reconcileCash, setReconcileCash] = useState('');
   const [reconcileError, setReconcileError] = useState('');
   const [reconcileSuccess, setReconcileSuccess] = useState('');
-  const [reconciling, setReconciling] = useState(false);
 
-  useEffect(() => {
-    cachedGet<Array<{ id: string; name: string }>>('/stores', (data) => {
-      setStores(data);
-    }).catch((err) => console.error('Failed to load stores:', err));
-  }, []);
+  const storesQuery = useQuery({
+    queryKey: ['stores', company?.id ?? null],
+    queryFn: async () => {
+      const res = await api.get<{ success: boolean; data: Array<{ id: string; name: string }> }>('/stores');
+      return res.data?.data ?? [];
+    },
+  });
 
-  const fetchShifts = async () => {
-    try {
+  const shiftsQuery = useQuery({
+    queryKey: ['shifts', company?.id ?? null, statusFilter, selectedStore, fromDate, toDate],
+    queryFn: async () => {
       const params: Record<string, string> = {};
       if (statusFilter) params.status = statusFilter;
       if (selectedStore) params.store_id = selectedStore;
       if (fromDate) params.from = `${fromDate}T00:00:00Z`;
       if (toDate) params.to = `${toDate}T23:59:59Z`;
 
-      await cachedGet<ShiftItem[]>(
-        '/shifts',
-        (data) => {
-          setShifts(data);
-          setLoading(false);
-        },
-        { params }
-      );
-    } catch (err: any) {
-      console.error('Error fetching shifts:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
+      const res = await api.get<{ success: boolean; data: ShiftItem[] }>('/shifts', { params });
+      if (!res.data?.success) {
+        throw new Error('Gagal memuat data shift');
+      }
+      return res.data.data;
+    },
+  });
 
-  useEffect(() => {
-    fetchShifts();
-  }, [statusFilter, selectedStore, fromDate, toDate]);
+  const stores = storesQuery.data ?? [];
+  const shifts = shiftsQuery.data ?? [];
+  const loading = shiftsQuery.isLoading;
+  const refreshing = shiftsQuery.isFetching;
+
+  const reconcileMutation = useMutation({
+    mutationFn: async ({ shiftId, actualCash }: { shiftId: string; actualCash: number }) => {
+      const res = await api.post(`/shifts/${shiftId}/reconcile`, {
+        actual_cash: actualCash,
+      });
+      if (!res.data?.success) {
+        throw new Error(res.data?.message || 'Gagal merekonsiliasi shift');
+      }
+      return res.data;
+    },
+    onSuccess: () => {
+      setReconcileSuccess('Rekonsiliasi kas shift berhasil disimpan');
+      setTimeout(() => {
+        setShowReconcileModal(false);
+        queryClient.invalidateQueries({ queryKey: ['shifts', company?.id ?? null] });
+      }, 800);
+    },
+    onError: (err: any) => {
+      setReconcileError(err.response?.data?.message || err.message || 'Gagal merekonsiliasi shift');
+    },
+  });
+
+  const reconciling = reconcileMutation.isPending;
 
   const viewShiftDetail = async (shift: ShiftItem) => {
     try {
@@ -120,25 +140,8 @@ export const ShiftsPage: React.FC = () => {
       return;
     }
 
-    setReconciling(true);
-    try {
-      setReconcileError('');
-      const res = await api.post(`/shifts/${selectedShift.id}/reconcile`, {
-        actual_cash: actual,
-      });
-
-      if (res.data.success) {
-        setReconcileSuccess('Rekonsiliasi kas shift berhasil disimpan');
-        setTimeout(() => {
-          setShowReconcileModal(false);
-          fetchShifts();
-        }, 800);
-      }
-    } catch (err: any) {
-      setReconcileError(err.response?.data?.message || 'Gagal merekonsiliasi shift');
-    } finally {
-      setReconciling(false);
-    }
+    setReconcileError('');
+    reconcileMutation.mutate({ shiftId: selectedShift.id, actualCash: actual });
   };
 
   const formatRupiah = (val: number | null | undefined) => {
@@ -164,11 +167,11 @@ export const ShiftsPage: React.FC = () => {
           </p>
         </div>
         <button
-          onClick={fetchShifts}
-          disabled={loading}
+          onClick={() => shiftsQuery.refetch()}
+          disabled={refreshing}
           className="inline-flex items-center px-3.5 py-2 border border-[#E5E7EB] rounded-xl text-sm font-medium text-[#18181B] bg-white hover:bg-[#F9FAFB]"
         >
-          <RefreshCw className={`w-4 h-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
+          <RefreshCw className={`w-4 h-4 mr-2 ${refreshing ? 'animate-spin' : ''}`} />
           Muat Ulang
         </button>
       </div>

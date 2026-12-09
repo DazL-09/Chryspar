@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../api/client';
-import { cachedGet } from '../api/cache';
+import { useAuth } from '../context/AuthContext';
 import { Skeleton } from '@/components/ui/skeleton';
 import { LoadingButton } from '@/components/ui/loading-button';
 import { Store, Plus, CheckCircle, AlertCircle, X, MapPin, Phone, QrCode } from 'lucide-react';
@@ -17,13 +18,46 @@ interface StoreItem {
 }
 
 export const StorePage: React.FC = () => {
-  const [stores, setStores] = useState<StoreItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { company } = useAuth();
+  const queryClient = useQueryClient();
   const [form, setForm] = useState({ name: '', address: '', phone: '' });
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [pairingModal, setPairingModal] = useState<PairingCodeData | null>(null);
   const [pairingLoadingId, setPairingLoadingId] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
+
+  const storesQuery = useQuery({
+    queryKey: ['stores', company?.id ?? null],
+    queryFn: async () => {
+      const res = await api.get<{ success: boolean; data: StoreItem[] }>('/stores');
+      if (!res.data?.success) {
+        throw new Error('Gagal memuat daftar gerai');
+      }
+      return res.data.data;
+    },
+  });
+
+  const stores = storesQuery.data ?? [];
+  const loading = storesQuery.isLoading;
+
+  const createStoreMutation = useMutation({
+    mutationFn: async (payload: { name: string; address: string; phone: string }) => {
+      const res = await api.post('/stores', payload);
+      if (!res.data?.success) {
+        throw new Error(res.data?.message || 'Gagal menambahkan toko.');
+      }
+      return res.data;
+    },
+    onSuccess: async () => {
+      setMessage({ type: 'success', text: 'Gerai / Cabang baru berhasil ditambahkan.' });
+      setForm({ name: '', address: '', phone: '' });
+      await queryClient.invalidateQueries({ queryKey: ['stores', company?.id ?? null] });
+    },
+    onError: (err: any) => {
+      setMessage({ type: 'error', text: err.response?.data?.message || err.message || 'Gagal menambahkan toko.' });
+    },
+  });
+
+  const creating = createStoreMutation.isPending;
 
   const handleGeneratePairingCode = async (store: StoreItem) => {
     try {
@@ -47,40 +81,10 @@ export const StorePage: React.FC = () => {
     }
   };
 
-  const fetchStores = async () => {
-    try {
-      await cachedGet<StoreItem[]>('/stores', (data) => {
-        setStores(data);
-        setLoading(false);
-      });
-    } catch (err: any) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchStores();
-  }, []);
-
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.name.trim() || creating) return;
-
-    setCreating(true);
-    try {
-      const res = await api.post('/stores', form);
-      if (res.data.success) {
-        setMessage({ type: 'success', text: 'Gerai / Cabang baru berhasil ditambahkan.' });
-        setForm({ name: '', address: '', phone: '' });
-        fetchStores();
-      }
-    } catch (err: any) {
-      setMessage({ type: 'error', text: err.response?.data?.message || 'Gagal menambahkan toko.' });
-    } finally {
-      setCreating(false);
-    }
+    createStoreMutation.mutate(form);
   };
 
   return (

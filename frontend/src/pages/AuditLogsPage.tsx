@@ -1,5 +1,7 @@
-import React, { useState, useEffect } from 'react';
-import { cachedGet } from '../api/cache';
+import React, { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import api from '../api/client';
+import { useAuth } from '../context/AuthContext';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   Select,
@@ -33,31 +35,30 @@ interface AuditLog {
 }
 
 export const AuditLogsPage: React.FC = () => {
-  const [logs, setLogs] = useState<AuditLog[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
+  const { company } = useAuth();
   const [search, setSearch] = useState<string>('');
   const [actionFilter, setActionFilter] = useState<string>('');
   const [expandedRow, setExpandedRow] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
 
-  const fetchLogs = async () => {
-    try {
-      setError(null);
-      await cachedGet<AuditLog[]>('/audit-logs', (data) => {
-        setLogs(data);
-        setLoading(false);
-      });
-    } catch (err: any) {
-      console.error('Failed to fetch audit logs:', err);
-      setError(err.response?.data?.message || 'Gagal memuat log audit sistem');
-    } finally {
-      setLoading(false);
-    }
-  };
+  const logsQuery = useQuery({
+    queryKey: ['audit-logs', company?.id ?? null],
+    queryFn: async () => {
+      const res = await api.get<{ success: boolean; data: AuditLog[]; message?: string }>('/audit-logs');
+      if (!res.data?.success) {
+        throw new Error(res.data?.message || 'Gagal memuat log audit sistem');
+      }
+      return res.data.data;
+    },
+  });
 
-  useEffect(() => {
-    fetchLogs();
-  }, []);
+  const logs = logsQuery.data ?? [];
+  const loading = logsQuery.isLoading;
+  const refreshing = logsQuery.isFetching;
+  const error = logsQuery.isError
+    ? (logsQuery.error as any)?.response?.data?.message ||
+      (logsQuery.error as Error)?.message ||
+      'Gagal memuat log audit sistem'
+    : null;
 
   const getActionBadge = (action: string) => {
     const act = action.toUpperCase();
@@ -163,11 +164,11 @@ export const AuditLogsPage: React.FC = () => {
           </p>
         </div>
         <button
-          onClick={fetchLogs}
-          disabled={loading}
+          onClick={() => logsQuery.refetch()}
+          disabled={refreshing}
           className="inline-flex items-center gap-2 px-4 py-2 bg-white border border-[#E5E7EB] text-[#18181B] rounded-xl hover:bg-[#F9FAFB] transition font-medium"
         >
-          <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+          <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
           Segarkan Data
         </button>
       </div>
