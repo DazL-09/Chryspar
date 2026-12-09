@@ -15,10 +15,12 @@ function fromBase64NoPad(b64: string): Buffer {
   return Buffer.from(b64 + '='.repeat(padLen), 'base64');
 }
 
+const dynamicImport = new Function('specifier', 'return import(specifier)') as (
+  specifier: string
+) => Promise<typeof import('@noble/hashes/argon2.js')>;
+
 async function getArgon2idAsync() {
-  // @noble/hashes/argon2.js is ESM; Node 22 supports require(esm)
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
-  const mod = require('@noble/hashes/argon2.js') as typeof import('@noble/hashes/argon2.js');
+  const mod = await dynamicImport('@noble/hashes/argon2.js');
   return mod.argon2idAsync;
 }
 

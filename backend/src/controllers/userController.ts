@@ -44,35 +44,35 @@ export async function createUser(req: Request, res: Response): Promise<void> {
     return;
   }
 
-  // ADR-008: Cashier PIN is optional when pre-created (self-service PIN setup on Mobile after pairing)
-  let pinHash: string | null = null;
-  let pinUpdatedAt: Date | null = null;
-  const trimmedPin = pin !== undefined && pin !== null ? pin.toString().trim() : '';
-  if (trimmedPin !== '') {
-    if (!/^\d{6}$/.test(trimmedPin)) {
-      res.status(400).json({ success: false, message: 'PIN Kasir harus berupa 6 digit angka numerik' });
-      return;
-    }
-    pinHash = await hashPinArgon2id(trimmedPin);
-    pinUpdatedAt = new Date();
-  }
-
-  // Password hash for manager / owner if email & password are provided
-  let passwordHash: string | null = null;
-  let normalizedEmail: string | null = null;
-  if (typeof email === 'string' && email.trim() !== '') {
-    normalizedEmail = email.trim().toLowerCase();
-    const existing = await pool.query('SELECT id FROM users WHERE email = $1', [normalizedEmail]);
-    if (existing.rows.length > 0) {
-      res.status(409).json({ success: false, message: 'Email sudah digunakan oleh user lain' });
-      return;
-    }
-    if (password) {
-      passwordHash = await bcrypt.hash(password, 10);
-    }
-  }
-
   try {
+    // ADR-008: Cashier PIN is optional when pre-created (self-service PIN setup on Mobile after pairing)
+    let pinHash: string | null = null;
+    let pinUpdatedAt: Date | null = null;
+    const trimmedPin = pin !== undefined && pin !== null ? pin.toString().trim() : '';
+    if (trimmedPin !== '') {
+      if (!/^\d{6}$/.test(trimmedPin)) {
+        res.status(400).json({ success: false, message: 'PIN Kasir harus berupa 6 digit angka numerik' });
+        return;
+      }
+      pinHash = await hashPinArgon2id(trimmedPin);
+      pinUpdatedAt = new Date();
+    }
+
+    // Password hash for manager / owner if email & password are provided
+    let passwordHash: string | null = null;
+    let normalizedEmail: string | null = null;
+    if (typeof email === 'string' && email.trim() !== '') {
+      normalizedEmail = email.trim().toLowerCase();
+      const existing = await pool.query('SELECT id FROM users WHERE email = $1', [normalizedEmail]);
+      if (existing.rows.length > 0) {
+        res.status(409).json({ success: false, message: 'Email sudah digunakan oleh user lain' });
+        return;
+      }
+      if (password) {
+        passwordHash = await bcrypt.hash(password, 10);
+      }
+    }
+
     // Default store resolution (empty string "" resolves to company's default store)
     const requestedStoreId = typeof store_id === 'string' && store_id.trim() !== '' ? store_id.trim() : req.user!.storeId;
     const { storeId: targetStoreId, forbidden } = await resolveStoreForCompany(companyId, requestedStoreId);

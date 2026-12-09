@@ -28,6 +28,7 @@ export const AccountSettingsPage: React.FC = () => {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [confirmText, setConfirmText] = useState('');
   const [deleting, setDeleting] = useState(false);
+  const [previewAvatarOpen, setPreviewAvatarOpen] = useState(false);
 
   useEffect(() => {
     setName(user?.name || '');
@@ -200,11 +201,18 @@ export const AccountSettingsPage: React.FC = () => {
               <label className="block text-sm font-medium text-gray-700 mb-1">Foto Avatar (Opsional)</label>
               <div className="flex flex-col sm:flex-row sm:items-center gap-3">
                 {avatarUrl ? (
-                  <img
-                    src={resolveMediaUrl(avatarUrl)}
-                    alt={name || 'Avatar'}
-                    className="w-12 h-12 rounded-full object-cover border border-gray-200 flex-shrink-0"
-                  />
+                  <button
+                    type="button"
+                    onClick={() => setPreviewAvatarOpen(true)}
+                    title="Lihat Preview Avatar"
+                    className="rounded-full overflow-hidden border border-[#E5E7EB] hover:border-[#18181B] transition-colors flex-shrink-0 focus:outline-none"
+                  >
+                    <img
+                      src={resolveMediaUrl(avatarUrl)}
+                      alt={name || 'Avatar'}
+                      className="w-12 h-12 object-cover"
+                    />
+                  </button>
                 ) : (
                   <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center font-semibold text-sm flex-shrink-0">
                     {(name || user?.email || 'U').slice(0, 2).toUpperCase()}
@@ -317,6 +325,23 @@ export const AccountSettingsPage: React.FC = () => {
               {deleting ? 'Menghapus...' : 'Konfirmasi Hapus Akun'}
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={previewAvatarOpen} onOpenChange={setPreviewAvatarOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Preview Foto Profil</DialogTitle>
+          </DialogHeader>
+          {avatarUrl && (
+            <div className="flex items-center justify-center bg-[#F9FAFB] border border-[#E5E7EB] rounded-xl p-4">
+              <img
+                src={resolveMediaUrl(avatarUrl)}
+                alt={name || 'Avatar'}
+                className="max-h-[65vh] w-auto rounded-xl object-contain"
+              />
+            </div>
+          )}
         </DialogContent>
       </Dialog>
     </div>

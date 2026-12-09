@@ -14,6 +14,12 @@ import { useAuth } from '../context/AuthContext';
 import { Skeleton } from '@/components/ui/skeleton';
 import { LoadingButton } from '@/components/ui/loading-button';
 import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -218,6 +224,7 @@ export const ProductPage: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [restocking, setRestocking] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [previewImage, setPreviewImage] = useState<{ src: string; title: string } | null>(null);
 
   const [restockForm, setRestockForm] = useState({
     quantity: '10',
@@ -418,11 +425,18 @@ export const ProductPage: React.FC = () => {
         return (
           <div className="flex items-center space-x-3">
             {p.image_url ? (
-              <img
-                src={resolveMediaUrl(p.image_url)}
-                alt={p.name}
-                className="w-10 h-10 rounded-xl object-cover border border-[#E5E7EB] flex-shrink-0"
-              />
+              <button
+                type="button"
+                onClick={() => setPreviewImage({ src: resolveMediaUrl(p.image_url!) || p.image_url!, title: p.name })}
+                title="Lihat Preview Gambar"
+                className="flex-shrink-0 rounded-xl overflow-hidden border border-[#E5E7EB] hover:border-[#18181B] transition-colors focus:outline-none"
+              >
+                <img
+                  src={resolveMediaUrl(p.image_url)}
+                  alt={p.name}
+                  className="w-10 h-10 object-cover"
+                />
+              </button>
             ) : (
               <div className="w-10 h-10 rounded-xl bg-[#F0FDF4] border border-[#BBF7D0] flex items-center justify-center flex-shrink-0">
                 <Package className="w-5 h-5 text-[#15803D]" />
@@ -1170,6 +1184,23 @@ export const ProductPage: React.FC = () => {
           </div>
         </div>
       )}
+
+      <Dialog open={Boolean(previewImage)} onOpenChange={(open) => { if (!open) setPreviewImage(null); }}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{previewImage?.title || 'Preview Gambar Produk'}</DialogTitle>
+          </DialogHeader>
+          {previewImage && (
+            <div className="flex items-center justify-center bg-[#F9FAFB] border border-[#E5E7EB] rounded-xl p-3">
+              <img
+                src={previewImage.src}
+                alt={previewImage.title}
+                className="max-h-[70vh] w-auto rounded-xl object-contain"
+              />
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };
