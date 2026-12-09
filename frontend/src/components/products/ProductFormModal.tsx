@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { Upload, X } from 'lucide-react';
+import { Trash2, Upload, X } from 'lucide-react';
 import api from '@/api/client';
 import { resolveMediaUrl } from '@/lib/media';
+import { formatRupiahInput, parseRupiahInput } from '@/lib/utils';
 import { LoadingButton } from '@/components/ui/loading-button';
 import {
   Select,
@@ -31,6 +32,37 @@ export interface Category {
   id: string;
   name: string;
 }
+
+interface RupiahInputProps {
+  value: string;
+  onChange: (formatted: string) => void;
+  placeholder?: string;
+  required?: boolean;
+  className?: string;
+}
+
+const RupiahInput: React.FC<RupiahInputProps> = ({
+  value,
+  onChange,
+  placeholder,
+  required,
+  className = 'py-2',
+}) => (
+  <div className="relative mt-1">
+    <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm font-medium text-[#71717A]">
+      Rp
+    </span>
+    <input
+      type="text"
+      inputMode="numeric"
+      required={required}
+      value={value}
+      onChange={(e) => onChange(formatRupiahInput(e.target.value))}
+      placeholder={placeholder}
+      className={`block w-full pl-9 pr-3 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B] tabular-nums ${className}`}
+    />
+  </div>
+);
 
 interface ProductFormModalProps {
   open: boolean;
@@ -74,7 +106,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
         name: product.name,
         barcode: product.barcode || '',
         category_id: product.category_id || '',
-        selling_price: product.selling_price.toString(),
+        selling_price: formatRupiahInput(product.selling_price),
         min_stock: product.min_stock.toString(),
         initial_stock: '0',
         initial_cost: '0',
@@ -139,7 +171,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
           name: form.name,
           barcode: form.barcode,
           category_id: form.category_id || null,
-          selling_price: Number(form.selling_price),
+          selling_price: parseRupiahInput(form.selling_price),
           min_stock: Number(form.min_stock),
           description: form.description,
           image_url: form.image_url || null,
@@ -152,10 +184,10 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
           name: form.name,
           barcode: form.barcode,
           category_id: form.category_id || null,
-          selling_price: Number(form.selling_price),
+          selling_price: parseRupiahInput(form.selling_price),
           min_stock: Number(form.min_stock),
           initial_stock: Number(form.initial_stock),
-          initial_cost: Number(form.initial_cost),
+          initial_cost: parseRupiahInput(form.initial_cost),
           description: form.description,
           image_url: form.image_url || null,
           store_id: storeId,
@@ -235,14 +267,11 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
               <label className="block text-xs font-semibold uppercase text-[#18181B]">
                 Harga Jual (Rp) *
               </label>
-              <input
-                type="number"
+              <RupiahInput
                 required
-                min={0}
                 value={form.selling_price}
-                onChange={(e) => setForm({ ...form, selling_price: e.target.value })}
-                placeholder={isEdit ? undefined : '25000'}
-                className="mt-1 block w-full px-3 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B] tabular-nums"
+                onChange={(selling_price) => setForm({ ...form, selling_price })}
+                placeholder={isEdit ? undefined : '25.000'}
               />
             </div>
             <div>
@@ -279,13 +308,11 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                 </div>
                 <div>
                   <label className="block text-[11px] text-[#71717A]">Harga Pokok / Modal (Rp)</label>
-                  <input
-                    type="number"
-                    min={0}
+                  <RupiahInput
                     value={form.initial_cost}
-                    onChange={(e) => setForm({ ...form, initial_cost: e.target.value })}
+                    onChange={(initial_cost) => setForm({ ...form, initial_cost })}
                     placeholder="0"
-                    className="mt-1 block w-full px-3 py-1.5 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B] tabular-nums"
+                    className="py-1.5"
                   />
                 </div>
               </div>
@@ -296,7 +323,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
             <label className="block text-xs font-semibold uppercase text-[#18181B]">
               Foto Produk (product-images)
             </label>
-            <div className="flex items-center space-x-3">
+            <div className="flex flex-wrap items-center gap-3">
               {form.image_url && (
                 <img
                   src={resolveMediaUrl(form.image_url)}
@@ -304,16 +331,9 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                   className="w-12 h-12 rounded-xl object-cover border border-[#E5E7EB] flex-shrink-0"
                 />
               )}
-              <input
-                type="text"
-                value={form.image_url}
-                onChange={(e) => setForm({ ...form, image_url: e.target.value })}
-                placeholder="https://... atau upload file"
-                className="flex-1 px-3 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B]"
-              />
               <label className="inline-flex items-center px-3 py-2 bg-[#F4F4F5] hover:bg-[#E5E7EB] text-[#18181B] rounded-xl text-xs font-semibold cursor-pointer">
-                <Upload className="w-4 h-4 mr-1" />
-                {uploadingImage ? 'Mengunggah...' : 'Upload'}
+                <Upload className="w-4 h-4 mr-1.5" />
+                {uploadingImage ? 'Mengunggah...' : form.image_url ? 'Ganti Foto' : 'Upload Foto'}
                 <input
                   type="file"
                   accept="image/png,image/jpeg,image/webp"
@@ -322,6 +342,17 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                   className="hidden"
                 />
               </label>
+              {form.image_url && (
+                <button
+                  type="button"
+                  onClick={() => setForm((prev) => ({ ...prev, image_url: '' }))}
+                  disabled={uploadingImage || submitting}
+                  className="inline-flex items-center px-3 py-2 border border-red-200 text-red-600 hover:bg-red-50 rounded-xl text-xs font-semibold disabled:opacity-50"
+                >
+                  <Trash2 className="w-3.5 h-3.5 mr-1.5" />
+                  Hapus
+                </button>
+              )}
             </div>
           </div>
 

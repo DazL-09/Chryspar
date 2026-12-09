@@ -16,6 +16,18 @@ export function formatRupiah(val: number | null | undefined): string {
   }).format(val);
 }
 
+export function formatRupiahInput(val: string | number | null | undefined): string {
+  if (val === null || val === undefined) return '';
+  const digits = String(val).replace(/\D/g, '');
+  if (!digits) return '';
+  return new Intl.NumberFormat('id-ID').format(Number(digits));
+}
+
+export function parseRupiahInput(val: string): number {
+  const digits = val.replace(/\D/g, '');
+  return digits ? Number(digits) : 0;
+}
+
 export function toDateRange(from?: string | null, to?: string | null): DateRange {
   return {
     from: from ? new Date(`${from}T00:00:00`) : undefined,
