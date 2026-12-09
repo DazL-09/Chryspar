@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { pathToFileURL } from 'url';
 import bcrypt from 'bcryptjs';
 
 const ARGON2_M = 19456; // 19 MiB (OWASP minimum recommended)
@@ -20,7 +21,10 @@ const dynamicImport = new Function('specifier', 'return import(specifier)') as (
 ) => Promise<typeof import('@noble/hashes/argon2.js')>;
 
 async function getArgon2idAsync() {
-  const mod = await dynamicImport('@noble/hashes/argon2.js');
+  // Keep require.resolve statically visible so @vercel/nft bundles @noble/hashes,
+  // while loading via native import() to avoid ERR_REQUIRE_ESM on Vercel.
+  const resolved = require.resolve('@noble/hashes/argon2.js');
+  const mod = await dynamicImport(pathToFileURL(resolved).href);
   return mod.argon2idAsync;
 }
 

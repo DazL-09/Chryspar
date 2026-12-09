@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { pool } from '../config/db';
 import { hashPinArgon2id } from '../utils/pinHash';
@@ -82,20 +83,16 @@ export async function createUser(req: Request, res: Response): Promise<void> {
     }
 
     const authProvider = role === 'CASHIER' && pinHash ? 'LOCAL_PIN' : 'FIREBASE';
+    const firebaseUid =
+      authProvider === 'FIREBASE'
+        ? `${role === 'CASHIER' ? 'pending' : 'legacy'}-${crypto.randomUUID()}`
+        : null;
+
     const result = await pool.query(
       `INSERT INTO users (company_id, store_id, firebase_uid, name, email, password_hash, pin_hash, pin_updated_at, auth_provider, role, is_active)
-       VALUES (
-         $1, $2,
-         CASE
-           WHEN $8 = 'FIREBASE' AND $7 = 'CASHIER' THEN 'pending-' || gen_random_uuid()::text
-           WHEN $8 = 'FIREBASE' THEN 'legacy-' || gen_random_uuid()::text
-           ELSE NULL
-         END,
-         $3, $4, $5, $6, $9,
-         $8, $7, true
-       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, true)
        RETURNING id, name, email, role, store_id, pin_updated_at, failed_attempts, locked_until, is_active, created_at`,
-      [companyId, targetStoreId, name.trim(), normalizedEmail, passwordHash, pinHash, role, authProvider, pinUpdatedAt]
+      [companyId, targetStoreId, firebaseUid, name.trim(), normalizedEmail, passwordHash, pinHash, pinUpdatedAt, authProvider, role]
     );
 
     // Audit log
