@@ -218,16 +218,12 @@ export const AccountSettingsPage: React.FC = () => {
                     {(name || user?.email || 'U').slice(0, 2).toUpperCase()}
                   </div>
                 )}
-                <div className="flex-1 flex flex-col sm:flex-row gap-2">
-                  <Input
-                    type="text"
-                    value={avatarUrl}
-                    onChange={(e) => setAvatarUrl(e.target.value)}
-                    placeholder="https://example.com/avatar.png atau /uploads/avatars/..."
-                  />
+                <div className="flex flex-wrap items-center gap-2">
                   <label className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md cursor-pointer hover:bg-gray-50 flex-shrink-0">
                     <Upload className="w-4 h-4" />
-                    <span>{uploadingAvatar ? 'Mengunggah...' : 'Unggah Foto'}</span>
+                    <span>
+                      {uploadingAvatar ? 'Mengunggah...' : avatarUrl ? 'Ganti Foto' : 'Unggah Foto'}
+                    </span>
                     <input
                       type="file"
                       accept="image/png,image/jpeg,image/webp"
@@ -236,6 +232,18 @@ export const AccountSettingsPage: React.FC = () => {
                       onChange={handleAvatarUpload}
                     />
                   </label>
+                  {avatarUrl && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => setAvatarUrl('')}
+                      disabled={uploadingAvatar || saving}
+                      className="text-red-600 border-red-200 hover:bg-red-50 hover:text-red-700"
+                    >
+                      <Trash2 className="w-4 h-4 mr-1.5" />
+                      Hapus Foto
+                    </Button>
+                  )}
                 </div>
               </div>
             </div>

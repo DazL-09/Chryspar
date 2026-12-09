@@ -65,3 +65,16 @@
   background-size: 200% 100%;
   animation: chryspar-shimmer 1.6s ease-in-out infinite;
 }
+
+@keyframes chryspar-loading-bar {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}
+
+.chryspar-loading-bar {
+  animation: chryspar-loading-bar 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
