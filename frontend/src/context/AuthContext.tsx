@@ -39,6 +39,8 @@ interface AuthContextType {
   user: User | null;
   company: Company | null;
   store: Store | null;
+  stores: Store[];
+  selectStore: (storeId: string) => void;
   token: string | null;
   isAuthenticated: boolean;
   isLoading: boolean;
@@ -63,10 +65,13 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+const ACTIVE_STORE_STORAGE_KEY = 'chryspar_active_store_id';
+
 function clearLocalSession() {
   localStorage.removeItem('chryspar_token');
   localStorage.removeItem('chryspar_refresh_token');
   localStorage.removeItem('chryspar_user');
+  localStorage.removeItem(ACTIVE_STORE_STORAGE_KEY);
   clearAllTenantCache();
 }
 
@@ -74,6 +79,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [user, setUser] = useState<User | null>(null);
   const [company, setCompany] = useState<Company | null>(null);
   const [store, setStore] = useState<Store | null>(null);
+  const [stores, setStores] = useState<Store[]>([]);
   const [token, setToken] = useState<string | null>(localStorage.getItem('chryspar_token'));
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [needsOnboarding, setNeedsOnboarding] = useState<boolean>(false);
@@ -104,8 +110,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setActiveCompanyId(c?.id ?? null);
         setUser(u);
         setCompany(c);
-        const currentStore = stores.find((s: Store) => s.id === storeId) || stores[0] || null;
+        setStores(stores);
+        const savedStoreId = localStorage.getItem(ACTIVE_STORE_STORAGE_KEY);
+        const currentStore =
+          stores.find((s: Store) => s.id === savedStoreId) ||
+          stores.find((s: Store) => s.id === storeId) ||
+          stores[0] ||
+          null;
         setStore(currentStore);
+        if (currentStore) {
+          localStorage.setItem(ACTIVE_STORE_STORAGE_KEY, currentStore.id);
+        }
         setNeedsOnboarding(false);
         setMfaRequired(requiresMfa);
         return { mfaRequired: requiresMfa, needsOnboarding: false };
@@ -123,6 +138,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setUser(null);
       setCompany(null);
       setStore(null);
+      setStores([]);
       setNeedsOnboarding(false);
       setMfaRequired(false);
     } finally {
@@ -170,7 +186,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser(newUser);
     setCompany(newCompany);
     setStore(newStore);
+    setStores(newStore ? [newStore] : []);
+    if (newStore) {
+      localStorage.setItem(ACTIVE_STORE_STORAGE_KEY, newStore.id);
+    }
     setNeedsOnboarding(false);
+  };
+
+  const selectStore = (storeId: string) => {
+    const next = stores.find((s) => s.id === storeId);
+    if (!next) return;
+    setStore(next);
+    localStorage.setItem(ACTIVE_STORE_STORAGE_KEY, next.id);
   };
 
   const loginWithEmail = async (
@@ -275,6 +302,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser(null);
     setCompany(null);
     setStore(null);
+    setStores([]);
     setNeedsOnboarding(false);
     setMfaRequired(false);
     window.location.href = '/login';
@@ -286,6 +314,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         user,
         company,
         store,
+        stores,
+        selectStore,
         token,
         isAuthenticated: !!token && !!user && !mfaRequired && !needsOnboarding,
         isLoading,

@@ -1,10 +1,29 @@
 import { Request, Response } from 'express';
 import { pool } from '../config/db';
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export async function getDashboardSummary(req: Request, res: Response): Promise<void> {
   const companyId = req.user!.companyId;
+  const storeId = ((req.query.store_id as string) || '').trim() || null;
+
+  if (storeId && !UUID_RE.test(storeId)) {
+    res.status(400).json({ success: false, message: 'Parameter store_id tidak valid' });
+    return;
+  }
 
   try {
+    if (storeId) {
+      const storeRes = await pool.query('SELECT id FROM stores WHERE id = $1 AND company_id = $2', [
+        storeId,
+        companyId,
+      ]);
+      if (storeRes.rowCount === 0) {
+        res.status(403).json({ success: false, message: 'Toko tidak ditemukan atau bukan milik akun ini' });
+        return;
+      }
+    }
+
     // 1. Total active products
     const prodCountRes = await pool.query(
       'SELECT COUNT(id) AS count FROM products WHERE company_id = $1 AND is_active = true',
@@ -32,8 +51,9 @@ export async function getDashboardSummary(req: Request, res: Response): Promise<
               COUNT(id) AS order_count
        FROM orders
        WHERE company_id = $1 AND status = 'COMPLETED'
+         AND ($2::uuid IS NULL OR store_id = $2)
          AND created_at >= CURRENT_DATE`,
-      [companyId]
+      [companyId, storeId]
     );
     const todaySales = parseInt(todaySalesRes.rows[0].total_sales, 10);
     const todayOrders = parseInt(todaySalesRes.rows[0].order_count, 10);
@@ -44,12 +64,13 @@ export async function getDashboardSummary(req: Request, res: Response): Promise<
               COALESCE(SUM(il.quantity), 0) AS current_stock
        FROM products p
        LEFT JOIN inventory_ledger il ON il.product_id = p.id
+         AND ($2::uuid IS NULL OR il.store_id = $2)
        WHERE p.company_id = $1 AND p.is_active = true
        GROUP BY p.id
        HAVING COALESCE(SUM(il.quantity), 0) <= p.min_stock
        ORDER BY current_stock ASC
        LIMIT 5`,
-      [companyId]
+      [companyId, storeId]
     );
 
     // 6. Recent orders
@@ -60,9 +81,10 @@ export async function getDashboardSummary(req: Request, res: Response): Promise<
        JOIN stores s ON s.id = o.store_id
        LEFT JOIN users u ON u.id = o.cashier_id
        WHERE o.company_id = $1
+         AND ($2::uuid IS NULL OR o.store_id = $2)
        ORDER BY o.created_at DESC
        LIMIT 5`,
-      [companyId]
+      [companyId, storeId]
     );
 
     res.json({

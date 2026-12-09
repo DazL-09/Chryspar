@@ -49,12 +49,17 @@ export const DashboardPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    setLoading(true);
     const fetchSummary = async () => {
       try {
-        await cachedGet<DashboardData>('/dashboard/summary', (summary) => {
-          setData(summary);
-          setLoading(false);
-        });
+        await cachedGet<DashboardData>(
+          '/dashboard/summary',
+          (summary) => {
+            setData(summary);
+            setLoading(false);
+          },
+          store?.id ? { params: { store_id: store.id } } : undefined
+        );
       } catch (err) {
         console.error('Failed to load dashboard summary:', err);
       } finally {
@@ -63,7 +68,7 @@ export const DashboardPage: React.FC = () => {
     };
 
     fetchSummary();
-  }, []);
+  }, [store?.id]);
 
   const formatRupiah = (val: number) => {
     return new Intl.NumberFormat('id-ID', {
