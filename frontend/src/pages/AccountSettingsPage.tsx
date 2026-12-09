@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { AlertCircle, CheckCircle, ShieldAlert, Trash2, UserCog, Building2, Save, Upload } from 'lucide-react';
+import { AlertCircle, CheckCircle, ShieldAlert, Trash2, UserCog, Building2, Save, Upload, Loader2 } from 'lucide-react';
 import api from '../api/client';
 import { resolveMediaUrl } from '../lib/media';
 import { useAuth } from '../context/AuthContext';
@@ -88,6 +88,7 @@ export const AccountSettingsPage: React.FC = () => {
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     if (!name.trim()) {
       setMessage({ type: 'error', text: 'Nama lengkap tidak boleh kosong.' });
       return;
@@ -124,7 +125,7 @@ export const AccountSettingsPage: React.FC = () => {
   };
 
   const handleDeleteAccount = async () => {
-    if (!canConfirmDelete) return;
+    if (!canConfirmDelete || deleting) return;
     try {
       setDeleting(true);
       await api.delete('/auth/me');
@@ -251,7 +252,7 @@ export const AccountSettingsPage: React.FC = () => {
 
             <div className="pt-2 flex justify-end">
               <Button type="submit" disabled={saving} className="bg-emerald-600 hover:bg-emerald-700 text-white">
-                <Save className="w-4 h-4 mr-2" />
+                {saving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
                 {saving ? 'Menyimpan...' : 'Simpan Perubahan'}
               </Button>
             </div>
@@ -312,6 +313,7 @@ export const AccountSettingsPage: React.FC = () => {
               onClick={handleDeleteAccount}
               disabled={!canConfirmDelete || deleting}
             >
+              {deleting && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
               {deleting ? 'Menghapus...' : 'Konfirmasi Hapus Akun'}
             </Button>
           </DialogFooter>

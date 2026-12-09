@@ -4,6 +4,7 @@ import { cachedGet, invalidateCacheByPrefix } from '../api/cache';
 import { useAuth } from '../context/AuthContext';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
+import { LoadingButton } from '@/components/ui/loading-button';
 import { Input } from '@/components/ui/input';
 import {
   Dialog,
@@ -26,6 +27,7 @@ import {
   Trash2,
   Unlock,
   QrCode,
+  Loader2,
 } from 'lucide-react';
 import { PairingCodeModal, PairingCodeData } from '../components/PairingCodeModal';
 
@@ -61,7 +63,10 @@ export const StaffPage: React.FC = () => {
   const [targetStaff, setTargetStaff] = useState<StaffUser | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<StaffUser | null>(null);
   const [deleteConfirmName, setDeleteConfirmName] = useState('');
+  const [creatingStaff, setCreatingStaff] = useState(false);
+  const [updatingStaff, setUpdatingStaff] = useState(false);
   const [deletingStaff, setDeletingStaff] = useState(false);
+  const [unlockingId, setUnlockingId] = useState<string | null>(null);
 
   // Add Form
   const [form, setForm] = useState({
@@ -175,7 +180,9 @@ export const StaffPage: React.FC = () => {
       setMessage({ type: 'error', text: 'PIN Kasir harus terdiri dari tepat 6 angka numerik.' });
       return;
     }
+    if (creatingStaff) return;
 
+    setCreatingStaff(true);
     try {
       const res = await api.post('/users', form);
       if (res.data.success) {
@@ -186,6 +193,8 @@ export const StaffPage: React.FC = () => {
       }
     } catch (err: any) {
       setMessage({ type: 'error', text: err.response?.data?.message || 'Gagal membuat staf kasir.' });
+    } finally {
+      setCreatingStaff(false);
     }
   };
 
@@ -197,7 +206,9 @@ export const StaffPage: React.FC = () => {
       setMessage({ type: 'error', text: 'PIN baru harus tepat 6 digit angka numerik.' });
       return;
     }
+    if (updatingStaff) return;
 
+    setUpdatingStaff(true);
     try {
       const payload: any = {
         name: editForm.name,
@@ -217,6 +228,8 @@ export const StaffPage: React.FC = () => {
       }
     } catch (err: any) {
       setMessage({ type: 'error', text: err.response?.data?.message || 'Gagal memperbarui staf.' });
+    } finally {
+      setUpdatingStaff(false);
     }
   };
 
@@ -248,6 +261,8 @@ export const StaffPage: React.FC = () => {
   };
 
   const handleUnlock = async (staff: StaffUser) => {
+    if (unlockingId) return;
+    setUnlockingId(staff.id);
     try {
       const res = await api.patch(`/users/${staff.id}`, { unlock: true });
       if (res.data.success) {
@@ -257,6 +272,8 @@ export const StaffPage: React.FC = () => {
       }
     } catch (err: any) {
       setMessage({ type: 'error', text: err.response?.data?.message || 'Gagal membuka kunci staf.' });
+    } finally {
+      setUnlockingId(null);
     }
   };
 
@@ -416,18 +433,21 @@ export const StaffPage: React.FC = () => {
                       {(st.is_banned ||
                         (st.locked_until && new Date(st.locked_until) > new Date()) ||
                         (st.cooldown_count ?? 0) > 0) && (
-                        <button
+                        <LoadingButton
                           onClick={() => handleUnlock(st)}
                           title="Unlock Akun PIN"
+                          loading={unlockingId === st.id}
+                          disabled={unlockingId !== null || deletingStaff}
                           className="p-1.5 text-[#B45309] hover:bg-[#FFFBEB] rounded-xl transition-colors"
                         >
-                          <Unlock className="w-4 h-4" />
-                        </button>
+                          {unlockingId === st.id ? null : <Unlock className="w-4 h-4" />}
+                        </LoadingButton>
                       )}
                       <button
                         onClick={() => handleOpenEdit(st)}
                         title="Edit / Reset PIN"
-                        className="p-1.5 text-[#18181B] hover:bg-[#F4F4F5] rounded-xl transition-colors"
+                        disabled={unlockingId !== null || deletingStaff}
+                        className="p-1.5 text-[#18181B] hover:bg-[#F4F4F5] rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         <Edit2 className="w-4 h-4" />
                       </button>
@@ -435,7 +455,8 @@ export const StaffPage: React.FC = () => {
                         <button
                           onClick={() => handleOpenDelete(st)}
                           title="Hapus Staf"
-                          className="p-1.5 text-[#B91C1C] hover:bg-[#FEF2F2] rounded-xl transition-colors"
+                          disabled={unlockingId !== null || deletingStaff}
+                          className="p-1.5 text-[#B91C1C] hover:bg-[#FEF2F2] rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -550,16 +571,18 @@ export const StaffPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowAddModal(false)}
-                  className="px-4 py-2 border border-[#E5E7EB] rounded-xl text-sm font-medium text-[#18181B] hover:bg-[#F9FAFB]"
+                  disabled={creatingStaff}
+                  className="px-4 py-2 border border-[#E5E7EB] rounded-xl text-sm font-medium text-[#18181B] hover:bg-[#F9FAFB] disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Batal
                 </button>
-                <button
+                <LoadingButton
                   type="submit"
+                  loading={creatingStaff}
                   className="px-4 py-2 bg-[#18181B] hover:bg-[#27272A] text-white rounded-xl text-sm font-semibold"
                 >
                   Daftarkan Staf
-                </button>
+                </LoadingButton>
               </div>
             </form>
           </div>
@@ -635,16 +658,18 @@ export const StaffPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowEditModal(false)}
-                  className="px-4 py-2 border border-[#E5E7EB] rounded-xl text-sm font-medium text-[#18181B] hover:bg-[#F9FAFB]"
+                  disabled={updatingStaff}
+                  className="px-4 py-2 border border-[#E5E7EB] rounded-xl text-sm font-medium text-[#18181B] hover:bg-[#F9FAFB] disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Batal
                 </button>
-                <button
+                <LoadingButton
                   type="submit"
+                  loading={updatingStaff}
                   className="px-4 py-2 bg-[#18181B] hover:bg-[#27272A] text-white rounded-xl text-sm font-semibold"
                 >
                   Simpan Perubahan
-                </button>
+                </LoadingButton>
               </div>
             </form>
           </div>
@@ -686,6 +711,7 @@ export const StaffPage: React.FC = () => {
               onClick={handleDeleteStaff}
               disabled={!deleteTarget || deleteConfirmName.trim() !== deleteTarget.name || deletingStaff}
             >
+              {deletingStaff && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
               {deletingStaff ? 'Menghapus...' : 'Hapus Staf'}
             </Button>
           </DialogFooter>

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import api from '../api/client';
 import { cachedGet } from '../api/cache';
 import { Skeleton } from '@/components/ui/skeleton';
+import { LoadingButton } from '@/components/ui/loading-button';
 import { Store, Plus, CheckCircle, AlertCircle, X, MapPin, Phone, QrCode } from 'lucide-react';
 import { PairingCodeModal, PairingCodeData } from '../components/PairingCodeModal';
 
@@ -22,6 +23,7 @@ export const StorePage: React.FC = () => {
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [pairingModal, setPairingModal] = useState<PairingCodeData | null>(null);
   const [pairingLoadingId, setPairingLoadingId] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
 
   const handleGeneratePairingCode = async (store: StoreItem) => {
     try {
@@ -64,8 +66,9 @@ export const StorePage: React.FC = () => {
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.name.trim()) return;
+    if (!form.name.trim() || creating) return;
 
+    setCreating(true);
     try {
       const res = await api.post('/stores', form);
       if (res.data.success) {
@@ -75,6 +78,8 @@ export const StorePage: React.FC = () => {
       }
     } catch (err: any) {
       setMessage({ type: 'error', text: err.response?.data?.message || 'Gagal menambahkan toko.' });
+    } finally {
+      setCreating(false);
     }
   };
 
@@ -140,12 +145,13 @@ export const StorePage: React.FC = () => {
                 className="mt-1 block w-full px-3 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B]"
               />
             </div>
-            <button
+            <LoadingButton
               type="submit"
+              loading={creating}
               className="w-full py-2.5 px-4 bg-[#18181B] hover:bg-[#27272A] text-white rounded-xl text-sm font-semibold transition-colors"
             >
               Simpan Cabang
-            </button>
+            </LoadingButton>
           </form>
         </div>
 
@@ -184,15 +190,16 @@ export const StorePage: React.FC = () => {
                     Dibuat: {new Date(s.created_at).toLocaleDateString('id-ID')}
                   </span>
                 </div>
-                <button
+                <LoadingButton
                   type="button"
                   onClick={() => handleGeneratePairingCode(s)}
-                  disabled={pairingLoadingId === s.id}
-                  className="mt-3 w-full inline-flex items-center justify-center px-3 py-2 bg-[#F0FDF4] hover:bg-[#DCFCE7] text-[#15803D] border border-[#BBF7D0] rounded-xl text-xs font-semibold transition-colors disabled:opacity-50"
+                  loading={pairingLoadingId === s.id}
+                  disabled={pairingLoadingId !== null}
+                  className="mt-3 w-full inline-flex items-center justify-center px-3 py-2 bg-[#F0FDF4] hover:bg-[#DCFCE7] text-[#15803D] border border-[#BBF7D0] rounded-xl text-xs font-semibold transition-colors"
                 >
                   <QrCode className="w-4 h-4 mr-1.5" />
                   {pairingLoadingId === s.id ? 'Membuat Kode...' : 'Buat Kode Pairing Kasir'}
-                </button>
+                </LoadingButton>
               </div>
             ))
           )}

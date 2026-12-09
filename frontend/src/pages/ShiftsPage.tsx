@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import api from '../api/client';
 import { cachedGet } from '../api/cache';
 import { Skeleton } from '@/components/ui/skeleton';
+import { LoadingButton } from '@/components/ui/loading-button';
 import {
   Clock,
   RefreshCw,
@@ -47,6 +48,7 @@ export const ShiftsPage: React.FC = () => {
   const [reconcileCash, setReconcileCash] = useState('');
   const [reconcileError, setReconcileError] = useState('');
   const [reconcileSuccess, setReconcileSuccess] = useState('');
+  const [reconciling, setReconciling] = useState(false);
 
   useEffect(() => {
     cachedGet<Array<{ id: string; name: string }>>('/stores', (data) => {
@@ -103,7 +105,7 @@ export const ShiftsPage: React.FC = () => {
 
   const handleReconcileSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedShift) return;
+    if (!selectedShift || reconciling) return;
 
     const actual = parseInt(reconcileCash, 10);
     if (isNaN(actual) || actual < 0) {
@@ -111,6 +113,7 @@ export const ShiftsPage: React.FC = () => {
       return;
     }
 
+    setReconciling(true);
     try {
       setReconcileError('');
       const res = await api.post(`/shifts/${selectedShift.id}/reconcile`, {
@@ -126,6 +129,8 @@ export const ShiftsPage: React.FC = () => {
       }
     } catch (err: any) {
       setReconcileError(err.response?.data?.message || 'Gagal merekonsiliasi shift');
+    } finally {
+      setReconciling(false);
     }
   };
 
@@ -467,16 +472,18 @@ export const ShiftsPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowReconcileModal(false)}
-                  className="px-4 py-2 bg-[#F4F4F5] hover:bg-[#E5E7EB] text-[#18181B] rounded-xl text-sm font-medium"
+                  disabled={reconciling}
+                  className="px-4 py-2 bg-[#F4F4F5] hover:bg-[#E5E7EB] text-[#18181B] rounded-xl text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Batal
                 </button>
-                <button
+                <LoadingButton
                   type="submit"
+                  loading={reconciling}
                   className="px-4 py-2 bg-[#18181B] hover:bg-[#27272A] text-white rounded-xl text-sm font-medium"
                 >
                   Simpan & Tutup Shift
-                </button>
+                </LoadingButton>
               </div>
             </form>
           </div>
