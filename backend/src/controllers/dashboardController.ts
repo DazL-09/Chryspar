@@ -46,7 +46,6 @@ export async function getDashboardSummary(req: Request, res: Response): Promise<
 
     const { startIso: wibTodayStartIso } = getWibDayBounds();
 
-    // 4. Today's sales & order count (Asia/Jakarta UTC+7 day boundary)
     const todaySalesRes = await pool.query(
       `SELECT COALESCE(SUM(total_amount), 0) AS total_sales,
               COUNT(id) AS order_count
@@ -109,7 +108,6 @@ export async function getDashboardSummary(req: Request, res: Response): Promise<
     );
     const needsReviewCount = parseInt(needsReviewRes.rows[0].count, 10);
 
-    // 8. 7-day sales trend (Asia/Jakarta UTC+7 day boundaries)
     const trendRes = await pool.query(
       `WITH wib_today AS (
          SELECT (NOW() AT TIME ZONE 'Asia/Jakarta')::date AS today_wib
@@ -130,7 +128,6 @@ export async function getDashboardSummary(req: Request, res: Response): Promise<
       [companyId, storeId]
     );
 
-    // 9. Top product today (Asia/Jakarta UTC+7)
     const topProductRes = await pool.query(
       `SELECT p.name, SUM(oi.quantity) AS total_qty
        FROM order_items oi

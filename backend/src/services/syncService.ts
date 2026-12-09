@@ -278,7 +278,6 @@ async function processOrderRecord(
   const qrisProofUrl = o.qris_proof_url ? String(o.qris_proof_url).trim() : null;
   const createdAt = o.created_at_client || o.created_at || new Date().toISOString();
 
-  // Fetch authoritative catalog prices for all items in the order
   const productIds = Array.from(
     new Set(
       o.items.map((item: any) => {

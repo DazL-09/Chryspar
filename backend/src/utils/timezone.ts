@@ -1,8 +1,5 @@
 const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
 
-/**
- * Returns the YYYY-MM-DD date and ISO start/end timestamps in Asia/Jakarta (UTC+7).
- */
 export function getWibDayBounds(now = new Date()): {
   wibDate: string;
   startIso: string;

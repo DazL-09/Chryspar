@@ -99,7 +99,6 @@ test('Ticket #50: validateOrderPricing rejects tampered totals, underpayment, mi
   const { validateOrderPricing } = await import('../../src/services/syncService.ts');
   const catalog = new Map<string, number>([['prod-1', 25000]]);
 
-  // Valid matching order
   const ok = validateOrderPricing(
     [{ product_id: 'prod-1', quantity: 2, unit_price: 25000 }],
     catalog,
@@ -109,25 +108,21 @@ test('Ticket #50: validateOrderPricing rejects tampered totals, underpayment, mi
   assert.equal(ok.totalAmount, 50000);
   assert.equal(ok.changeAmount, 10000);
 
-  // Tampered total_amount (claims 1000 for 2x 25000)
   assert.throws(
     () => validateOrderPricing([{ product_id: 'prod-1', quantity: 2, unit_price: 25000 }], catalog, 1000, 1000),
     /Total pesanan/
   );
 
-  // Missing total_amount
   assert.throws(
     () => validateOrderPricing([{ product_id: 'prod-1', quantity: 1, unit_price: 25000 }], catalog, undefined, 25000),
     /wajib diisi/
   );
 
-  // Underpayment
   assert.throws(
     () => validateOrderPricing([{ product_id: 'prod-1', quantity: 2, unit_price: 25000 }], catalog, 50000, 20000),
     /Jumlah pembayaran/
   );
 
-  // Catalog price mismatch (tampered unit_price) -> rejected
   assert.throws(
     () => validateOrderPricing([{ product_id: 'prod-1', quantity: 1, unit_price: 1 }], catalog, 1, 1),
     /tidak sesuai harga katalog/
@@ -161,7 +156,6 @@ test('Ticket #51: reconcileShift locks cash_shifts row with FOR UPDATE', async (
 
 test('Ticket #52: getWibDayBounds treats 01:30 WIB (18:30 UTC prev day) as current WIB day', async () => {
   const { getWibDayBounds } = await import('../../src/utils/timezone.ts');
-  // 2026-12-09 01:30:00 WIB == 2026-12-08 18:30:00 UTC
   const now = new Date('2026-12-08T18:30:00Z');
   const bounds = getWibDayBounds(now);
   assert.equal(bounds.wibDate, '2026-12-09');

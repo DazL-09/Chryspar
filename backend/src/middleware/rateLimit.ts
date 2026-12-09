@@ -12,9 +12,6 @@ interface Bucket {
   resetAt: number;
 }
 
-/**
- * Simple in-memory fixed-window rate limiter middleware.
- */
 export function createRateLimiter(options: RateLimitOptions) {
   const { windowMs, max, keyGenerator, message } = options;
   const buckets = new Map<string, Bucket>();
@@ -26,7 +23,6 @@ export function createRateLimiter(options: RateLimitOptions) {
 
     if (!existing || existing.resetAt <= now) {
       buckets.set(key, { count: 1, resetAt: now + windowMs });
-      // Prune expired buckets opportunistically when map grows
       if (buckets.size > 1000) {
         for (const [k, b] of buckets.entries()) {
           if (b.resetAt <= now) buckets.delete(k);
