@@ -12,7 +12,8 @@ const SAMPLE_PNG_BASE64 =
 export async function runMediaUploadTests(
   token: string,
   storeId: string,
-  productId: string
+  productId: string,
+  foreignStoreId?: string
 ): Promise<void> {
   console.log('\n========================================');
   console.log('--- EXECUTING UNIFIED MEDIA UPLOAD & QRIS PROOF TESTS ---');
@@ -255,8 +256,9 @@ export async function runMediaUploadTests(
       const body = (await resp.json()) as any;
       assert.strictEqual(resp.status, 503, `Expected 503 under VERCEL=1 without Supabase, got ${resp.status}`);
       assert.strictEqual(body?.success, false);
-      assert.ok(typeof body?.message === 'string' && body.message.length > 0);
-      console.log('[T-MED-09] POST /api/v1/media/upload handles VERCEL=1 without EROFS crash (503): PASSED');
+      assert.strictEqual(body?.message, 'Layanan penyimpanan media sedang tidak tersedia.');
+      assert.ok(!/SUPABASE_URL|SUPABASE_SERVICE_ROLE_KEY|Vercel/i.test(body?.message || ''));
+      console.log('[T-MED-09] POST /api/v1/media/upload handles VERCEL=1 without EROFS crash (sanitized 503): PASSED');
     } finally {
       server.close();
       if (prevVercel === undefined) delete process.env.VERCEL;
@@ -265,4 +267,31 @@ export async function runMediaUploadTests(
   } else {
     console.log('[T-MED-09] Supabase configured; skipping VERCEL=1 missing-env 503 assertion.');
   }
+
+  // 10. GET /api/v1/products?store_id=<foreign_store_id> returns 403
+  if (foreignStoreId) {
+    const foreignStoreRes = await request(`/api/v1/products?store_id=${encodeURIComponent(foreignStoreId)}`, {
+      token,
+    });
+    assert.strictEqual(
+      foreignStoreRes.status,
+      403,
+      `Expected 403 for foreign store_id in GET /api/v1/products, got ${foreignStoreRes.status}: ${JSON.stringify(foreignStoreRes.data)}`
+    );
+    assert.strictEqual(foreignStoreRes.data?.success, false);
+    assert.strictEqual(
+      foreignStoreRes.data?.message,
+      'Akses ke toko ditolak atau toko tidak ditemukan'
+    );
+    console.log('[T-MED-10] GET /api/v1/products?store_id=<foreign_store_id> returns 403: PASSED');
+  }
+
+  const invalidStoreRes = await request('/api/v1/products?store_id=not-a-valid-uuid', { token });
+  assert.strictEqual(
+    invalidStoreRes.status,
+    403,
+    `Expected 403 for invalid store_id in GET /api/v1/products, got ${invalidStoreRes.status}: ${JSON.stringify(invalidStoreRes.data)}`
+  );
+  assert.strictEqual(invalidStoreRes.data?.success, false);
+  console.log('[T-MED-11] GET /api/v1/products?store_id=invalid returns 403: PASSED');
 }

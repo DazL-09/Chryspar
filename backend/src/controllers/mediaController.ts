@@ -29,7 +29,7 @@ export async function uploadMediaHandler(req: Request, res: Response): Promise<v
     }
     if (error instanceof MediaStorageError) {
       console.error('[MediaController.uploadMediaHandler] Storage error:', error.message);
-      res.status(503).json({ success: false, message: error.message });
+      res.status(503).json({ success: false, message: 'Layanan penyimpanan media sedang tidak tersedia.' });
       return;
     }
     console.error('[MediaController.uploadMediaHandler] Error:', error);
