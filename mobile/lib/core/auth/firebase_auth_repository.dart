@@ -33,6 +33,13 @@ class FirebaseAuthRepository {
     }
   }
 
+  Future<bool> reloadAndCheckEmailVerified() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return false;
+    await user.reload();
+    return FirebaseAuth.instance.currentUser?.emailVerified ?? false;
+  }
+
   Future<Map<String, dynamic>> fetchMe(String serverUrl) async {
     final res = await dio.get('$serverUrl${ApiConstants.me}');
     return Map<String, dynamic>.from(res.data['data']);

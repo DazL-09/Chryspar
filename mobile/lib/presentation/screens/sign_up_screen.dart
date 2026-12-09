@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/auth/auth_errors.dart';
 import '../providers/app_providers.dart';
 import '../widgets/auth_ui.dart';
+import 'email_verification_screen.dart';
 
 /// Cashier-only sign-up: Name, Email, Password + Firebase email verification link (ADR-0004).
 class SignUpScreen extends ConsumerStatefulWidget {
@@ -65,14 +66,9 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
       }
 
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Akun kasir dibuat. Cek email untuk klik tautan verifikasi, lalu masuk.',
-          ),
-        ),
+      Navigator.of(context).pushReplacement(
+        smoothRoute(EmailVerificationScreen(email: email)),
       );
-      Navigator.of(context).pop();
     } catch (e) {
       if (!mounted) return;
       setState(() => _error = authErrorMessage(e));

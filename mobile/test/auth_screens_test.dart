@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:chryspar_mobile/core/security/pin_security_service.dart';
 import 'package:chryspar_mobile/presentation/providers/app_providers.dart';
+import 'package:chryspar_mobile/presentation/screens/email_verification_screen.dart';
 import 'package:chryspar_mobile/presentation/screens/onboarding_screen.dart';
 import 'package:chryspar_mobile/presentation/screens/pin_lock_screen.dart';
 import 'package:chryspar_mobile/presentation/screens/setup_mode_screen.dart';
@@ -158,5 +159,17 @@ void main() {
     await tester.pump();
 
     expect(find.text('Konfirmasi password tidak cocok.'), findsOneWidget);
+  });
+
+  testWidgets('[T-AUTH-UI-13] EmailVerificationScreen renders email, verify CTA, and resend cooldown', (tester) async {
+    await tester.pumpWidget(_app(const EmailVerificationScreen(email: 'kasir@toko.id')));
+
+    expect(find.text('Verifikasi Email'), findsOneWidget);
+    expect(find.text('kasir@toko.id'), findsOneWidget);
+    expect(find.text('Saya Sudah Verifikasi'), findsOneWidget);
+    expect(find.text('Kirim Ulang Email (30d)'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 30));
+    expect(find.text('Kirim Ulang Email Verifikasi'), findsOneWidget);
   });
 }

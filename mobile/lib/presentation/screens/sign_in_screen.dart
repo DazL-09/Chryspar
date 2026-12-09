@@ -5,6 +5,7 @@ import '../../core/auth/auth_errors.dart';
 import '../../core/theme/app_theme.dart';
 import '../providers/app_providers.dart';
 import '../widgets/auth_ui.dart';
+import 'email_verification_screen.dart';
 import 'pair_device_screen.dart';
 import 'sign_up_screen.dart';
 
@@ -54,9 +55,11 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       }
       if (!user.emailVerified) {
         await authRepo.sendVerificationEmail();
-        throw const AuthFlowException(
-          'Email belum diverifikasi. Tautan verifikasi baru sudah dikirim ke email Anda.',
+        if (!mounted) return;
+        Navigator.of(context).push(
+          smoothRoute(EmailVerificationScreen(email: email)),
         );
+        return;
       }
       await _finishSignIn(user);
     } catch (e) {
