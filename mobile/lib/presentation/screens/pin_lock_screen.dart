@@ -7,9 +7,9 @@ import '../../core/security/pin_security_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../providers/app_providers.dart';
 import '../widgets/app_ui.dart';
+import '../widgets/auth_ui.dart';
+import 'account_screen.dart';
 import 'pos_shell.dart';
-import 'pair_device_screen.dart';
-import 'setup_mode_screen.dart';
 import 'setup_pin_screen.dart';
 import 'sign_in_screen.dart';
 
@@ -285,12 +285,9 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
     );
   }
 
-  void _openSetupOrPair() {
-    final isSolo = ref.read(terminalIdentityProvider).isSolo;
+  void _openAccountSettings() {
     Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => isSolo ? const SetupModeScreen() : const PairDeviceScreen(),
-      ),
+      smoothRoute(const AccountScreen()),
     );
   }
 
@@ -318,10 +315,10 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
                   Row(
                     children: [
                       IconButton(
-                        onPressed: _openSetupOrPair,
-                        tooltip: identity.isSolo ? 'Ganti Mode Setup' : 'Pairing Ulang Perangkat',
-                        icon: Icon(
-                          identity.isSolo ? Icons.swap_horiz : Icons.qr_code_scanner_outlined,
+                        onPressed: _openAccountSettings,
+                        tooltip: 'Account Setting',
+                        icon: const Icon(
+                          Icons.person_outline,
                           color: Colors.white,
                         ),
                       ),
@@ -444,9 +441,9 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
                       style: AppTheme.meta.copyWith(color: AppTheme.inkMuted),
                     ),
                     TextButton(
-                      onPressed: _openSetupOrPair,
+                      onPressed: _openAccountSettings,
                       child: Text(
-                        identity.isSolo ? 'GANTI MODE SETUP' : 'PAIRING ULANG PERANGKAT',
+                        'ACCOUNT SETTING',
                         style: AppTheme.label.copyWith(
                           color: AppTheme.ink,
                           decoration: TextDecoration.underline,

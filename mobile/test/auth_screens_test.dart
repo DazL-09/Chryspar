@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:chryspar_mobile/core/security/pin_security_service.dart';
+import 'package:chryspar_mobile/data/local/database.dart';
 import 'package:chryspar_mobile/presentation/providers/app_providers.dart';
+import 'package:chryspar_mobile/presentation/screens/account_screen.dart';
 import 'package:chryspar_mobile/presentation/screens/email_verification_screen.dart';
+import 'package:drift/native.dart';
 import 'package:chryspar_mobile/presentation/screens/onboarding_screen.dart';
 import 'package:chryspar_mobile/presentation/screens/pin_lock_screen.dart';
 import 'package:chryspar_mobile/presentation/screens/setup_mode_screen.dart';
@@ -184,5 +187,48 @@ void main() {
     await tester.pump();
 
     expect(find.text('Format email tidak valid.'), findsOneWidget);
+  });
+
+  testWidgets('[T-AUTH-UI-15] PinLockScreen shows Account Setting instead of Pairing Ulang Perangkat', (tester) async {
+    final db = AppDatabase(NativeDatabase.memory());
+    final security = PinSecurityService(inMemory: <String, String>{});
+    await security.saveAppMode(PinSecurityService.modeTeam);
+    await security.saveStoreInfo({
+      'id': 'store-dago',
+      'name': 'Outlet Dago',
+      'company_name': 'Kopi Dago',
+    });
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          pinSecurityProvider.overrideWithValue(security),
+          initialStoreInfoProvider.overrideWithValue({
+            'id': 'store-dago',
+            'name': 'Outlet Dago',
+            'company_name': 'Kopi Dago',
+          }),
+          initialAppModeProvider.overrideWithValue(PinSecurityService.modeTeam),
+        ],
+        child: const MaterialApp(home: PinLockScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('PAIRING ULANG PERANGKAT'), findsNothing);
+    expect(find.byIcon(Icons.qr_code_scanner_outlined), findsNothing);
+    expect(find.byIcon(Icons.person_outline), findsOneWidget);
+    expect(find.text('ACCOUNT SETTING'), findsOneWidget);
+
+    await tester.tap(find.text('ACCOUNT SETTING'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.byType(AccountScreen), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(milliseconds: 10));
+    await db.close();
   });
 }

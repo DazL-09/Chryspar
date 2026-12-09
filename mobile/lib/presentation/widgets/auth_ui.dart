@@ -51,42 +51,77 @@ class AuthScaffold extends StatelessWidget {
           children: [
             Container(
               width: double.infinity,
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+              clipBehavior: Clip.antiAlias,
               decoration: const BoxDecoration(
                 color: AppTheme.ink,
                 borderRadius: BorderRadius.vertical(bottom: Radius.circular(AppTheme.radiusSheet)),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              child: Stack(
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      SizedBox(
-                        height: 40,
-                        child: onBack == null
-                            ? null
-                            : IconButton(
-                                onPressed: onBack,
-                                tooltip: 'Kembali',
-                                icon: const Icon(Icons.arrow_back, color: Colors.white),
-                              ),
-                      ),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(10),
-                        child: Image.asset(
-                          'assets/images/chryspar_logo.png',
-                          width: 40,
-                          height: 40,
-                          fit: BoxFit.contain,
+                  Positioned(
+                    right: -40,
+                    top: -40,
+                    child: Container(
+                      width: 176,
+                      height: 176,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: const Color(0x1AF9FAFB),
                         ),
                       ),
-                    ],
+                    ),
                   ),
-                  const SizedBox(height: 12),
-                  Text(title, style: AppTheme.pageTitle.copyWith(color: Colors.white)),
-                  const SizedBox(height: 6),
-                  Text(subtitle, style: AppTheme.meta.copyWith(color: AppTheme.inkSubtle)),
+                  Positioned(
+                    right: -16,
+                    top: 64,
+                    child: Container(
+                      width: 112,
+                      height: 112,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: const Color(0x1AF9FAFB),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            SizedBox(
+                              height: 40,
+                              child: onBack == null
+                                  ? null
+                                  : IconButton(
+                                      onPressed: onBack,
+                                      tooltip: 'Kembali',
+                                      icon: const Icon(Icons.arrow_back, color: Colors.white),
+                                    ),
+                            ),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(10),
+                              child: Image.asset(
+                                'assets/images/chryspar_logo.png',
+                                width: 40,
+                                height: 40,
+                                fit: BoxFit.contain,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        Text(title, style: AppTheme.pageTitle.copyWith(color: Colors.white)),
+                        const SizedBox(height: 6),
+                        Text(subtitle, style: AppTheme.meta.copyWith(color: AppTheme.inkSubtle)),
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ),
