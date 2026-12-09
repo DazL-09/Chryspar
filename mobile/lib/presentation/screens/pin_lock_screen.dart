@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/constants/api_constants.dart';
@@ -9,6 +10,7 @@ import '../widgets/app_ui.dart';
 import 'pos_shell.dart';
 import 'pair_device_screen.dart';
 import 'setup_mode_screen.dart';
+import 'setup_pin_screen.dart';
 
 class PinLockScreen extends ConsumerStatefulWidget {
   const PinLockScreen({super.key});
@@ -131,7 +133,6 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
   Future<void> _verifyPin(String pin) async {
     final security = ref.read(pinSecurityProvider);
 
-    // Verify offline PIN against selected Cashier profile (Argon2id)
     final matchedCashier = await security.verifyPinOffline(
       pin,
       cashierId: _selectedCashierId,
@@ -204,6 +205,85 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
     }
   }
 
+  bool _refreshingStaff = false;
+
+  Future<void> _refreshTeamStaff() async {
+    final identity = ref.read(terminalIdentityProvider);
+    final storeId = identity.storeId;
+    if (storeId == null || storeId.isEmpty) return;
+
+    setState(() {
+      _refreshingStaff = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final security = ref.read(pinSecurityProvider);
+      final dio = ref.read(dioProvider);
+      final serverUrl = await security.getServerUrl() ?? ApiConstants.defaultBaseUrl;
+      final token = await security.getDeviceToken();
+      final fingerprint = await security.getOrCreateDeviceFingerprint();
+
+      if (token == null || token.isEmpty) {
+        throw Exception('Token perangkat tidak ditemukan.');
+      }
+
+      final staffRes = await dio.get(
+        '$serverUrl${ApiConstants.storeStaff(storeId)}',
+        options: Options(
+          headers: {
+            'Authorization': 'Bearer $token',
+            'X-Device-Fingerprint': fingerprint,
+          },
+        ),
+      );
+      if (staffRes.data['success'] == true) {
+        final rawStaff = staffRes.data['data'] as List<dynamic>? ?? const [];
+        final cashiers = rawStaff.map((c) => Map<String, dynamic>.from(c as Map)).map((c) {
+          return {
+            'id': c['id'],
+            'name': c['name'],
+            'role': c['role'],
+            'pin_hash': c['pin_hash'],
+            'pin_updated_at': c['pin_updated_at'],
+            'failed_attempts': c['failed_attempts'] ?? 0,
+            'cooldown_count': c['cooldown_count'] ?? 0,
+            'locked_until': c['locked_until'],
+            'is_banned': c['is_banned'] ?? false,
+            'store_id': storeId,
+            'store_name': identity.outletLabel,
+            'company_name': identity.companyLabel,
+          };
+        }).toList();
+        await security.saveCashiers(cashiers);
+        await _loadCashiers();
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _errorMessage = 'Gagal memuat daftar staf dari server.');
+      }
+    } finally {
+      if (mounted) setState(() => _refreshingStaff = false);
+    }
+  }
+
+  void _openSetupPin(Map<String, dynamic> cashier) {
+    final identity = ref.read(terminalIdentityProvider);
+    final id = cashier['id'] as String?;
+    if (id == null || identity.storeId == null) return;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => SetupPinScreen(
+          userId: id,
+          userName: (cashier['name'] as String?) ?? 'Kasir',
+          storeId: identity.storeId!,
+          storeName: identity.outletLabel,
+          companyName: identity.companyLabel,
+        ),
+      ),
+    );
+  }
+
   void _openSetupOrPair() {
     final isSolo = ref.read(terminalIdentityProvider).isSolo;
     Navigator.of(context).push(
@@ -216,6 +296,12 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
   @override
   Widget build(BuildContext context) {
     final identity = ref.watch(terminalIdentityProvider);
+    final selectedCashier = _cashiers.cast<Map<String, dynamic>?>().firstWhere(
+          (c) => c?['id'] == _selectedCashierId,
+          orElse: () => _cashiers.isNotEmpty ? _cashiers.first : null,
+        );
+    final selectedNeedsPin = selectedCashier != null &&
+        ((selectedCashier['pin_hash'] as String?) ?? '').isEmpty;
 
     return Scaffold(
       backgroundColor: AppTheme.canvas,
@@ -366,6 +452,42 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
                         ),
                       ),
                     ),
+                    if (_cashiers.isEmpty && identity.isTeam) ...[
+                      const SizedBox(height: 12),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: AppTheme.warnSoft,
+                          borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                        ),
+                        child: Column(
+                          children: [
+                            Text(
+                              'Belum ada staf di toko ini. Tambahkan kasir di Web CMS lalu muat ulang.',
+                              textAlign: TextAlign.center,
+                              style: AppTheme.body.copyWith(color: AppTheme.warn),
+                            ),
+                            const SizedBox(height: 8),
+                            OutlinedButton.icon(
+                              onPressed: _refreshingStaff ? null : _refreshTeamStaff,
+                              icon: const Icon(Icons.refresh, size: 18),
+                              label: Text(_refreshingStaff ? 'Memuat...' : 'Muat Ulang Staf'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ] else if (selectedNeedsPin) ...[
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton.icon(
+                          onPressed: () => _openSetupPin(selectedCashier),
+                          icon: const Icon(Icons.pin_outlined, size: 18),
+                          label: Text('Atur PIN Pertama Kali (${selectedCashier['name'] ?? 'Kasir'})'),
+                        ),
+                      ),
+                    ],
                     if (_isLockedOut || _errorMessage != null) ...[
                       const SizedBox(height: 12),
                       Container(

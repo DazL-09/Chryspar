@@ -48,7 +48,6 @@ export async function createUser(req: Request, res: Response): Promise<void> {
   }
 
   try {
-    // ADR-008: Cashier PIN is optional when pre-created (self-service PIN setup on Mobile after pairing)
     let pinHash: string | null = null;
     let pinUpdatedAt: Date | null = null;
     const trimmedPin = pin !== undefined && pin !== null ? pin.toString().trim() : '';
@@ -61,7 +60,6 @@ export async function createUser(req: Request, res: Response): Promise<void> {
       pinUpdatedAt = new Date();
     }
 
-    // Password hash for manager / owner if email & password are provided
     let passwordHash: string | null = null;
     let normalizedEmail: string | null = null;
     if (typeof email === 'string' && email.trim() !== '') {
@@ -76,7 +74,6 @@ export async function createUser(req: Request, res: Response): Promise<void> {
       }
     }
 
-    // Default store resolution (empty string "" resolves to company's default store)
     const requestedStoreId = typeof store_id === 'string' && store_id.trim() !== '' ? store_id.trim() : req.user!.storeId;
     const { storeId: targetStoreId, forbidden } = await resolveStoreForCompany(companyId, requestedStoreId);
     if (forbidden) {
@@ -97,7 +94,6 @@ export async function createUser(req: Request, res: Response): Promise<void> {
       [companyId, targetStoreId, firebaseUid, name.trim(), normalizedEmail, passwordHash, pinHash, pinUpdatedAt, authProvider, role]
     );
 
-    // Audit log
     await recordAuditLog({
       companyId,
       userId: req.user!.userId,
@@ -181,7 +177,6 @@ export async function deleteUser(req: Request, res: Response): Promise<void> {
   const companyId = req.user!.companyId;
   const { id } = req.params;
 
-  // Prevent self-delete
   if (id === req.user!.userId) {
     res.status(400).json({ success: false, message: 'Tidak dapat menghapus akun sendiri yang sedang aktif' });
     return;
@@ -283,6 +278,7 @@ export async function setMyPin(req: Request, res: Response): Promise<void> {
 
   try {
     const pinHash = await hashPinArgon2id(rawPin);
+    const firstTimeGuard = req.device ? ' AND pin_hash IS NULL' : '';
     const result = await pool.query(
       `UPDATE users
        SET pin_hash = $1,
@@ -292,12 +288,25 @@ export async function setMyPin(req: Request, res: Response): Promise<void> {
            locked_until = NULL,
            is_banned = false,
            updated_at = NOW()
-       WHERE id = $2 AND company_id = $3 AND is_active = true
+       WHERE id = $2 AND company_id = $3 AND is_active = true${firstTimeGuard}
        RETURNING id`,
       [pinHash, targetUserId, companyId]
     );
 
     if (result.rows.length === 0) {
+      if (req.device) {
+        const exists = await pool.query(
+          'SELECT pin_hash FROM users WHERE id = $1 AND company_id = $2 AND is_active = true',
+          [targetUserId, companyId]
+        );
+        if (exists.rows.length > 0 && exists.rows[0].pin_hash) {
+          res.status(409).json({
+            success: false,
+            message: 'PIN sudah diatur. Hubungi Owner/Manager di Web CMS untuk reset PIN.',
+          });
+          return;
+        }
+      }
       res.status(404).json({ success: false, message: 'Staf tidak ditemukan' });
       return;
     }

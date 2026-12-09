@@ -91,10 +91,6 @@ export async function updateStore(req: Request, res: Response): Promise<void> {
   }
 }
 
-/**
- * GET /api/v1/stores/:storeId/staff
- * Returns active Store Cashiers with Argon2id pin_hash for offline POS quick-switch.
- */
 export async function getStoreStaff(req: Request, res: Response): Promise<void> {
   const companyId = req.user!.companyId;
   const { storeId } = req.params;
@@ -115,11 +111,10 @@ export async function getStoreStaff(req: Request, res: Response): Promise<void> 
       staffRes = await pool.query(
         `SELECT id, name, role, store_id, pin_hash, pin_updated_at, failed_attempts, cooldown_count, locked_until, is_banned
          FROM users
-         WHERE store_id = $1
-           AND company_id = $2
+         WHERE company_id = $2
+           AND (store_id = $1 OR (role = 'OWNER' AND store_id IS NULL))
            AND role IN ('OWNER', 'MANAGER', 'CASHIER')
            AND is_active = true
-           AND pin_hash IS NOT NULL
          ORDER BY name ASC`,
         [storeId, companyId]
       );
@@ -130,11 +125,10 @@ export async function getStoreStaff(req: Request, res: Response): Promise<void> 
         staffRes = await pool.query(
           `SELECT id, name, role, store_id, pin_hash, pin_updated_at, failed_attempts, cooldown_count, locked_until, is_banned
            FROM users
-           WHERE store_id = $1
-             AND company_id = $2
+           WHERE company_id = $2
+             AND (store_id = $1 OR (role = 'OWNER' AND store_id IS NULL))
              AND role IN ('OWNER', 'MANAGER', 'CASHIER')
              AND is_active = true
-             AND pin_hash IS NOT NULL
            ORDER BY name ASC`,
           [storeId, companyId]
         );

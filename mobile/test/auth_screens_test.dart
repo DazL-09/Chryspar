@@ -5,6 +5,7 @@ import 'package:chryspar_mobile/core/security/pin_security_service.dart';
 import 'package:chryspar_mobile/presentation/providers/app_providers.dart';
 import 'package:chryspar_mobile/presentation/screens/pin_lock_screen.dart';
 import 'package:chryspar_mobile/presentation/screens/setup_mode_screen.dart';
+import 'package:chryspar_mobile/presentation/screens/setup_pin_screen.dart';
 import 'package:chryspar_mobile/presentation/screens/splash_screen.dart';
 
 Widget _app(Widget home, {Map<String, dynamic>? storeInfo, String? mode}) {
@@ -64,5 +65,45 @@ void main() {
 
     expect(find.byType(PinLockScreen), findsOneWidget);
     expect(find.text('Warung Maju · Solo Lokal'), findsOneWidget);
+  });
+
+  testWidgets('[T-AUTH-UI-09] Paired Team terminal with unset PIN offers SetupPinScreen', (tester) async {
+    final security = PinSecurityService(inMemory: <String, String>{});
+    await security.saveAppMode(PinSecurityService.modeTeam);
+    await security.saveStoreInfo({
+      'id': 'store-dago',
+      'name': 'Outlet Dago',
+      'company_name': 'Kopi Dago',
+    });
+    await security.saveCashiers([
+      {
+        'id': 'user-1',
+        'name': 'Kasir Baru',
+        'role': 'CASHIER',
+        'pin_hash': null,
+      },
+    ]);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          pinSecurityProvider.overrideWithValue(security),
+          initialStoreInfoProvider.overrideWithValue({
+            'id': 'store-dago',
+            'name': 'Outlet Dago',
+            'company_name': 'Kopi Dago',
+          }),
+          initialAppModeProvider.overrideWithValue(PinSecurityService.modeTeam),
+        ],
+        child: const MaterialApp(home: PinLockScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Atur PIN Pertama Kali (Kasir Baru)'), findsOneWidget);
+    await tester.tap(find.text('Atur PIN Pertama Kali (Kasir Baru)'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SetupPinScreen), findsOneWidget);
   });
 }

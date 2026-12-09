@@ -12,7 +12,6 @@ import '../widgets/auth_ui.dart';
 import 'pin_lock_screen.dart';
 import 'setup_pin_screen.dart';
 
-/// Cashier-only device pairing via 6-digit code or QR generated in Web CMS (ADR-0003).
 class PairDeviceScreen extends ConsumerStatefulWidget {
   const PairDeviceScreen({super.key});
 
@@ -47,7 +46,6 @@ class _PairDeviceScreenState extends ConsumerState<PairDeviceScreen> {
         }
       }
     } catch (_) {
-      // Not JSON
     }
     return null;
   }
@@ -142,7 +140,6 @@ class _PairDeviceScreenState extends ConsumerState<PairDeviceScreen> {
           }
         }
       } catch (_) {
-        // Proceed without Firebase token if Firebase is unavailable in local dev
       }
 
       final pairRes = await dio.post(
@@ -181,26 +178,26 @@ class _PairDeviceScreenState extends ConsumerState<PairDeviceScreen> {
           },
         ),
       );
+      List<Map<String, dynamic>> syncedCashiers = [];
       if (staffRes.data['success'] == true) {
         final rawStaff = staffRes.data['data'] as List<dynamic>? ?? const [];
-        await security.saveCashiers(
-          rawStaff.map((c) => Map<String, dynamic>.from(c as Map)).map((c) {
-            return {
-              'id': c['id'],
-              'name': c['name'],
-              'role': c['role'],
-              'pin_hash': c['pin_hash'],
-              'pin_updated_at': c['pin_updated_at'],
-              'failed_attempts': c['failed_attempts'] ?? 0,
-              'cooldown_count': c['cooldown_count'] ?? 0,
-              'locked_until': c['locked_until'],
-              'is_banned': c['is_banned'] ?? false,
-              'store_id': storeId,
-              'store_name': store['name'],
-              'company_name': company['name'],
-            };
-          }).toList(),
-        );
+        syncedCashiers = rawStaff.map((c) => Map<String, dynamic>.from(c as Map)).map((c) {
+          return {
+            'id': c['id'],
+            'name': c['name'],
+            'role': c['role'],
+            'pin_hash': c['pin_hash'],
+            'pin_updated_at': c['pin_updated_at'],
+            'failed_attempts': c['failed_attempts'] ?? 0,
+            'cooldown_count': c['cooldown_count'] ?? 0,
+            'locked_until': c['locked_until'],
+            'is_banned': c['is_banned'] ?? false,
+            'store_id': storeId,
+            'store_name': store['name'],
+            'company_name': company['name'],
+          };
+        }).toList();
+        await security.saveCashiers(syncedCashiers);
       }
 
       await ref.read(syncRepositoryProvider).refreshCatalogFromServer(
@@ -213,14 +210,21 @@ class _PairDeviceScreenState extends ConsumerState<PairDeviceScreen> {
       final currentUser = data['current_user'] is Map
           ? Map<String, dynamic>.from(data['current_user'] as Map)
           : null;
+      final singleUnsetUser = syncedCashiers.length == 1 &&
+              ((syncedCashiers.first['pin_hash'] as String?) ?? '').isEmpty
+          ? syncedCashiers.first
+          : null;
+      final setupTarget = (needsPinSetup && currentUser != null && currentUser['id'] is String)
+          ? currentUser
+          : singleUnsetUser;
 
       if (!mounted) return;
-      if (needsPinSetup && currentUser != null && currentUser['id'] is String) {
+      if (setupTarget != null && setupTarget['id'] is String) {
         Navigator.of(context).pushAndRemoveUntil(
           MaterialPageRoute(
             builder: (_) => SetupPinScreen(
-              userId: currentUser['id'] as String,
-              userName: (currentUser['name'] as String?) ?? 'Kasir',
+              userId: setupTarget['id'] as String,
+              userName: (setupTarget['name'] as String?) ?? 'Kasir',
               storeId: storeId,
               storeName: (store['name'] as String?) ?? 'Toko',
               companyName: (company['name'] as String?) ?? '',
