@@ -1,7 +1,7 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { LogOut, Building2, Store as StoreIcon, Settings, ChevronDown, Check } from 'lucide-react';
+import { LogOut, Building2, Store as StoreIcon, Settings, ChevronDown, Check, Plus } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import {
   DropdownMenu,
@@ -66,6 +66,11 @@ export const Navbar: React.FC = () => {
                   </DropdownMenuItem>
                 ))
               )}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={() => navigate('/stores')} className="text-[#18181B] font-medium">
+                <Plus className="w-4 h-4 text-[#71717A]" />
+                <span>Tambah / Kelola Toko</span>
+              </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>

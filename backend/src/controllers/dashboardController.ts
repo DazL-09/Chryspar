@@ -85,6 +85,76 @@ export async function getDashboardSummary(req: Request, res: Response): Promise<
       [companyId, storeId]
     );
 
+    // 7. Actionable badge counts (pending/variance shifts & needs_review orders)
+    const pendingShiftsRes = await pool.query(
+      `SELECT COUNT(id) AS count
+       FROM cash_shifts
+       WHERE company_id = $1
+         AND ($2::uuid IS NULL OR store_id = $2)
+         AND (status = 'OPEN' OR (variance IS NOT NULL AND variance <> 0))`,
+      [companyId, storeId]
+    );
+    const pendingShiftsCount = parseInt(pendingShiftsRes.rows[0].count, 10);
+
+    const needsReviewRes = await pool.query(
+      `SELECT COUNT(id) AS count
+       FROM orders
+       WHERE company_id = $1
+         AND needs_review = true
+         AND ($2::uuid IS NULL OR store_id = $2)`,
+      [companyId, storeId]
+    );
+    const needsReviewCount = parseInt(needsReviewRes.rows[0].count, 10);
+
+    // 8. 7-day sales trend
+    const trendRes = await pool.query(
+      `SELECT to_char(d::date, 'YYYY-MM-DD') AS date,
+              COALESCE(SUM(o.total_amount), 0) AS total_sales,
+              COUNT(o.id) AS order_count
+       FROM generate_series(CURRENT_DATE - INTERVAL '6 days', CURRENT_DATE, '1 day') AS d
+       LEFT JOIN orders o
+         ON o.company_id = $1
+         AND o.status = 'COMPLETED'
+         AND ($2::uuid IS NULL OR o.store_id = $2)
+         AND o.created_at >= d::date
+         AND o.created_at < (d::date + INTERVAL '1 day')
+       GROUP BY d::date
+       ORDER BY d::date ASC`,
+      [companyId, storeId]
+    );
+
+    // 9. Top product today
+    const topProductRes = await pool.query(
+      `SELECT p.name, SUM(oi.quantity) AS total_qty
+       FROM order_items oi
+       JOIN orders o ON o.id = oi.order_id
+       JOIN products p ON p.id = oi.product_id
+       WHERE o.company_id = $1
+         AND o.status = 'COMPLETED'
+         AND ($2::uuid IS NULL OR o.store_id = $2)
+         AND o.created_at >= CURRENT_DATE
+       GROUP BY p.id, p.name
+       ORDER BY total_qty DESC
+       LIMIT 1`,
+      [companyId, storeId]
+    );
+    const topProductToday = topProductRes.rows[0]
+      ? {
+          name: String(topProductRes.rows[0].name),
+          qty: parseInt(topProductRes.rows[0].total_qty, 10),
+        }
+      : null;
+
+    // 10. Last sync / order timestamp
+    const lastSyncRes = await pool.query(
+      `SELECT MAX(created_at) AS last_sync_at
+       FROM orders
+       WHERE company_id = $1
+         AND ($2::uuid IS NULL OR store_id = $2)`,
+      [companyId, storeId]
+    );
+    const lastSyncAt = lastSyncRes.rows[0]?.last_sync_at || null;
+
     res.json({
       success: true,
       data: {
@@ -93,6 +163,15 @@ export async function getDashboardSummary(req: Request, res: Response): Promise<
         totalStores,
         todaySales,
         todayOrders,
+        pendingShiftsCount,
+        needsReviewCount,
+        topProductToday,
+        lastSyncAt,
+        salesTrend7Days: trendRes.rows.map(r => ({
+          date: r.date,
+          total_sales: parseInt(r.total_sales, 10),
+          order_count: parseInt(r.order_count, 10),
+        })),
         lowStockItems: lowStockRes.rows.map(r => ({
           ...r,
           current_stock: parseInt(r.current_stock, 10),

@@ -1,19 +1,30 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  Tooltip,
+  CartesianGrid,
+} from 'recharts';
 import api from '../api/client';
 import { formatRupiah } from '../lib/utils';
 import { useAuth } from '../context/AuthContext';
 import {
-  Package,
+  Award,
   Users,
-  Store,
   DollarSign,
   AlertTriangle,
   PlusCircle,
   TrendingUp,
   Receipt,
   ArrowUpRight,
+  ShoppingBag,
+  Calculator,
+  RefreshCw,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -26,6 +37,18 @@ interface DashboardData {
   totalStores: number;
   todaySales: number;
   todayOrders: number;
+  pendingShiftsCount?: number;
+  needsReviewCount?: number;
+  topProductToday?: {
+    name: string;
+    qty: number;
+  } | null;
+  lastSyncAt?: string | null;
+  salesTrend7Days?: Array<{
+    date: string;
+    total_sales: number;
+    order_count: number;
+  }>;
   lowStockItems: Array<{
     id: string;
     name: string;
@@ -67,15 +90,16 @@ export const DashboardPage: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="space-y-8">
-        <Skeleton className="h-32 w-full rounded-xl" />
+      <div className="space-y-6">
+        <Skeleton className="h-14 w-full rounded-xl" />
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
           <Skeleton className="h-28 rounded-xl" />
           <Skeleton className="h-28 rounded-xl" />
           <Skeleton className="h-28 rounded-xl" />
           <Skeleton className="h-28 rounded-xl" />
         </div>
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+        <Skeleton className="h-72 w-full rounded-xl" />
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <Skeleton className="h-64 rounded-xl" />
           <Skeleton className="h-64 rounded-xl" />
         </div>
@@ -83,24 +107,45 @@ export const DashboardPage: React.FC = () => {
     );
   }
 
+  const todaySales = data?.todaySales ?? 0;
+  const todayOrders = data?.todayOrders ?? 0;
+  const averageOrderValue = todayOrders > 0 ? Math.round(todaySales / todayOrders) : 0;
+  const topProduct = data?.topProductToday ?? null;
+  const salesTrend = (data?.salesTrend7Days ?? []).map((d) => ({
+    ...d,
+    label: new Date(`${d.date}T00:00:00`).toLocaleDateString('id-ID', {
+      day: '2-digit',
+      month: 'short',
+    }),
+  }));
+
+  const lastSyncText = data?.lastSyncAt
+    ? new Date(data.lastSyncAt).toLocaleString('id-ID', {
+        day: '2-digit',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+    : 'Belum ada sinkronisasi';
+
   return (
-    <div className="space-y-8">
-      {/* Banner */}
-      <div className="bg-[#18181B] rounded-xl border border-[#27272A] p-6 text-white flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+    <div className="space-y-6">
+      {/* Clean Page Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Ringkasan Operasional</h1>
-          <p className="text-[#A1A1AA] text-sm mt-1">
-            Gerai aktif: {store?.name || 'Toko Utama'}
+          <h1 className="text-2xl font-bold tracking-tight text-[#18181B]">Ringkasan Operasional</h1>
+          <p className="text-sm text-[#71717A] mt-0.5">
+            Gerai aktif: <span className="font-medium text-[#18181B]">{store?.name || 'Toko Utama'}</span>
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <Button asChild variant="success">
             <Link to="/products">
               <PlusCircle className="w-4 h-4" />
               Kelola Produk
             </Link>
           </Button>
-          <Button asChild variant="secondary" className="bg-[#27272A] text-white hover:bg-[#3F3F46] border-0">
+          <Button asChild variant="outline">
             <Link to="/staff">
               <Users className="w-4 h-4" />
               Kelola Staf
@@ -109,72 +154,120 @@ export const DashboardPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Metric Cards */}
+      {/* Sharpened Daily KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
         <Card>
           <CardContent className="p-5 flex items-center justify-between">
             <div>
               <p className="text-xs font-semibold uppercase text-[#71717A] tracking-wider">Penjualan Hari Ini</p>
-              <p className="text-xl font-bold text-[#18181B] mt-1 tabular-nums">{formatRupiah(data?.todaySales || 0)}</p>
-              <p className="text-xs text-[#15803D] mt-1 flex items-center tabular-nums">
-                <TrendingUp className="w-3.5 h-3.5 mr-1" />
-                {data?.todayOrders || 0} transaksi
+              <p className="text-xl font-bold text-[#18181B] mt-1 tabular-nums">{formatRupiah(todaySales)}</p>
+              {todayOrders > 0 ? (
+                <p className="text-xs text-[#15803D] mt-1 flex items-center tabular-nums">
+                  <TrendingUp className="w-3.5 h-3.5 mr-1" />
+                  {todayOrders} transaksi selesai
+                </p>
+              ) : (
+                <p className="text-xs text-[#71717A] mt-1 tabular-nums">0 transaksi hari ini</p>
+              )}
+            </div>
+            <div className="w-11 h-11 rounded-xl bg-[#F0FDF4] text-[#15803D] flex items-center justify-center border border-[#BBF7D0]">
+              <DollarSign className="w-5 h-5" />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-5 flex items-center justify-between">
+            <div>
+              <p className="text-xs font-semibold uppercase text-[#71717A] tracking-wider">Total Transaksi</p>
+              <p className="text-xl font-bold text-[#18181B] mt-1 tabular-nums">{todayOrders} Pesanan</p>
+              <Link to="/orders" className="text-xs text-[#15803D] hover:underline mt-1 inline-flex items-center">
+                Lihat pesanan <ArrowUpRight className="w-3 h-3 ml-0.5" />
+              </Link>
+            </div>
+            <div className="w-11 h-11 rounded-xl bg-[#F4F4F5] text-[#18181B] flex items-center justify-center border border-[#E5E7EB]">
+              <ShoppingBag className="w-5 h-5" />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-5 flex items-center justify-between">
+            <div>
+              <p className="text-xs font-semibold uppercase text-[#71717A] tracking-wider">Rata-rata Transaksi</p>
+              <p className="text-xl font-bold text-[#18181B] mt-1 tabular-nums">
+                {formatRupiah(averageOrderValue)}
               </p>
+              <p className="text-xs text-[#71717A] mt-1">Nilai rata-rata per struk</p>
             </div>
-            <div className="w-12 h-12 rounded-xl bg-[#F0FDF4] text-[#15803D] flex items-center justify-center border border-[#BBF7D0]">
-              <DollarSign className="w-6 h-6" />
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="p-5 flex items-center justify-between">
-            <div>
-              <p className="text-xs font-semibold uppercase text-[#71717A] tracking-wider">Master Produk</p>
-              <p className="text-xl font-bold text-[#18181B] mt-1 tabular-nums">{data?.totalProducts || 0} SKU</p>
-              <Link to="/products" className="text-xs text-[#15803D] hover:underline mt-1 inline-flex items-center">
-                Lihat katalog <ArrowUpRight className="w-3 h-3 ml-0.5" />
-              </Link>
-            </div>
-            <div className="w-12 h-12 rounded-xl bg-[#F4F4F5] text-[#18181B] flex items-center justify-center border border-[#E5E7EB]">
-              <Package className="w-6 h-6" />
+            <div className="w-11 h-11 rounded-xl bg-[#F4F4F5] text-[#18181B] flex items-center justify-center border border-[#E5E7EB]">
+              <Calculator className="w-5 h-5" />
             </div>
           </CardContent>
         </Card>
 
         <Card>
-          <CardContent className="p-5 flex items-center justify-between">
-            <div>
-              <p className="text-xs font-semibold uppercase text-[#71717A] tracking-wider">Staf Kasir</p>
-              <p className="text-xl font-bold text-[#18181B] mt-1 tabular-nums">{data?.totalStaff || 0} Pengguna</p>
-              <Link to="/staff" className="text-xs text-[#15803D] hover:underline mt-1 inline-flex items-center">
-                Atur PIN kasir <ArrowUpRight className="w-3 h-3 ml-0.5" />
-              </Link>
+          <CardContent className="p-5 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-xs font-semibold uppercase text-[#71717A] tracking-wider">Produk Terlaris</p>
+              <p className="text-base font-bold text-[#18181B] mt-1 truncate">
+                {topProduct ? topProduct.name : 'Belum ada penjualan'}
+              </p>
+              {topProduct ? (
+                <p className="text-xs text-[#15803D] mt-1 tabular-nums">{topProduct.qty} pcs terjual hari ini</p>
+              ) : (
+                <Link to="/products" className="text-xs text-[#15803D] hover:underline mt-1 inline-flex items-center">
+                  {data?.totalProducts || 0} SKU aktif <ArrowUpRight className="w-3 h-3 ml-0.5" />
+                </Link>
+              )}
             </div>
-            <div className="w-12 h-12 rounded-xl bg-[#F4F4F5] text-[#18181B] flex items-center justify-center border border-[#E5E7EB]">
-              <Users className="w-6 h-6" />
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="p-5 flex items-center justify-between">
-            <div>
-              <p className="text-xs font-semibold uppercase text-[#71717A] tracking-wider">Gerai</p>
-              <p className="text-xl font-bold text-[#18181B] mt-1 tabular-nums">{data?.totalStores || 1} Lokasi</p>
-              <Link to="/stores" className="text-xs text-[#15803D] hover:underline mt-1 inline-flex items-center">
-                Detail toko <ArrowUpRight className="w-3 h-3 ml-0.5" />
-              </Link>
-            </div>
-            <div className="w-12 h-12 rounded-xl bg-[#FFFBEB] text-[#B45309] flex items-center justify-center border border-[#FDE68A]">
-              <Store className="w-6 h-6" />
+            <div className="w-11 h-11 rounded-xl bg-[#FFFBEB] text-[#B45309] flex items-center justify-center border border-[#FDE68A] flex-shrink-0">
+              <Award className="w-5 h-5" />
             </div>
           </CardContent>
         </Card>
       </div>
 
+      {/* 7-Day Sales Trend Chart */}
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between pb-3">
+          <div>
+            <CardTitle className="text-base">Tren Penjualan (7 Hari Terakhir)</CardTitle>
+            <p className="text-xs text-[#71717A] mt-0.5">Omzet harian dari transaksi selesai</p>
+          </div>
+          <Link to="/reports" className="text-xs font-medium text-[#15803D] hover:underline inline-flex items-center">
+            Laporan lengkap <ArrowUpRight className="w-3.5 h-3.5 ml-0.5" />
+          </Link>
+        </CardHeader>
+        <CardContent>
+          <div className="h-60 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={salesTrend} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E5E7EB" />
+                <XAxis dataKey="label" tick={{ fontSize: 12, fill: '#71717A' }} axisLine={false} tickLine={false} />
+                <YAxis
+                  tick={{ fontSize: 11, fill: '#71717A' }}
+                  axisLine={false}
+                  tickLine={false}
+                  tickFormatter={(v) => (v >= 1000 ? `${Math.round(v / 1000)}rb` : String(v))}
+                />
+                <Tooltip
+                  formatter={(value: any) => [formatRupiah(Number(value || 0)), 'Penjualan']}
+                  contentStyle={{
+                    borderRadius: '0.75rem',
+                    border: '1px solid #E5E7EB',
+                    fontSize: '12px',
+                  }}
+                />
+                <Bar dataKey="total_sales" fill="#15803D" radius={[6, 6, 0, 0]} maxBarSize={44} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </CardContent>
+      </Card>
+
       {/* Grid: Low Stock Warnings & Recent Transactions */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Low Stock Alerts */}
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-4">
@@ -187,10 +280,8 @@ export const DashboardPage: React.FC = () => {
             </Link>
           </CardHeader>
           <CardContent>
-            {(!data?.lowStockItems || data.lowStockItems.length === 0) ? (
-              <div className="py-8 text-center text-[#71717A] text-sm">
-                Semua stok aman.
-              </div>
+            {!data?.lowStockItems || data.lowStockItems.length === 0 ? (
+              <div className="py-8 text-center text-[#71717A] text-sm">Semua stok aman.</div>
             ) : (
               <div className="divide-y divide-[#E5E7EB]">
                 {data.lowStockItems.map((item) => (
@@ -216,14 +307,20 @@ export const DashboardPage: React.FC = () => {
               <Receipt className="w-5 h-5 text-[#15803D]" />
               <CardTitle>Transaksi Terakhir</CardTitle>
             </div>
-            <Badge variant="outline" className="text-[#71717A] font-normal">
-              Tersinkron
+            <Badge variant="outline" className="text-[#71717A] font-normal gap-1.5">
+              <RefreshCw className="w-3 h-3" />
+              <span className="tabular-nums">{lastSyncText}</span>
             </Badge>
           </CardHeader>
           <CardContent>
-            {(!data?.recentOrders || data.recentOrders.length === 0) ? (
-              <div className="py-8 text-center text-[#71717A] text-sm">
-                Belum ada transaksi dari kasir.
+            {!data?.recentOrders || data.recentOrders.length === 0 ? (
+              <div className="py-8 text-center space-y-2">
+                <p className="text-sm font-medium text-[#18181B]">
+                  Menunggu transaksi pertama dari aplikasi POS kasir
+                </p>
+                <p className="text-xs text-[#71717A]">
+                  Status sinkronisasi terakhir: <span className="font-medium">{lastSyncText}</span>
+                </p>
               </div>
             ) : (
               <div className="divide-y divide-[#E5E7EB]">
@@ -238,7 +335,10 @@ export const DashboardPage: React.FC = () => {
                     <div className="text-right">
                       <p className="text-sm font-bold text-[#18181B] tabular-nums">{formatRupiah(order.total_amount)}</p>
                       <span className="text-[11px] text-[#71717A] tabular-nums">
-                        {new Date(order.created_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}
+                        {new Date(order.created_at).toLocaleTimeString('id-ID', {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
                       </span>
                     </div>
                   </div>

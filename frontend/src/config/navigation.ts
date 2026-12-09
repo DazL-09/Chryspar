@@ -8,7 +8,6 @@ import {
   BarChart3,
   ShieldCheck,
   Users,
-  Store,
   LucideIcon,
 } from 'lucide-react';
 
@@ -57,7 +56,6 @@ export const SIDEBAR_NAV_GROUPS: NavGroup[] = [
     groupName: 'PENGATURAN',
     items: [
       { name: 'Staf & Kasir', href: '/staff', icon: Users },
-      { name: 'Toko & Cabang', href: '/stores', icon: Store },
     ],
   },
 ];
