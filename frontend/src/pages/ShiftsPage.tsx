@@ -4,6 +4,8 @@ import api from '../api/client';
 import { formatRupiah } from '../lib/utils';
 import { useAuth } from '../context/AuthContext';
 import { Skeleton } from '@/components/ui/skeleton';
+import { SortableHeader } from '@/components/ui/sortable-header';
+import { useTableSort } from '@/hooks/useTableSort';
 import { LoadingButton } from '@/components/ui/loading-button';
 import {
   Select,
@@ -86,6 +88,19 @@ export const ShiftsPage: React.FC = () => {
   const shifts = shiftsQuery.data ?? [];
   const loading = shiftsQuery.isLoading;
   const refreshing = shiftsQuery.isFetching;
+
+  const {
+    sortedItems: sortedShifts,
+    toggleSort: toggleShiftSort,
+    getDirection: getShiftSortDir,
+  } = useTableSort(shifts, {
+    cashier: (s) => s.cashier_name,
+    opened_at: (s) => new Date(s.opened_at).getTime(),
+    start_cash: (s) => Number(s.start_cash ?? 0),
+    expected_cash: (s) => Number(s.expected_cash ?? 0),
+    actual_cash: (s) => (s.actual_cash === null ? null : Number(s.actual_cash)),
+    variance: (s) => (s.variance === null ? null : Number(s.variance)),
+  });
 
   const reconcileMutation = useMutation({
     mutationFn: async ({ shiftId, actualCash }: { shiftId: string; actualCash: number }) => {
@@ -229,12 +244,24 @@ export const ShiftsPage: React.FC = () => {
           <table className="min-w-full divide-y divide-[#E5E7EB] text-left text-sm">
             <thead className="bg-[#F9FAFB] text-[#71717A] uppercase text-xs font-semibold">
               <tr>
-                <th className="px-5 py-3">Kasir & Cabang</th>
-                <th className="px-5 py-3">Waktu Buka / Tutup</th>
-                <th className="px-5 py-3 text-right">Modal Awal</th>
-                <th className="px-5 py-3 text-right">Catatan Sistem</th>
-                <th className="px-5 py-3 text-right">Uang Fisik</th>
-                <th className="px-5 py-3 text-right">Selisih Kas</th>
+                <th className="px-5 py-3">
+                  <SortableHeader label="Kasir & Cabang" direction={getShiftSortDir('cashier')} onClick={() => toggleShiftSort('cashier')} />
+                </th>
+                <th className="px-5 py-3">
+                  <SortableHeader label="Waktu Buka / Tutup" direction={getShiftSortDir('opened_at')} onClick={() => toggleShiftSort('opened_at')} />
+                </th>
+                <th className="px-5 py-3 text-right">
+                  <SortableHeader label="Modal Awal" align="right" direction={getShiftSortDir('start_cash')} onClick={() => toggleShiftSort('start_cash')} />
+                </th>
+                <th className="px-5 py-3 text-right">
+                  <SortableHeader label="Catatan Sistem" align="right" direction={getShiftSortDir('expected_cash')} onClick={() => toggleShiftSort('expected_cash')} />
+                </th>
+                <th className="px-5 py-3 text-right">
+                  <SortableHeader label="Uang Fisik" align="right" direction={getShiftSortDir('actual_cash')} onClick={() => toggleShiftSort('actual_cash')} />
+                </th>
+                <th className="px-5 py-3 text-right">
+                  <SortableHeader label="Selisih Kas" align="right" direction={getShiftSortDir('variance')} onClick={() => toggleShiftSort('variance')} />
+                </th>
                 <th className="px-5 py-3 text-center">Status</th>
                 <th className="px-5 py-3 text-right">Aksi</th>
               </tr>
@@ -260,7 +287,7 @@ export const ShiftsPage: React.FC = () => {
                   </td>
                 </tr>
               ) : (
-                shifts.map((s) => {
+                sortedShifts.map((s) => {
                   const isClosed = s.status === 'CLOSED';
                   const variance = s.variance;
 

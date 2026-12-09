@@ -16,6 +16,7 @@ import { ProductFormModal, type Category, type Product } from '@/components/prod
 import { ProductStockModal } from '@/components/products/ProductStockModal';
 import { Skeleton } from '@/components/ui/skeleton';
 import { LoadingButton } from '@/components/ui/loading-button';
+import { SortableHeader } from '@/components/ui/sortable-header';
 import {
   Dialog,
   DialogContent,
@@ -217,9 +218,22 @@ export const ProductPage: React.FC = () => {
     }
   };
 
+  const toggleColumnSort = (ascKey: (typeof SORT_OPTIONS)[number], descKey: (typeof SORT_OPTIONS)[number]) => {
+    setFilters({
+      sort: filters.sort === ascKey ? descKey : ascKey,
+      page: 1,
+    });
+  };
+
   const columns = [
     productColumnHelper.accessor('name', {
-      header: 'Produk',
+      header: () => (
+        <SortableHeader
+          label="Produk"
+          direction={filters.sort === 'name_asc' ? 'asc' : filters.sort === 'name_desc' ? 'desc' : null}
+          onClick={() => toggleColumnSort('name_asc', 'name_desc')}
+        />
+      ),
       cell: ({ row }) => {
         const p = row.original;
         return (
@@ -259,7 +273,16 @@ export const ProductPage: React.FC = () => {
       ),
     }),
     productColumnHelper.accessor('selling_price', {
-      header: () => <div className="text-right">Harga Jual</div>,
+      header: () => (
+        <div className="flex justify-end">
+          <SortableHeader
+            label="Harga Jual"
+            align="right"
+            direction={filters.sort === 'price_asc' ? 'asc' : filters.sort === 'price_desc' ? 'desc' : null}
+            onClick={() => toggleColumnSort('price_asc', 'price_desc')}
+          />
+        </div>
+      ),
       cell: ({ getValue }) => (
         <div className="text-right font-semibold text-[#18181B] tabular-nums">{formatRupiah(getValue())}</div>
       ),
@@ -271,7 +294,13 @@ export const ProductPage: React.FC = () => {
       ),
     }),
     productColumnHelper.accessor('current_stock', {
-      header: 'Stok Real-Time',
+      header: () => (
+        <SortableHeader
+          label="Stok Real-Time"
+          direction={filters.sort === 'stock_asc' ? 'asc' : filters.sort === 'stock_desc' ? 'desc' : null}
+          onClick={() => toggleColumnSort('stock_asc', 'stock_desc')}
+        />
+      ),
       cell: ({ row }) => {
         const p = row.original;
         const isLow = p.current_stock <= p.min_stock;

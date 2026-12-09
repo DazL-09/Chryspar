@@ -5,6 +5,8 @@ import { format, subDays } from 'date-fns';
 import api from '../api/client';
 import { fromDateRange, toDateRange, toIsoEnd, toIsoStart } from '../lib/utils';
 import { Skeleton } from '@/components/ui/skeleton';
+import { SortableHeader } from '@/components/ui/sortable-header';
+import { useTableSort } from '@/hooks/useTableSort';
 import {
   Select,
   SelectContent,
@@ -114,6 +116,16 @@ export const ReportsPage: React.FC = () => {
   const data = reportQuery.data ?? null;
   const stores = storesQuery.data ?? [];
   const loading = reportQuery.isLoading;
+
+  const {
+    sortedItems: sortedTopProducts,
+    toggleSort: toggleTopSort,
+    getDirection: getTopSortDir,
+  } = useTableSort(data?.topSellingProducts ?? [], {
+    product_name: (p) => p.product_name,
+    total_quantity: (p) => Number(p.total_quantity ?? 0),
+    total_revenue: (p) => Number(p.total_revenue ?? 0),
+  });
   const error = reportQuery.isError
     ? (reportQuery.error as Error)?.message || 'Terjadi kesalahan saat memuat laporan'
     : null;
@@ -243,22 +255,7 @@ export const ReportsPage: React.FC = () => {
         </div>
       )}
 
-      {loading && !data ? (
-        <div className="space-y-6">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <Skeleton className="h-32 rounded-xl" />
-            <Skeleton className="h-32 rounded-xl" />
-            <Skeleton className="h-32 rounded-xl" />
-            <Skeleton className="h-32 rounded-xl" />
-          </div>
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <Skeleton className="h-72 rounded-xl" />
-            <Skeleton className="h-72 rounded-xl" />
-          </div>
-        </div>
-      ) : (
-        <>
-          {/* 4 Financial KPI Cards */}
+      {/* 4 Financial KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Omzet Kotor */}
         <div className="bg-white p-5 rounded-xl border border-[#E5E7EB]">
@@ -271,12 +268,21 @@ export const ReportsPage: React.FC = () => {
             </div>
           </div>
           <div className="mt-3">
-            <p className="text-2xl font-bold text-[#18181B] tabular-nums">
-              {formatCurrency(data?.gross_sales || 0)}
-            </p>
-            <p className="text-xs text-[#71717A] mt-1 tabular-nums">
-              Dari {data?.total_orders || 0} transaksi berhasil
-            </p>
+            {loading && !data ? (
+              <>
+                <Skeleton className="h-7 w-32" />
+                <Skeleton className="h-3.5 w-28 mt-2" />
+              </>
+            ) : (
+              <>
+                <p className="text-2xl font-bold text-[#18181B] tabular-nums">
+                  {formatCurrency(data?.gross_sales || 0)}
+                </p>
+                <p className="text-xs text-[#71717A] mt-1 tabular-nums">
+                  Dari {data?.total_orders || 0} transaksi berhasil
+                </p>
+              </>
+            )}
           </div>
         </div>
 
@@ -291,9 +297,13 @@ export const ReportsPage: React.FC = () => {
             </div>
           </div>
           <div className="mt-3">
-            <p className="text-2xl font-bold text-[#18181B] tabular-nums">
-              {formatCurrency(data?.total_cogs || 0)}
-            </p>
+            {loading && !data ? (
+              <Skeleton className="h-7 w-28" />
+            ) : (
+              <p className="text-2xl font-bold text-[#18181B] tabular-nums">
+                {formatCurrency(data?.total_cogs || 0)}
+              </p>
+            )}
             <p className="text-xs text-[#71717A] mt-1">
               Biaya modal persediaan terjual
             </p>
@@ -311,9 +321,13 @@ export const ReportsPage: React.FC = () => {
             </div>
           </div>
           <div className="mt-3">
-            <p className={`text-2xl font-bold tabular-nums ${(data?.gross_profit || 0) >= 0 ? 'text-[#18181B]' : 'text-[#B91C1C]'}`}>
-              {formatCurrency(data?.gross_profit || 0)}
-            </p>
+            {loading && !data ? (
+              <Skeleton className="h-7 w-28" />
+            ) : (
+              <p className={`text-2xl font-bold tabular-nums ${(data?.gross_profit || 0) >= 0 ? 'text-[#18181B]' : 'text-[#B91C1C]'}`}>
+                {formatCurrency(data?.gross_profit || 0)}
+              </p>
+            )}
             <p className="text-xs text-[#71717A] mt-1">
               Omzet dikurangi Biaya Pokok terkunci
             </p>
@@ -331,12 +345,21 @@ export const ReportsPage: React.FC = () => {
             </div>
           </div>
           <div className="mt-3">
-            <p className="text-2xl font-bold text-[#18181B] tabular-nums">
-              {(data?.profit_margin_pct ?? 0).toFixed(1)}%
-            </p>
-            <p className="text-xs text-[#71717A] mt-1 tabular-nums">
-              Rata-rata: {formatCurrency(data?.averageOrderValue || 0)}/order
-            </p>
+            {loading && !data ? (
+              <>
+                <Skeleton className="h-7 w-16" />
+                <Skeleton className="h-3.5 w-28 mt-2" />
+              </>
+            ) : (
+              <>
+                <p className="text-2xl font-bold text-[#18181B] tabular-nums">
+                  {(data?.profit_margin_pct ?? 0).toFixed(1)}%
+                </p>
+                <p className="text-xs text-[#71717A] mt-1 tabular-nums">
+                  Rata-rata: {formatCurrency(data?.averageOrderValue || 0)}/order
+                </p>
+              </>
+            )}
           </div>
         </div>
       </div>
@@ -347,44 +370,52 @@ export const ReportsPage: React.FC = () => {
           <h2 className="text-base font-bold text-[#18181B]">
             Grafik Pendapatan, Biaya Pokok &amp; Laba Kotor
           </h2>
-          <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-[#F4F4F5] text-[#18181B] tabular-nums">
-            Margin {(data?.profit_margin_pct ?? 0).toFixed(1)}%
-          </span>
+          {loading && !data ? (
+            <Skeleton className="h-6 w-24 rounded-full" />
+          ) : (
+            <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-[#F4F4F5] text-[#18181B] tabular-nums">
+              Margin {(data?.profit_margin_pct ?? 0).toFixed(1)}%
+            </span>
+          )}
         </div>
-        <div className="h-64">
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart
-              data={[
-                { name: 'Omzet', nilai: data?.gross_sales || 0 },
-                { name: 'Total HPP', nilai: data?.total_cogs || 0 },
-                { name: 'Laba Kotor', nilai: data?.gross_profit || 0 },
-              ]}
-            >
-              <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
-              <XAxis dataKey="name" tick={{ fontSize: 12 }} />
-              <YAxis
-                tick={{ fontSize: 11 }}
-                allowDecimals={false}
-                domain={[0, (dataMax: number) => (dataMax > 0 ? dataMax : 100000)]}
-                tickFormatter={(v) =>
-                  v === 0
-                    ? 'Rp 0'
-                    : v >= 1_000_000
-                    ? `${(v / 1_000_000).toFixed(1)}jt`
-                    : v >= 1000
-                    ? `${Math.round(v / 1000)}rb`
-                    : String(v)
-                }
-              />
-              <Tooltip formatter={(value) => formatCurrency(Number(value ?? 0))} />
-              <Bar dataKey="nilai" radius={[6, 6, 0, 0]} maxBarSize={64}>
-                <Cell fill="#15803D" />
-                <Cell fill="#B45309" />
-                <Cell fill="#18181B" />
-              </Bar>
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
+        {loading && !data ? (
+          <Skeleton className="h-64 w-full rounded-xl" />
+        ) : (
+          <div className="h-64">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={[
+                  { name: 'Omzet', nilai: data?.gross_sales || 0 },
+                  { name: 'Total HPP', nilai: data?.total_cogs || 0 },
+                  { name: 'Laba Kotor', nilai: data?.gross_profit || 0 },
+                ]}
+              >
+                <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
+                <XAxis dataKey="name" tick={{ fontSize: 12 }} />
+                <YAxis
+                  tick={{ fontSize: 11 }}
+                  allowDecimals={false}
+                  domain={[0, (dataMax: number) => (dataMax > 0 ? dataMax : 100000)]}
+                  tickFormatter={(v) =>
+                    v === 0
+                      ? 'Rp 0'
+                      : v >= 1_000_000
+                      ? `${(v / 1_000_000).toFixed(1)}jt`
+                      : v >= 1000
+                      ? `${Math.round(v / 1000)}rb`
+                      : String(v)
+                  }
+                />
+                <Tooltip formatter={(value) => formatCurrency(Number(value ?? 0))} />
+                <Bar dataKey="nilai" radius={[6, 6, 0, 0]} maxBarSize={64}>
+                  <Cell fill="#15803D" />
+                  <Cell fill="#B45309" />
+                  <Cell fill="#18181B" />
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        )}
       </div>
 
       {/* Payment Method Breakdown & Top SKUs */}
@@ -397,7 +428,12 @@ export const ReportsPage: React.FC = () => {
           </h2>
 
           <div className="space-y-4">
-            {(!data?.paymentMethods || data.paymentMethods.length === 0) ? (
+            {loading && !data ? (
+              <>
+                <Skeleton className="h-16 w-full rounded-xl" />
+                <Skeleton className="h-16 w-full rounded-xl" />
+              </>
+            ) : !data?.paymentMethods || data.paymentMethods.length === 0 ? (
               <p className="text-sm text-[#71717A] py-4 text-center">Belum ada transaksi</p>
             ) : (
               data.paymentMethods.map((pm) => {
@@ -446,21 +482,36 @@ export const ReportsPage: React.FC = () => {
             <table className="w-full text-left text-sm text-[#18181B]">
               <thead className="bg-[#F9FAFB] text-xs uppercase font-semibold text-[#71717A] tracking-wider">
                 <tr>
-                  <th className="py-3 px-4 rounded-l-xl">Produk</th>
+                  <th className="py-3 px-4 rounded-l-xl">
+                    <SortableHeader label="Produk" direction={getTopSortDir('product_name')} onClick={() => toggleTopSort('product_name')} />
+                  </th>
                   <th className="py-3 px-4">Barcode</th>
-                  <th className="py-3 px-4 text-center">Kuantitas</th>
-                  <th className="py-3 px-4 text-right rounded-r-xl">Total Penjualan</th>
+                  <th className="py-3 px-4 text-center">
+                    <SortableHeader label="Kuantitas" align="center" direction={getTopSortDir('total_quantity')} onClick={() => toggleTopSort('total_quantity')} />
+                  </th>
+                  <th className="py-3 px-4 text-right rounded-r-xl">
+                    <SortableHeader label="Total Penjualan" align="right" direction={getTopSortDir('total_revenue')} onClick={() => toggleTopSort('total_revenue')} />
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E5E7EB]">
-                {(!data?.topSellingProducts || data.topSellingProducts.length === 0) ? (
+                {loading && !data ? (
+                  Array.from({ length: 5 }).map((_, idx) => (
+                    <tr key={idx}>
+                      <td className="py-3 px-4"><Skeleton className="h-4 w-36" /></td>
+                      <td className="py-3 px-4"><Skeleton className="h-4 w-24" /></td>
+                      <td className="py-3 px-4 text-center"><Skeleton className="h-4 w-10 mx-auto" /></td>
+                      <td className="py-3 px-4 text-right"><Skeleton className="h-4 w-24 ml-auto" /></td>
+                    </tr>
+                  ))
+                ) : !data?.topSellingProducts || data.topSellingProducts.length === 0 ? (
                   <tr>
                     <td colSpan={4} className="py-8 text-center text-[#71717A]">
                       Belum ada penjualan pada periode ini.
                     </td>
                   </tr>
                 ) : (
-                  data.topSellingProducts.map((p, idx) => (
+                  sortedTopProducts.map((p, idx) => (
                     <tr key={p.id} className="hover:bg-[#F9FAFB] transition">
                       <td className="py-3 px-4 font-semibold text-[#18181B] flex items-center gap-2">
                         <span className="w-6 h-6 rounded-full bg-[#F4F4F5] text-[#18181B] flex items-center justify-center text-xs font-bold tabular-nums">
@@ -485,8 +536,6 @@ export const ReportsPage: React.FC = () => {
           </div>
         </div>
       </div>
-        </>
-      )}
     </div>
   );
 };

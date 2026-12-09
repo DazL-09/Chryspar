@@ -6,6 +6,8 @@ import { resolveMediaUrl } from '../lib/media';
 import { formatRupiah, fromDateRange, toDateRange, toIsoEnd, toIsoStart } from '../lib/utils';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { Skeleton } from '@/components/ui/skeleton';
+import { SortableHeader } from '@/components/ui/sortable-header';
+import { useTableSort } from '@/hooks/useTableSort';
 import {
   Select,
   SelectContent,
@@ -100,6 +102,18 @@ export const OrdersPage: React.FC = () => {
 
   const orders = ordersQuery.data ?? [];
   const loading = ordersQuery.isLoading;
+
+  const {
+    sortedItems: sortedOrders,
+    toggleSort: toggleOrderSort,
+    getDirection: getOrderSortDir,
+  } = useTableSort(orders, {
+    invoice: (o) => o.invoice_number,
+    created_at: (o) => new Date(o.created_at).getTime(),
+    payment_method: (o) => o.payment_method,
+    total_amount: (o) => Number(o.total_amount ?? 0),
+    status: (o) => o.status,
+  });
 
   const dateRange: DateRange = toDateRange(filters.from, filters.to);
 
@@ -312,12 +326,22 @@ export const OrdersPage: React.FC = () => {
           <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
             <thead className="bg-slate-50 text-slate-600 uppercase text-xs font-semibold">
               <tr>
-                <th className="px-5 py-3">No. Invoice</th>
-                <th className="px-5 py-3">Waktu Transaksi</th>
-                <th className="px-5 py-3">Kasir & Toko</th>
-                <th className="px-5 py-3">Metode Bayar</th>
-                <th className="px-5 py-3 text-right">Nilai Transaksi</th>
-                <th className="px-5 py-3 text-center">Status</th>
+                <th className="px-5 py-3">
+                  <SortableHeader label="No. Invoice" direction={getOrderSortDir('invoice')} onClick={() => toggleOrderSort('invoice')} />
+                </th>
+                <th className="px-5 py-3">
+                  <SortableHeader label="Waktu Transaksi" direction={getOrderSortDir('created_at')} onClick={() => toggleOrderSort('created_at')} />
+                </th>
+                <th className="px-5 py-3">Kasir &amp; Toko</th>
+                <th className="px-5 py-3">
+                  <SortableHeader label="Metode Bayar" direction={getOrderSortDir('payment_method')} onClick={() => toggleOrderSort('payment_method')} />
+                </th>
+                <th className="px-5 py-3 text-right">
+                  <SortableHeader label="Nilai Transaksi" align="right" direction={getOrderSortDir('total_amount')} onClick={() => toggleOrderSort('total_amount')} />
+                </th>
+                <th className="px-5 py-3 text-center">
+                  <SortableHeader label="Status" align="center" direction={getOrderSortDir('status')} onClick={() => toggleOrderSort('status')} />
+                </th>
                 <th className="px-5 py-3 text-center">Anomali Stok</th>
                 <th className="px-5 py-3 text-right">Aksi</th>
               </tr>
@@ -343,7 +367,7 @@ export const OrdersPage: React.FC = () => {
                   </td>
                 </tr>
               ) : (
-                orders.map((o) => {
+                sortedOrders.map((o) => {
                   const isVoided = o.status === 'VOID' || o.status === 'VOIDED';
 
                   return (

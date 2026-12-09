@@ -4,6 +4,8 @@ import api from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { Skeleton } from '@/components/ui/skeleton';
 import { LoadingButton } from '@/components/ui/loading-button';
+import { SortableHeader } from '@/components/ui/sortable-header';
+import { useTableSort } from '@/hooks/useTableSort';
 import { Tags, Plus, Trash2, Edit, CheckCircle, AlertCircle, X, Check } from 'lucide-react';
 
 interface Category {
@@ -106,6 +108,15 @@ export const CategoryPage: React.FC = () => {
 
   const creating = createMutation.isPending;
 
+  const {
+    sortedItems: sortedCategories,
+    toggleSort: toggleCategorySort,
+    getDirection: getCategorySortDir,
+  } = useTableSort(categories, {
+    name: (c) => c.name,
+    product_count: (c) => Number(c.product_count ?? 0),
+  });
+
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || creating) return;
@@ -184,8 +195,20 @@ export const CategoryPage: React.FC = () => {
           <table className="min-w-full divide-y divide-[#E5E7EB] text-left text-sm">
             <thead className="bg-[#F9FAFB] text-[#71717A] font-semibold uppercase text-xs">
               <tr>
-                <th className="px-6 py-3.5">Nama Kategori</th>
-                <th className="px-6 py-3.5">Jumlah Produk</th>
+                <th className="px-6 py-3.5">
+                  <SortableHeader
+                    label="Nama Kategori"
+                    direction={getCategorySortDir('name')}
+                    onClick={() => toggleCategorySort('name')}
+                  />
+                </th>
+                <th className="px-6 py-3.5">
+                  <SortableHeader
+                    label="Jumlah Produk"
+                    direction={getCategorySortDir('product_count')}
+                    onClick={() => toggleCategorySort('product_count')}
+                  />
+                </th>
                 <th className="px-6 py-3.5 text-right">Aksi</th>
               </tr>
             </thead>
@@ -203,7 +226,7 @@ export const CategoryPage: React.FC = () => {
                   <td colSpan={3} className="text-center py-8 text-[#71717A]">Belum ada kategori yang dibuat.</td>
                 </tr>
               ) : (
-                categories.map((c) => (
+                sortedCategories.map((c) => (
                   <tr key={c.id} className="hover:bg-[#F9FAFB] transition-colors">
                     <td className="px-6 py-4 font-semibold text-[#18181B]">
                       {editingId === c.id ? (

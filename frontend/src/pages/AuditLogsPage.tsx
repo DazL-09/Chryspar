@@ -3,6 +3,8 @@ import { useQuery } from '@tanstack/react-query';
 import api from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { Skeleton } from '@/components/ui/skeleton';
+import { SortableHeader } from '@/components/ui/sortable-header';
+import { useTableSort } from '@/hooks/useTableSort';
 import {
   Select,
   SelectContent,
@@ -146,6 +148,17 @@ function formatActionLabel(action: string): string {
 
   const uniqueActions = Array.from(new Set(logs.map((l) => l.action))).filter(Boolean);
 
+  const {
+    sortedItems: sortedLogs,
+    toggleSort: toggleLogSort,
+    getDirection: getLogSortDir,
+  } = useTableSort(filteredLogs, {
+    created_at: (l) => new Date(l.created_at).getTime(),
+    action: (l) => formatActionLabel(l.action),
+    actor: (l) => l.actor_name || l.actor_email || 'Sistem',
+    entity: (l) => l.entity,
+  });
+
   const formatDateTime = (dateStr: string) => {
     try {
       const d = new Date(dateStr);
@@ -255,10 +268,18 @@ function formatActionLabel(action: string): string {
           <table className="w-full text-left text-sm text-[#18181B]">
             <thead className="bg-[#F9FAFB] text-xs uppercase font-semibold text-[#71717A] tracking-wider border-b border-[#E5E7EB]">
               <tr>
-                <th className="py-3 px-4">Waktu</th>
-                <th className="py-3 px-4">Aksi</th>
-                <th className="py-3 px-4">Aktor</th>
-                <th className="py-3 px-4">Entitas & Target</th>
+                <th className="py-3 px-4">
+                  <SortableHeader label="Waktu" direction={getLogSortDir('created_at')} onClick={() => toggleLogSort('created_at')} />
+                </th>
+                <th className="py-3 px-4">
+                  <SortableHeader label="Aksi" direction={getLogSortDir('action')} onClick={() => toggleLogSort('action')} />
+                </th>
+                <th className="py-3 px-4">
+                  <SortableHeader label="Aktor" direction={getLogSortDir('actor')} onClick={() => toggleLogSort('actor')} />
+                </th>
+                <th className="py-3 px-4">
+                  <SortableHeader label="Entitas & Target" direction={getLogSortDir('entity')} onClick={() => toggleLogSort('entity')} />
+                </th>
                 <th className="py-3 px-4 text-right">Rincian</th>
               </tr>
             </thead>
@@ -280,7 +301,7 @@ function formatActionLabel(action: string): string {
                   </td>
                 </tr>
               ) : (
-                filteredLogs.map((log) => {
+                sortedLogs.map((log) => {
                   const isExpanded = expandedRow === log.id;
                   return (
                     <React.Fragment key={log.id}>

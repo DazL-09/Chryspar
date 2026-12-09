@@ -5,6 +5,8 @@ import { useAuth } from '../context/AuthContext';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { LoadingButton } from '@/components/ui/loading-button';
+import { SortableHeader } from '@/components/ui/sortable-header';
+import { useTableSort } from '@/hooks/useTableSort';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -119,6 +121,17 @@ export const StaffPage: React.FC = () => {
   const staffList = staffQuery.data ?? [];
   const stores = storesQuery.data ?? [];
   const loading = staffQuery.isLoading;
+
+  const {
+    sortedItems: sortedStaff,
+    toggleSort: toggleStaffSort,
+    getDirection: getStaffSortDir,
+  } = useTableSort(staffList, {
+    name: (s) => s.name,
+    role: (s) => s.role,
+    store: (s) => s.store_name || '',
+    status: (s) => (s.is_active ? 1 : 0),
+  });
 
   useEffect(() => {
     if (stores.length > 0 && !pairingStoreId) {
@@ -400,10 +413,18 @@ export const StaffPage: React.FC = () => {
           <table className="min-w-full divide-y divide-[#E5E7EB] text-left text-sm">
             <thead className="bg-[#F9FAFB] text-[#71717A] font-semibold uppercase text-xs tracking-wider">
               <tr>
-                <th className="px-6 py-3.5">Nama Staf</th>
-                <th className="px-6 py-3.5">Peran (Role)</th>
-                <th className="px-6 py-3.5">Gerai Penugasan</th>
-                <th className="px-6 py-3.5">Status</th>
+                <th className="px-6 py-3.5">
+                  <SortableHeader label="Nama Staf" direction={getStaffSortDir('name')} onClick={() => toggleStaffSort('name')} />
+                </th>
+                <th className="px-6 py-3.5">
+                  <SortableHeader label="Peran (Role)" direction={getStaffSortDir('role')} onClick={() => toggleStaffSort('role')} />
+                </th>
+                <th className="px-6 py-3.5">
+                  <SortableHeader label="Gerai Penugasan" direction={getStaffSortDir('store')} onClick={() => toggleStaffSort('store')} />
+                </th>
+                <th className="px-6 py-3.5">
+                  <SortableHeader label="Status" direction={getStaffSortDir('status')} onClick={() => toggleStaffSort('status')} />
+                </th>
                 <th className="px-6 py-3.5 text-right">Aksi</th>
               </tr>
             </thead>
@@ -428,7 +449,7 @@ export const StaffPage: React.FC = () => {
                   </td>
                 </tr>
               ) : (
-                staffList.map((st) => (
+                sortedStaff.map((st) => (
                   <tr key={st.id} className="hover:bg-[#F9FAFB] transition-colors">
                     <td className="px-6 py-4">
                       <div className="font-semibold text-[#18181B]">{st.name}</div>
