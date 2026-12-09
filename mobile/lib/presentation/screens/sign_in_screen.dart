@@ -2,17 +2,12 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/auth/auth_errors.dart';
-import '../../core/auth/me_store_info.dart';
-import '../../core/constants/api_constants.dart';
 import '../../core/theme/app_theme.dart';
 import '../providers/app_providers.dart';
 import '../widgets/auth_ui.dart';
 import 'pair_device_screen.dart';
-import 'pin_lock_screen.dart';
 import 'sign_up_screen.dart';
-import 'totp_flow.dart';
 
-/// Owner/manager sign-in: password, verified email and TOTP second factor.
 class SignInScreen extends ConsumerStatefulWidget {
   const SignInScreen({super.key});
 
@@ -91,57 +86,10 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     }
   }
 
-  /// Completes sign-in: routes unpaired devices to PairDeviceScreen, or verifies second factor for paired terminals.
   Future<void> _finishSignIn(User user) async {
-    final isPaired = ref.read(terminalIdentityProvider).isPaired;
-    if (!isPaired) {
-      if (!mounted) return;
-      Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => const PairDeviceScreen()),
-        (route) => false,
-      );
-      return;
-    }
-
-    final authRepo = ref.read(firebaseAuthRepositoryProvider);
-    final security = ref.read(pinSecurityProvider);
-    final serverUrl = await security.getServerUrl() ?? ApiConstants.defaultBaseUrl;
-
-    final me = await authRepo.fetchMe(serverUrl);
-    final account = me['user'] is Map ? me['user'] as Map : const {};
-    final role = account['role'] as String?;
-    final needsMfa = (role == 'OWNER' || role == 'MANAGER') && me['mfa_verified'] != true;
-
-    if (needsMfa) {
-      if (!mounted) return;
-      final verified = await completeOwnerSecondFactor(
-        context: context,
-        authRepo: authRepo,
-        serverUrl: serverUrl,
-        mfaEnabled: account['mfa_enabled'] == true,
-      );
-      if (!verified) {
-        throw const AuthFlowException('Verifikasi TOTP dibatalkan.');
-      }
-    }
-
-    final token = await user.getIdToken(true);
-    if (token == null || token.isEmpty) {
-      throw const AuthFlowException('Token sesi tidak tersedia. Coba masuk lagi.');
-    }
-
-    await security.saveDeviceToken(token);
-    await security.saveServerUrl(serverUrl);
-    final storeInfo = storeInfoFromMe(me);
-    if (storeInfo != null) {
-      await security.saveStoreInfo(storeInfo);
-    }
-    await ref.read(terminalIdentityProvider.notifier).refresh();
-
     if (!mounted) return;
-    Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute(builder: (_) => const PinLockScreen()),
-      (route) => false,
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(builder: (_) => const PairDeviceScreen()),
     );
   }
 
@@ -154,8 +102,9 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   @override
   Widget build(BuildContext context) {
     return AuthScaffold(
-      title: 'Masuk Akun Chryspar',
+      title: 'Masuk Akun Kasir',
       subtitle: 'Masuk dengan email atau Google sebelum memasangkan perangkat POS.',
+      onBack: () => Navigator.of(context).pop(),
       children: [
         if (_error != null) ...[
           AuthErrorBanner(message: _error!),
@@ -192,7 +141,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
         TextButton(
           onPressed: _loading ? null : _openSignUp,
           child: Text(
-            'Belum punya akun? Daftar bisnis',
+            'Belum punya akun kasir? Daftar',
             style: AppTheme.label.copyWith(color: AppTheme.ink),
           ),
         ),

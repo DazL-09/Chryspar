@@ -26,9 +26,10 @@ Having both `0003-owner-signin-replaces-device-pairing.md` (Owner Firebase sign-
        - All Products, Categories, Stock adjustments, Cash Shifts, and Orders are stored in local Drift SQLite.
        - `InventoryScreen` unlocks local Product/Category CRUD and local Stock adjustments.
        - `MoreScreen` provides **JSON Export / Import Backup** for local data portability and recovery.
-     - **Team Cashier (Pair-Only):**
-       - Routes to `PairDeviceScreen` (6-digit or QR pairing code generated in Web CMS `POST /api/v1/devices/pairing-codes` → `POST /api/v1/devices/pair`).
-       - No Email/Google sign-up or sign-in on Mobile; Cashier PINs are created/reset in Web CMS `StaffPage`.
+     - **Team Cashier (Sign In / Sign Up + Pair + Setup PIN):**
+       - Routes to `SignInScreen` / `SignUpScreen` (Cashier Name, Email, Password + Firebase Email Verification link, or Google Sign-In — no Company/Store onboarding, no TOTP MFA).
+       - Then `PairDeviceScreen` (6-digit or QR pairing code generated in Web CMS `POST /api/v1/devices/pairing-codes` → `POST /api/v1/devices/pair` with Firebase token), which auto-enrolls the Cashier in the Store (`role = CASHIER`) and routes to `SetupPinScreen` → `PinLockScreen` → `PosShell`.
+       - `PinLockScreen` also offers **"Tambah / Daftar Kasir"** (`SignInScreen`) so a second Cashier can self-enroll on the same Store Device; re-pairing the same `storeId` preserves local Shifts, Orders, and `sync_outbox`.
        - `InventoryScreen` remains view-only; Orders and Cash Shifts sync via `sync_outbox` (`POST /api/v1/sync/batch`).
        - `MoreScreen` shows Store/Device status, **Re-pair Device** (`PairDeviceScreen`), and **Lock Screen** (`PinLockScreen`).
 

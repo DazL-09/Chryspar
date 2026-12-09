@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
 import '../widgets/auth_ui.dart';
-import 'pair_device_screen.dart';
+import 'sign_in_screen.dart';
 import 'solo_setup_screen.dart';
 
-/// First-run setup mode selector: Solo UMKM (local-only) vs Team Cashier (pair-only).
 class SetupModeScreen extends StatelessWidget {
   const SetupModeScreen({super.key});
 
@@ -29,10 +28,10 @@ class SetupModeScreen extends StatelessWidget {
           icon: Icons.qr_code_scanner_outlined,
           title: 'Tim / Kasir (Gabung Toko)',
           description:
-              'Pasangkan perangkat POS ke Web CMS menggunakan kode 6-digit atau QR dari Owner/Manager.',
+              'Masuk atau daftar akun kasir, lalu pasangkan perangkat ke Web CMS menggunakan kode 6-digit atau QR.',
           badge: 'Sinkronisasi Cloud',
           onTap: () => Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => const PairDeviceScreen()),
+            MaterialPageRoute(builder: (_) => const SignInScreen()),
           ),
         ),
       ],

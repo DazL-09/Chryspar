@@ -11,6 +11,7 @@ import 'pos_shell.dart';
 import 'pair_device_screen.dart';
 import 'setup_mode_screen.dart';
 import 'setup_pin_screen.dart';
+import 'sign_in_screen.dart';
 
 class PinLockScreen extends ConsumerStatefulWidget {
   const PinLockScreen({super.key});
@@ -452,6 +453,19 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
                         ),
                       ),
                     ),
+                    if (identity.isTeam)
+                      TextButton(
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute(builder: (_) => const SignInScreen()),
+                        ),
+                        child: Text(
+                          'TAMBAH / DAFTAR KASIR',
+                          style: AppTheme.label.copyWith(
+                            color: AppTheme.inkMuted,
+                            decoration: TextDecoration.underline,
+                          ),
+                        ),
+                      ),
                     if (_cashiers.isEmpty && identity.isTeam) ...[
                       const SizedBox(height: 12),
                       Container(

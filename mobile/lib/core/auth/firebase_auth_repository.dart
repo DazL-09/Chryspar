@@ -13,18 +13,19 @@ class FirebaseAuthRepository {
     required this.pinSecurityService,
   });
 
-  /// Creates the Firebase account and sends the verification email.
-  /// Business onboarding happens afterwards through [onboardOwner].
-  Future<User?> signUpWithEmail(String email, String password) async {
+  Future<User?> signUpWithEmail(String email, String password, {String? name}) async {
     final cred = await FirebaseAuth.instance.createUserWithEmailAndPassword(
       email: email.trim(),
       password: password,
     );
+    final trimmedName = name?.trim();
+    if (trimmedName != null && trimmedName.isNotEmpty) {
+      await cred.user?.updateDisplayName(trimmedName);
+    }
     await cred.user?.sendEmailVerification();
     return cred.user;
   }
 
-  /// Re-sends the verification email for the signed-in Firebase user.
   Future<void> sendVerificationEmail() async {
     final user = FirebaseAuth.instance.currentUser;
     if (user != null && !user.emailVerified) {
@@ -32,7 +33,6 @@ class FirebaseAuthRepository {
     }
   }
 
-  /// Server-side profile for the signed-in owner (company, stores, MFA state).
   Future<Map<String, dynamic>> fetchMe(String serverUrl) async {
     final res = await dio.get('$serverUrl${ApiConstants.me}');
     return Map<String, dynamic>.from(res.data['data']);
@@ -43,14 +43,9 @@ class FirebaseAuthRepository {
       email: email.trim(),
       password: password,
     );
-    final token = await cred.user?.getIdToken(true);
-    if (token != null) {
-      await pinSecurityService.saveDeviceToken(token);
-    }
     return cred.user;
   }
 
-  /// Native Google Sign-In (Android Credential Manager / iOS, no external browser redirect)
   Future<User?> signInWithGoogle() async {
     final googleSignIn = GoogleSignIn();
     final googleUser = await googleSignIn.signIn();
@@ -65,10 +60,6 @@ class FirebaseAuthRepository {
     );
 
     final cred = await FirebaseAuth.instance.signInWithCredential(credential);
-    final token = await cred.user?.getIdToken(true);
-    if (token != null) {
-      await pinSecurityService.saveDeviceToken(token);
-    }
     return cred.user;
   }
 
@@ -109,13 +100,11 @@ class FirebaseAuthRepository {
     }
   }
 
-  /// Clears the owner session only (ADR-0003). Terminal data survives.
   Future<void> logout({String? serverUrl}) async {
     try {
       final base = serverUrl ?? ApiConstants.defaultBaseUrl;
       await dio.post('$base${ApiConstants.logout}');
     } catch (_) {
-      // Best-effort server revocation
     }
 
     try {

@@ -6,6 +6,8 @@ import 'package:chryspar_mobile/presentation/providers/app_providers.dart';
 import 'package:chryspar_mobile/presentation/screens/pin_lock_screen.dart';
 import 'package:chryspar_mobile/presentation/screens/setup_mode_screen.dart';
 import 'package:chryspar_mobile/presentation/screens/setup_pin_screen.dart';
+import 'package:chryspar_mobile/presentation/screens/sign_in_screen.dart';
+import 'package:chryspar_mobile/presentation/screens/sign_up_screen.dart';
 import 'package:chryspar_mobile/presentation/screens/splash_screen.dart';
 
 Widget _app(Widget home, {Map<String, dynamic>? storeInfo, String? mode}) {
@@ -101,9 +103,26 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Atur PIN Pertama Kali (Kasir Baru)'), findsOneWidget);
+    expect(find.text('TAMBAH / DAFTAR KASIR'), findsOneWidget);
     await tester.tap(find.text('Atur PIN Pertama Kali (Kasir Baru)'));
     await tester.pumpAndSettle();
 
     expect(find.byType(SetupPinScreen), findsOneWidget);
+  });
+
+  testWidgets('[T-AUTH-UI-10] SetupModeScreen Team option opens Cashier SignInScreen and SignUpScreen', (tester) async {
+    await tester.pumpWidget(_app(const SetupModeScreen()));
+    await tester.tap(find.text('Tim / Kasir (Gabung Toko)'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SignInScreen), findsOneWidget);
+    expect(find.text('Masuk Akun Kasir'), findsOneWidget);
+
+    await tester.tap(find.text('Belum punya akun kasir? Daftar'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SignUpScreen), findsOneWidget);
+    expect(find.text('Daftar Akun Kasir'), findsOneWidget);
+    expect(find.text('Nama Bisnis'), findsNothing);
   });
 }

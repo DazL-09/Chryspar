@@ -157,8 +157,12 @@ class _PairDeviceScreenState extends ConsumerState<PairDeviceScreen> {
       final company = Map<String, dynamic>.from(data['company'] as Map);
       final storeId = store['id'] as String;
 
-      await security.clearTenantData();
-      await database.clearLocalSessionData();
+      final existingStoreId = (await security.getStoreInfo())?['id'] as String?;
+      final switchingStore = existingStoreId != null && existingStoreId != storeId;
+      if (switchingStore) {
+        await security.clearTenantData();
+        await database.clearLocalSessionData();
+      }
       await security.saveAppMode(PinSecurityService.modeTeam);
       await security.saveDeviceToken(deviceToken);
       await security.saveServerUrl(serverUrl);
