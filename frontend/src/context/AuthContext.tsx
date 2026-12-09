@@ -77,6 +77,8 @@ function clearLocalSession() {
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const activeCompanyIdRef = useRef<string | null>(null);
+  const refreshProfilePromiseRef = useRef<Promise<{ mfaRequired: boolean; needsOnboarding: boolean }> | null>(null);
+  const authActionInFlightRef = useRef<boolean>(false);
   const [user, setUser] = useState<User | null>(null);
   const [company, setCompany] = useState<Company | null>(null);
   const [store, setStore] = useState<Store | null>(null);
@@ -87,65 +89,77 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [mfaRequired, setMfaRequired] = useState<boolean>(false);
 
   const refreshProfile = async (): Promise<{ mfaRequired: boolean; needsOnboarding: boolean }> => {
-    const savedToken = localStorage.getItem('chryspar_token');
-    if (!savedToken && !auth.currentUser) {
-      setIsLoading(false);
-      return { mfaRequired: false, needsOnboarding: false };
+    if (refreshProfilePromiseRef.current) {
+      return refreshProfilePromiseRef.current;
     }
 
-    try {
-      if (auth.currentUser) {
-        const freshToken = await auth.currentUser.getIdToken(false);
-        localStorage.setItem('chryspar_token', freshToken);
-        setToken(freshToken);
+    const run = async (): Promise<{ mfaRequired: boolean; needsOnboarding: boolean }> => {
+      const savedToken = localStorage.getItem('chryspar_token');
+      if (!savedToken && !auth.currentUser) {
+        setIsLoading(false);
+        return { mfaRequired: false, needsOnboarding: false };
       }
 
-      const response = await api.get('/auth/me');
-      if (response.data.success) {
-        const { user: u, company: c, stores, storeId, mfa_verified } = response.data.data;
-        const requiresMfa = (u.role === 'OWNER' || u.role === 'MANAGER') && !mfa_verified;
-        if (activeCompanyIdRef.current && c?.id && activeCompanyIdRef.current !== c.id) {
-          queryClient.clear();
+      try {
+        if (auth.currentUser) {
+          const freshToken = await auth.currentUser.getIdToken(false);
+          localStorage.setItem('chryspar_token', freshToken);
+          setToken(freshToken);
         }
-        activeCompanyIdRef.current = c?.id ?? null;
-        setUser(u);
-        setCompany(c);
-        setStores(stores);
-        const savedStoreId = localStorage.getItem(ACTIVE_STORE_STORAGE_KEY);
-        const currentStore =
-          stores.find((s: Store) => s.id === savedStoreId) ||
-          stores.find((s: Store) => s.id === storeId) ||
-          stores[0] ||
-          null;
-        setStore(currentStore);
-        if (currentStore) {
-          localStorage.setItem(ACTIVE_STORE_STORAGE_KEY, currentStore.id);
+
+        const response = await api.get('/auth/me');
+        if (response.data.success) {
+          const { user: u, company: c, stores, storeId, mfa_verified } = response.data.data;
+          const requiresMfa = (u.role === 'OWNER' || u.role === 'MANAGER') && !mfa_verified;
+          if (activeCompanyIdRef.current && c?.id && activeCompanyIdRef.current !== c.id) {
+            queryClient.clear();
+          }
+          activeCompanyIdRef.current = c?.id ?? null;
+          setUser(u);
+          setCompany(c);
+          setStores(stores);
+          const savedStoreId = localStorage.getItem(ACTIVE_STORE_STORAGE_KEY);
+          const currentStore =
+            stores.find((s: Store) => s.id === savedStoreId) ||
+            stores.find((s: Store) => s.id === storeId) ||
+            stores[0] ||
+            null;
+          setStore(currentStore);
+          if (currentStore) {
+            localStorage.setItem(ACTIVE_STORE_STORAGE_KEY, currentStore.id);
+          }
+          setNeedsOnboarding(false);
+          setMfaRequired(requiresMfa);
+          return { mfaRequired: requiresMfa, needsOnboarding: false };
         }
+      } catch (err: any) {
+        const code = err?.response?.data?.code;
+        if (err?.response?.status === 403 && code === 'ONBOARDING_REQUIRED') {
+          setNeedsOnboarding(true);
+          setMfaRequired(false);
+          return { mfaRequired: false, needsOnboarding: true };
+        }
+        console.error('Failed to verify token:', err);
+        clearLocalSession();
+        activeCompanyIdRef.current = null;
+        setToken(null);
+        setUser(null);
+        setCompany(null);
+        setStore(null);
+        setStores([]);
         setNeedsOnboarding(false);
-        setMfaRequired(requiresMfa);
-        return { mfaRequired: requiresMfa, needsOnboarding: false };
-      }
-    } catch (err: any) {
-      const code = err?.response?.data?.code;
-      if (err?.response?.status === 403 && code === 'ONBOARDING_REQUIRED') {
-        setNeedsOnboarding(true);
         setMfaRequired(false);
-        return { mfaRequired: false, needsOnboarding: true };
+      } finally {
+        setIsLoading(false);
       }
-      console.error('Failed to verify token:', err);
-      clearLocalSession();
-      activeCompanyIdRef.current = null;
-      setToken(null);
-      setUser(null);
-      setCompany(null);
-      setStore(null);
-      setStores([]);
-      setNeedsOnboarding(false);
-      setMfaRequired(false);
-    } finally {
-      setIsLoading(false);
-    }
-    return { mfaRequired: false, needsOnboarding: false };
+      return { mfaRequired: false, needsOnboarding: false };
+    };
+
+    const promise = run().finally(() => {
+      refreshProfilePromiseRef.current = null;
+    });
+    refreshProfilePromiseRef.current = promise;
+    return promise;
   };
 
   useEffect(() => {
@@ -155,6 +169,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
+      if (authActionInFlightRef.current) {
+        return;
+      }
       if (fbUser) {
         const idToken = await fbUser.getIdToken();
         localStorage.setItem('chryspar_token', idToken);
@@ -205,11 +222,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     password: string
   ): Promise<{ mfaRequired: boolean; needsOnboarding: boolean }> => {
     if (isFirebaseConfigured) {
-      const cred = await signInWithEmailAndPassword(auth, email, password);
-      const idToken = await cred.user.getIdToken(true);
-      localStorage.setItem('chryspar_token', idToken);
-      setToken(idToken);
-      return await refreshProfile();
+      authActionInFlightRef.current = true;
+      try {
+        const cred = await signInWithEmailAndPassword(auth, email, password);
+        const idToken = await cred.user.getIdToken(true);
+        localStorage.setItem('chryspar_token', idToken);
+        setToken(idToken);
+        return await refreshProfile();
+      } finally {
+        authActionInFlightRef.current = false;
+      }
     }
 
     const response = await api.post('/auth/login', { email, password });
@@ -221,11 +243,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const loginWithGoogle = async (): Promise<{ mfaRequired: boolean; needsOnboarding: boolean }> => {
-    const cred = await signInWithPopup(auth, googleProvider);
-    const idToken = await cred.user.getIdToken(true);
-    localStorage.setItem('chryspar_token', idToken);
-    setToken(idToken);
-    return await refreshProfile();
+    authActionInFlightRef.current = true;
+    try {
+      const cred = await signInWithPopup(auth, googleProvider);
+      const idToken = await cred.user.getIdToken(true);
+      localStorage.setItem('chryspar_token', idToken);
+      setToken(idToken);
+      return await refreshProfile();
+    } finally {
+      authActionInFlightRef.current = false;
+    }
   };
 
   const registerOwnerWithEmail = async (input: {
@@ -236,17 +263,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     password: string;
   }): Promise<{ mfaRequired: boolean }> => {
     if (isFirebaseConfigured) {
-      const cred = await createUserWithEmailAndPassword(auth, input.email, input.password);
-      await updateProfile(cred.user, { displayName: input.name });
-      const idToken = await cred.user.getIdToken();
-      localStorage.setItem('chryspar_token', idToken);
-      setToken(idToken);
-      await completeOnboarding({
-        company_name: input.company_name,
-        store_name: input.store_name,
-        name: input.name,
-      });
-      return { mfaRequired: true };
+      authActionInFlightRef.current = true;
+      try {
+        const cred = await createUserWithEmailAndPassword(auth, input.email, input.password);
+        await updateProfile(cred.user, { displayName: input.name });
+        const idToken = await cred.user.getIdToken();
+        localStorage.setItem('chryspar_token', idToken);
+        setToken(idToken);
+        await completeOnboarding({
+          company_name: input.company_name,
+          store_name: input.store_name,
+          name: input.name,
+        });
+        return { mfaRequired: true };
+      } finally {
+        authActionInFlightRef.current = false;
+      }
     }
 
     const response = await api.post('/auth/register-owner', input);

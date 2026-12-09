@@ -1,8 +1,35 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { sendPasswordResetEmail } from 'firebase/auth';
 import { useAuth } from '../context/AuthContext';
+import { auth, isFirebaseConfigured } from '../config/firebase';
 import { TotpMfaPanel } from '../components/TotpMfaPanel';
-import { Lock, Mail, ArrowRight, AlertCircle, ShieldCheck, Building2, Store } from 'lucide-react';
+import { Lock, Mail, ArrowRight, AlertCircle, CheckCircle2, ShieldCheck, Building2, Store } from 'lucide-react';
+
+const FIREBASE_ERROR_MESSAGES: Record<string, string> = {
+  'auth/invalid-credential':
+    'Email atau password salah. Jika akun Anda terdaftar dengan Google, silakan klik "Masuk dengan Google" atau atur password melalui "Lupa password?".',
+  'auth/wrong-password':
+    'Password salah. Jika akun Anda terdaftar dengan Google, silakan klik "Masuk dengan Google" atau atur password melalui "Lupa password?".',
+  'auth/user-not-found':
+    'Akun dengan email tersebut tidak ditemukan. Jika akun Anda terdaftar dengan Google, silakan klik "Masuk dengan Google" atau atur password melalui "Lupa password?".',
+  'auth/invalid-email': 'Format alamat email tidak valid. Periksa kembali email Anda.',
+  'auth/user-disabled': 'Akun ini telah dinonaktifkan. Hubungi administrator atau tim dukungan.',
+  'auth/too-many-requests': 'Terlalu banyak percobaan gagal. Silakan tunggu beberapa saat sebelum mencoba lagi.',
+  'auth/network-request-failed': 'Gagal terhubung ke jaringan. Periksa koneksi internet Anda dan coba lagi.',
+};
+
+function getAuthErrorMessage(err: any, fallback: string): string {
+  const apiMessage = err?.response?.data?.message;
+  if (apiMessage) return apiMessage;
+
+  const code = err?.code as string | undefined;
+  if (code && FIREBASE_ERROR_MESSAGES[code]) {
+    return FIREBASE_ERROR_MESSAGES[code];
+  }
+
+  return fallback;
+}
 
 export const LoginPage: React.FC = () => {
   const [email, setEmail] = useState('');
@@ -10,7 +37,9 @@ export const LoginPage: React.FC = () => {
   const [companyName, setCompanyName] = useState('');
   const [storeName, setStoreName] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [resetSuccess, setResetSuccess] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [resetLoading, setResetLoading] = useState(false);
   const [logoError, setLogoError] = useState(false);
 
   const { user, mfaRequired, needsOnboarding, loginWithEmail, loginWithGoogle, completeOnboarding } = useAuth();
@@ -19,6 +48,7 @@ export const LoginPage: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setResetSuccess(null);
     setLoading(true);
 
     try {
@@ -28,8 +58,7 @@ export const LoginPage: React.FC = () => {
       }
     } catch (err: any) {
       console.error('Login error:', err);
-      const msg = err.response?.data?.message || 'Kredensial tidak valid';
-      setError(msg);
+      setError(getAuthErrorMessage(err, 'Kredensial tidak valid'));
     } finally {
       setLoading(false);
     }
@@ -37,6 +66,7 @@ export const LoginPage: React.FC = () => {
 
   const handleGoogleLogin = async () => {
     setError(null);
+    setResetSuccess(null);
     setLoading(true);
     try {
       const result = await loginWithGoogle();
@@ -45,9 +75,34 @@ export const LoginPage: React.FC = () => {
       }
     } catch (err: any) {
       console.error('Google Sign-In error:', err);
-      setError(err.response?.data?.message || err.message || 'Gagal masuk dengan Google.');
+      setError(getAuthErrorMessage(err, err?.message || 'Gagal masuk dengan Google.'));
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleForgotPassword = async () => {
+    if (!isFirebaseConfigured) return;
+    setError(null);
+    setResetSuccess(null);
+
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) {
+      setError('Masukkan alamat email Anda terlebih dahulu untuk mengirim tautan reset password.');
+      return;
+    }
+
+    setResetLoading(true);
+    try {
+      await sendPasswordResetEmail(auth, trimmedEmail);
+      setResetSuccess(
+        `Tautan reset/atur password telah dikirim ke ${trimmedEmail}. Periksa kotak masuk atau folder spam Anda.`
+      );
+    } catch (err: any) {
+      console.error('Password reset error:', err);
+      setError(getAuthErrorMessage(err, 'Gagal mengirim email reset password.'));
+    } finally {
+      setResetLoading(false);
     }
   };
 
@@ -95,6 +150,13 @@ export const LoginPage: React.FC = () => {
             <div className="mb-5 p-3.5 rounded-xl bg-[#FEF2F2] border border-[#FECACA] flex items-start space-x-3 text-[#B91C1C] text-sm">
               <AlertCircle className="w-5 h-5 flex-shrink-0 mt-0.5" />
               <span>{error}</span>
+            </div>
+          )}
+
+          {resetSuccess && (
+            <div className="mb-5 p-3.5 rounded-xl bg-[#F0FDF4] border border-[#BBF7D0] flex items-start space-x-3 text-[#15803D] text-sm">
+              <CheckCircle2 className="w-5 h-5 flex-shrink-0 mt-0.5" />
+              <span>{resetSuccess}</span>
             </div>
           )}
 
@@ -164,7 +226,19 @@ export const LoginPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-[#18181B]">Password</label>
+                  <div className="flex items-center justify-between">
+                    <label className="block text-sm font-medium text-[#18181B]">Password</label>
+                    {isFirebaseConfigured && (
+                      <button
+                        type="button"
+                        onClick={handleForgotPassword}
+                        disabled={resetLoading || loading}
+                        className="text-xs font-medium text-[#15803D] hover:underline disabled:opacity-50"
+                      >
+                        {resetLoading ? 'Mengirim...' : 'Lupa password?'}
+                      </button>
+                    )}
+                  </div>
                   <div className="mt-1.5 relative rounded-xl">
                     <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#71717A]">
                       <Lock className="h-5 w-5" />
