@@ -184,7 +184,15 @@ export const StaffPage: React.FC = () => {
 
     setCreatingStaff(true);
     try {
-      const res = await api.post('/users', form);
+      const payload = {
+        name: form.name.trim(),
+        role: form.role,
+        store_id: form.store_id || undefined,
+        pin: form.pin.trim() || undefined,
+        email: form.email.trim() || undefined,
+        password: form.password || undefined,
+      };
+      const res = await api.post('/users', payload);
       if (res.data.success) {
         setMessage({ type: 'success', text: res.data.message });
         setShowAddModal(false);

@@ -88,24 +88,35 @@ export async function uploadMedia(input: UploadMediaInput): Promise<UploadMediaR
   const bucket = resolveBucket(validFolder);
   const objectPath = `${companyId}/${validFolder}/${objectName}`;
 
-  if (config.supabaseUrl && config.supabaseServiceRoleKey) {
-    const baseUrl = config.supabaseUrl.replace(/\/$/, '');
+  const supabaseUrl = (process.env.SUPABASE_URL || config.supabaseUrl || '').trim();
+  const supabaseServiceRoleKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || config.supabaseServiceRoleKey || '').trim();
+
+  if (supabaseUrl && supabaseServiceRoleKey) {
+    const baseUrl = supabaseUrl.replace(/\/$/, '');
     const uploadUrl = `${baseUrl}/storage/v1/object/${bucket}/${objectPath}`;
-    const uploadResp = await fetch(uploadUrl, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${config.supabaseServiceRoleKey}`,
-        'Content-Type': mime,
-        'x-upsert': 'true',
-      },
-      body: buffer,
-    });
+    let uploadResp: globalThis.Response;
+    try {
+      uploadResp = await fetch(uploadUrl, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${supabaseServiceRoleKey}`,
+          'Content-Type': mime,
+          'x-upsert': 'true',
+        },
+        body: buffer,
+      });
+    } catch (err: any) {
+      console.error('[MediaService] Supabase Storage network error:', err);
+      throw new MediaStorageError(
+        'Gagal menghubungi Supabase Storage. Periksa koneksi dan konfigurasi SUPABASE_URL.'
+      );
+    }
 
     if (!uploadResp.ok) {
-      const errText = await uploadResp.text();
+      const errText = await uploadResp.text().catch(() => '');
       console.error('[MediaService] Supabase Storage upload failed:', uploadResp.status, errText);
       throw new MediaStorageError(
-        'Gagal mengunggah gambar ke penyimpanan. Periksa konfigurasi Supabase Storage (bucket dan policy).'
+        `Gagal mengunggah gambar ke penyimpanan (${uploadResp.status}). Periksa konfigurasi Supabase Storage (bucket dan policy).`
       );
     }
 
