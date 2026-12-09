@@ -3,11 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_theme.dart';
 import '../providers/app_providers.dart';
+import 'onboarding_screen.dart';
 import 'pin_lock_screen.dart';
-import 'setup_mode_screen.dart';
 
-/// Splash: animated GIF loading screen, then either PIN lock (configured terminal)
-/// or mode selection (Solo UMKM vs Team Cashier) on first run (ADR-0004).
 class SplashScreen extends ConsumerStatefulWidget {
   const SplashScreen({super.key});
 
@@ -21,7 +19,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
   @override
   void initState() {
     super.initState();
-    _timer = Timer(const Duration(milliseconds: 900), _openNextScreen);
+    _timer = Timer(const Duration(milliseconds: 2200), _openNextScreen);
   }
 
   @override
@@ -35,7 +33,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
     final paired = ref.read(terminalIdentityProvider).isPaired;
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(
-        builder: (_) => paired ? const PinLockScreen() : const SetupModeScreen(),
+        builder: (_) => paired ? const PinLockScreen() : const OnboardingScreen(),
       ),
     );
   }

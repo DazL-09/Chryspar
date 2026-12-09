@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:chryspar_mobile/core/security/pin_security_service.dart';
 import 'package:chryspar_mobile/presentation/providers/app_providers.dart';
+import 'package:chryspar_mobile/presentation/screens/onboarding_screen.dart';
 import 'package:chryspar_mobile/presentation/screens/pin_lock_screen.dart';
 import 'package:chryspar_mobile/presentation/screens/setup_mode_screen.dart';
 import 'package:chryspar_mobile/presentation/screens/setup_pin_screen.dart';
@@ -22,12 +23,12 @@ Widget _app(Widget home, {Map<String, dynamic>? storeInfo, String? mode}) {
 }
 
 void main() {
-  testWidgets('[T-AUTH-UI-05] An unconfigured first run lands on SetupModeScreen', (tester) async {
+  testWidgets('[T-AUTH-UI-05] An unconfigured first run lands on OnboardingScreen after splash', (tester) async {
     await tester.pumpWidget(_app(const SplashScreen()));
-    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(milliseconds: 2300));
     await tester.pumpAndSettle();
 
-    expect(find.byType(SetupModeScreen), findsOneWidget);
+    expect(find.byType(OnboardingScreen), findsOneWidget);
     expect(find.byType(PinLockScreen), findsNothing);
   });
 
@@ -43,7 +44,7 @@ void main() {
         mode: PinSecurityService.modeTeam,
       ),
     );
-    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(milliseconds: 2300));
     await tester.pumpAndSettle();
 
     expect(find.byType(PinLockScreen), findsOneWidget);
@@ -62,7 +63,7 @@ void main() {
         mode: PinSecurityService.modeSolo,
       ),
     );
-    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(milliseconds: 2300));
     await tester.pumpAndSettle();
 
     expect(find.byType(PinLockScreen), findsOneWidget);
@@ -124,5 +125,18 @@ void main() {
     expect(find.byType(SignUpScreen), findsOneWidget);
     expect(find.text('Daftar Akun Kasir'), findsOneWidget);
     expect(find.text('Nama Bisnis'), findsNothing);
+  });
+
+  testWidgets('[T-AUTH-UI-11] OnboardingScreen steps through 4 slides or skips to SetupModeScreen', (tester) async {
+    await tester.pumpWidget(_app(const OnboardingScreen()));
+    expect(find.text('PERANGKAT BARU & LOGIN'), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.arrow_forward));
+    await tester.pumpAndSettle();
+    expect(find.text('BUKA SHIFT KASIR'), findsOneWidget);
+
+    await tester.tap(find.text('Lewati'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SetupModeScreen), findsOneWidget);
   });
 }
