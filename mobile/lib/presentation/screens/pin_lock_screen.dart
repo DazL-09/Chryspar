@@ -35,6 +35,9 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
     super.initState();
     _loadCashiers();
     _checkLockoutStatus();
+    if (ref.read(terminalIdentityProvider).isTeam) {
+      _refreshTeamStaff(silent: true);
+    }
   }
 
   Future<void> _loadCashiers() async {
@@ -133,15 +136,25 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
 
   Future<void> _verifyPin(String pin) async {
     final security = ref.read(pinSecurityProvider);
+    final identity = ref.read(terminalIdentityProvider);
 
-    final matchedCashier = await security.verifyPinOffline(
+    var matchedCashier = await security.verifyPinOffline(
       pin,
       cashierId: _selectedCashierId,
     );
 
+    if (matchedCashier == null && identity.isTeam && !_isLockedOut) {
+      final refreshed = await _refreshTeamStaff(silent: true);
+      if (refreshed) {
+        matchedCashier = await security.verifyPinOffline(
+          pin,
+          cashierId: _selectedCashierId,
+        );
+      }
+    }
+
     if (matchedCashier != null) {
       final deviceToken = await security.getDeviceToken();
-      final identity = ref.read(terminalIdentityProvider);
 
       ref.read(cashierProvider.notifier).setLoggedInCashier(
             id: matchedCashier['id'],
@@ -208,15 +221,17 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
 
   bool _refreshingStaff = false;
 
-  Future<void> _refreshTeamStaff() async {
+  Future<bool> _refreshTeamStaff({bool silent = false}) async {
     final identity = ref.read(terminalIdentityProvider);
     final storeId = identity.storeId;
-    if (storeId == null || storeId.isEmpty) return;
+    if (storeId == null || storeId.isEmpty) return false;
 
-    setState(() {
-      _refreshingStaff = true;
-      _errorMessage = null;
-    });
+    if (!silent) {
+      setState(() {
+        _refreshingStaff = true;
+        _errorMessage = null;
+      });
+    }
 
     try {
       final security = ref.read(pinSecurityProvider);
@@ -226,7 +241,8 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
       final fingerprint = await security.getOrCreateDeviceFingerprint();
 
       if (token == null || token.isEmpty) {
-        throw Exception('Token perangkat tidak ditemukan.');
+        if (!silent) throw Exception('Token perangkat tidak ditemukan.');
+        return false;
       }
 
       final staffRes = await dio.get(
@@ -257,14 +273,22 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
           };
         }).toList();
         await security.saveCashiers(cashiers);
+        if (await security.isBanned() &&
+            cashiers.any((c) => c['is_banned'] != true && (c['failed_attempts'] ?? 0) == 0)) {
+          await security.resetFailedAttempts();
+          await _checkLockoutStatus();
+        }
         await _loadCashiers();
+        return true;
       }
+      return false;
     } catch (_) {
-      if (mounted) {
+      if (!silent && mounted) {
         setState(() => _errorMessage = 'Gagal memuat daftar staf dari server.');
       }
+      return false;
     } finally {
-      if (mounted) setState(() => _refreshingStaff = false);
+      if (!silent && mounted) setState(() => _refreshingStaff = false);
     }
   }
 
