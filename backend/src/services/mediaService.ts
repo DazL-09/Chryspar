@@ -99,6 +99,7 @@ export async function uploadMedia(input: UploadMediaInput): Promise<UploadMediaR
       uploadResp = await fetch(uploadUrl, {
         method: 'POST',
         headers: {
+          apikey: supabaseServiceRoleKey,
           Authorization: `Bearer ${supabaseServiceRoleKey}`,
           'Content-Type': mime,
           'x-upsert': 'true',
