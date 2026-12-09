@@ -1,187 +1,284 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../core/auth/roles.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/local/database.dart';
+import '../../services/json_backup_service.dart';
 import '../providers/app_providers.dart';
 import '../widgets/app_ui.dart';
-import 'account_screen.dart';
-import 'owner_analytics_screen.dart';
-import 'device_screen.dart';
-import 'pin_lock_screen.dart';
 import 'pair_device_screen.dart';
+import 'pin_lock_screen.dart';
+import 'setup_mode_screen.dart';
 import 'shift_modal.dart';
 import 'sync_status_sheet.dart';
 
-/// Settings hub: shift, sync queue and back-office entry points.
+/// Settings hub: shift, local JSON backup (Solo) or sync/pairing (Team), and lock screen.
 class MoreScreen extends ConsumerWidget {
   const MoreScreen({super.key});
+
+  Future<void> _exportJsonBackup(BuildContext context, WidgetRef ref, AppDatabase db) async {
+    try {
+      final storeInfo = await ref.read(pinSecurityProvider).getStoreInfo();
+      final jsonStr = await JsonBackupService().exportToJson(db, storeInfo: storeInfo);
+      final dir = await getTemporaryDirectory();
+      final stamp = DateTime.now().toIso8601String().replaceAll(':', '-').split('.').first;
+      final file = File('${dir.path}/chryspar_backup_$stamp.json');
+      await file.writeAsString(jsonStr);
+      await Share.shareXFiles(
+        [XFile(file.path)],
+        subject: 'Backup Chryspar Solo',
+      );
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal export backup: $e'), backgroundColor: AppTheme.danger),
+      );
+    }
+  }
+
+  Future<void> _importJsonBackup(BuildContext context, WidgetRef ref, AppDatabase db) async {
+    final controller = TextEditingController();
+    final raw = await showDialog<String>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        title: const Text('Restore Backup JSON'),
+        content: TextField(
+          controller: controller,
+          maxLines: 8,
+          decoration: const InputDecoration(
+            hintText: 'Tempel isi file JSON backup di sini...',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(controller.text.trim()),
+            child: const Text('Restore'),
+          ),
+        ],
+      ),
+    );
+    if (raw == null || raw.isEmpty) return;
+
+    try {
+      final counts = await JsonBackupService().importFromJson(db, raw);
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Restore selesai: ${counts['products']} produk, ${counts['orders']} order.',
+          ),
+          backgroundColor: AppTheme.success,
+        ),
+      );
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal restore JSON: $e'), backgroundColor: AppTheme.danger),
+      );
+    }
+  }
+
+  Future<void> _resetToSetupMode(BuildContext context, WidgetRef ref, AppDatabase db) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        title: const Text('Reset Mode Perangkat?'),
+        content: const Text(
+          'Semua data lokal di perangkat ini akan dihapus dan Anda akan kembali ke pemilihan mode Solo / Tim.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(false),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(true),
+            child: const Text('Reset'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
+    await ref.read(pinSecurityProvider).clearTerminalData();
+    await db.clearLocalSessionData();
+    ref.read(cashierProvider.notifier).logout();
+    await ref.read(terminalIdentityProvider.notifier).refresh();
+    if (!context.mounted) return;
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const SetupModeScreen()),
+      (route) => false,
+    );
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final cashier = ref.watch(cashierProvider);
     final identity = ref.watch(terminalIdentityProvider);
     final db = ref.watch(databaseProvider);
-    final isManager = isManagerRole(cashier.role);
 
     return StreamBuilder<List<SyncOutboxData>>(
       stream: (db.select(db.syncOutbox)..where((tbl) => tbl.status.equals('PENDING'))).watch(),
       builder: (context, snapshot) {
         final queued = snapshot.data?.length ?? 0;
 
-        return ListView(
-          padding: EdgeInsets.zero,
-          children: [
-            Stack(
-              children: [
-                Container(
-                  height: 160,
-                  decoration: const BoxDecoration(color: AppTheme.ink),
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
-                  alignment: Alignment.topRight,
-                  child: Text('More', style: AppTheme.pageTitle.copyWith(color: Colors.white)),
-                ),
-                Positioned(
-                  top: 80,
-                  left: 0,
-                  right: 0,
-                  child: Center(
-                    child: Container(
-                      width: 160,
-                      height: 160,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: AppTheme.ink,
-                        border: Border.all(color: AppTheme.canvas, width: 3),
-                      ),
-                      child: const Icon(Icons.person_outline, size: 48, color: AppTheme.inkSubtle),
+        return SingleChildScrollView(
+          child: Stack(
+            children: [
+              Column(
+                children: [
+                  Container(
+                    height: 160,
+                    decoration: const BoxDecoration(color: AppTheme.ink),
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+                    alignment: Alignment.topRight,
+                    child: Text('More', style: AppTheme.pageTitle.copyWith(color: Colors.white)),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(16, 96, 16, 24),
+                    decoration: const BoxDecoration(
+                      color: AppTheme.canvas,
+                      borderRadius: BorderRadius.vertical(top: Radius.circular(AppTheme.radiusSheet)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Column(
+                          children: [
+                            Text(
+                              cashier.name ?? 'Kasir',
+                              textAlign: TextAlign.center,
+                              style: AppTheme.pageTitle,
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '${identity.isSolo ? 'Solo Lokal' : 'Tim Kasir'} · ${identity.outletLabel}',
+                              textAlign: TextAlign.center,
+                              style: AppTheme.meta,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 20),
+                        Text('Shift & Cash', style: AppTheme.sectionTitle),
+                        const SizedBox(height: 10),
+                        ListCard(
+                          children: [
+                            _MenuRow(
+                              icon: Icons.point_of_sale_outlined,
+                              label: 'Close Shift (Blind Count)',
+                              onTap: () => showDialog(
+                                context: context,
+                                builder: (_) => const ShiftModal(isOpening: false),
+                              ),
+                            ),
+                            _MenuRow(
+                              icon: Icons.lock_open_outlined,
+                              label: 'Open Register',
+                              onTap: () => showDialog(
+                                context: context,
+                                builder: (_) => const ShiftModal(isOpening: true),
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (identity.isSolo) ...[
+                          const SizedBox(height: 20),
+                          Text('Backup Lokal (JSON)', style: AppTheme.sectionTitle),
+                          const SizedBox(height: 10),
+                          ListCard(
+                            children: [
+                              _MenuRow(
+                                icon: Icons.upload_file_outlined,
+                                label: 'Export Backup JSON',
+                                onTap: () => _exportJsonBackup(context, ref, db),
+                              ),
+                              _MenuRow(
+                                icon: Icons.restore_page_outlined,
+                                label: 'Restore Backup JSON',
+                                onTap: () => _importJsonBackup(context, ref, db),
+                              ),
+                            ],
+                          ),
+                        ] else ...[
+                          const SizedBox(height: 20),
+                          Text('Hardware & Sync', style: AppTheme.sectionTitle),
+                          const SizedBox(height: 10),
+                          ListCard(
+                            children: [
+                              _MenuRow(
+                                icon: Icons.sync_disabled_outlined,
+                                label: 'Offline Sync Queue',
+                                trailing: queued == 0
+                                    ? const StatusPill(label: 'Synced', tone: PillTone.success)
+                                    : StatusPill(label: '$queued Queued', tone: PillTone.warn),
+                                onTap: () => showModalBottomSheet(
+                                  context: context,
+                                  builder: (_) => const SyncStatusSheet(),
+                                ),
+                              ),
+                              _MenuRow(
+                                icon: Icons.qr_code_scanner_outlined,
+                                label: 'Pasang Ulang Perangkat',
+                                onTap: () => Navigator.of(context).push(
+                                  MaterialPageRoute(builder: (_) => const PairDeviceScreen()),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                        const SizedBox(height: 20),
+                        Text('Sesi & Mode', style: AppTheme.sectionTitle),
+                        const SizedBox(height: 10),
+                        ListCard(
+                          children: [
+                            _MenuRow(
+                              icon: Icons.lock_outline,
+                              label: 'Lock Screen',
+                              onTap: () {
+                                ref.read(cashierProvider.notifier).logout();
+                                Navigator.of(context).pushAndRemoveUntil(
+                                  MaterialPageRoute(builder: (_) => const PinLockScreen()),
+                                  (route) => false,
+                                );
+                              },
+                            ),
+                            _MenuRow(
+                              icon: Icons.swap_horiz,
+                              label: 'Ganti Mode Setup (Solo / Tim)',
+                              onTap: () => _resetToSetupMode(context, ref, db),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
                   ),
+                ],
+              ),
+              Positioned(
+                top: 80,
+                left: 0,
+                right: 0,
+                child: Center(
+                  child: Container(
+                    width: 160,
+                    height: 160,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: AppTheme.ink,
+                      border: Border.all(color: AppTheme.canvas, width: 3),
+                    ),
+                    child: const Icon(Icons.person_outline, size: 48, color: AppTheme.inkSubtle),
+                  ),
                 ),
-              ],
-            ),
-            Container(
-              padding: const EdgeInsets.fromLTRB(16, 96, 16, 24),
-                decoration: const BoxDecoration(
-                  color: AppTheme.canvas,
-                  borderRadius: BorderRadius.vertical(top: Radius.circular(AppTheme.radiusSheet)),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    GestureDetector(
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute(builder: (_) => const AccountScreen()),
-                      ),
-                      child: Column(
-                        children: [
-                          Text(
-                            cashier.name ?? 'Kasir',
-                            textAlign: TextAlign.center,
-                            style: AppTheme.pageTitle,
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            '${cashier.role ?? 'CASHIER'} · ${identity.outletLabel}',
-                            textAlign: TextAlign.center,
-                            style: AppTheme.meta,
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    Text('Shift & Cash', style: AppTheme.sectionTitle),
-                    const SizedBox(height: 10),
-                    ListCard(
-                      children: [
-                        _MenuRow(
-                          icon: Icons.point_of_sale_outlined,
-                          label: 'Close Shift (Blind Count)',
-                          onTap: () => showDialog(
-                            context: context,
-                            builder: (_) => const ShiftModal(isOpening: false),
-                          ),
-                        ),
-                        _MenuRow(
-                          icon: Icons.lock_open_outlined,
-                          label: 'Open Register',
-                          onTap: () => showDialog(
-                            context: context,
-                            builder: (_) => const ShiftModal(isOpening: true),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 20),
-                    Text('Hardware & Sync', style: AppTheme.sectionTitle),
-                    const SizedBox(height: 10),
-                    ListCard(
-                      children: [
-                        _MenuRow(
-                          icon: Icons.sync_disabled_outlined,
-                          label: 'Offline Sync Queue',
-                          trailing: queued == 0
-                              ? const StatusPill(label: 'Synced', tone: PillTone.success)
-                              : StatusPill(label: '$queued Queued', tone: PillTone.warn),
-                          onTap: () => showModalBottomSheet(
-                            context: context,
-                            builder: (_) => const SyncStatusSheet(),
-                          ),
-                        ),
-                      ],
-                    ),
-                    if (isManager) ...[
-                      const SizedBox(height: 20),
-                      Text('Back-Office', style: AppTheme.sectionTitle),
-                      const SizedBox(height: 10),
-                      ListCard(
-                        children: [
-                          _MenuRow(
-                            icon: Icons.bar_chart_outlined,
-                            label: 'Owner Dashboard',
-                            onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute(builder: (_) => const OwnerAnalyticsScreen()),
-                            ),
-                          ),
-                          _MenuRow(
-                            icon: Icons.qr_code_scanner_outlined,
-                            label: 'Pasang Ulang Perangkat',
-                            onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute(builder: (_) => const PairDeviceScreen()),
-                            ),
-                          ),
-                          _MenuRow(
-                            icon: Icons.devices_other_outlined,
-                            label: 'Perangkat & Outlet',
-                            onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute(builder: (_) => const DeviceScreen()),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                    const SizedBox(height: 20),
-                    Text('Sesi', style: AppTheme.sectionTitle),
-                    const SizedBox(height: 10),
-                    ListCard(
-                      children: [
-                        _MenuRow(
-                          icon: Icons.lock_outline,
-                          label: 'Lock Screen',
-                          onTap: () {
-                            ref.read(cashierProvider.notifier).logout();
-                            Navigator.of(context).pushAndRemoveUntil(
-                              MaterialPageRoute(builder: (_) => const PinLockScreen()),
-                              (route) => false,
-                            );
-                          },
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-            ),
-          ],
+              ),
+            ],
+          ),
         );
       },
     );

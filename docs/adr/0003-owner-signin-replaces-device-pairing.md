@@ -1,7 +1,9 @@
 ---
-status: accepted
+status: superseded by ADR-0004
 ---
 # Owner Sign-In Replaces the Pairing Ceremony, and Logout Keeps the Outlet Bound
+
+> **Superseded:** Replaced by [ADR-0004](0004-mobile-solo-local-and-team-pair-only.md) and [ADR-0003 (Cashier Pairing)](0003-cashier-pairing-code-and-pin-escalation.md). Mobile no longer hosts Owner/Manager Firebase sign-in or TOTP MFA.
 
 ## Context
 

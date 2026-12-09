@@ -4,8 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/security/pin_security_service.dart';
 import 'core/theme/app_theme.dart';
 import 'presentation/providers/app_providers.dart';
-import 'presentation/screens/pin_lock_screen.dart';
-import 'presentation/screens/sign_in_screen.dart';
+import 'presentation/screens/splash_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -18,10 +17,12 @@ Future<void> main() async {
   // even with nobody signed in (ADR-0003).
   final pinSecurity = PinSecurityService();
   Map<String, dynamic>? cachedStoreInfo;
+  String? cachedAppMode;
   try {
     cachedStoreInfo = await pinSecurity.getStoreInfo();
+    cachedAppMode = await pinSecurity.getAppMode();
   } catch (_) {
-    // Secure storage unavailable in local dev: the terminal starts unpaired.
+    // Secure storage unavailable in local dev: the terminal starts unconfigured.
   }
 
   runApp(
@@ -29,6 +30,7 @@ Future<void> main() async {
       overrides: [
         pinSecurityProvider.overrideWithValue(pinSecurity),
         initialStoreInfoProvider.overrideWithValue(cachedStoreInfo),
+        initialAppModeProvider.overrideWithValue(cachedAppMode),
       ],
       child: const ChrysparMobileApp(),
     ),
@@ -42,12 +44,11 @@ class ChrysparMobileApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // Keep connectivity-aware SyncWorker active across app lifecycle
     ref.watch(syncWorkerProvider);
-    final paired = ref.watch(terminalIdentityProvider).isPaired;
     return MaterialApp(
-      title: 'Chryspar Mobile POS',
+      title: 'Chryspar',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
-      home: paired ? const PinLockScreen() : const SignInScreen(),
+      home: const SplashScreen(),
     );
   }
 }

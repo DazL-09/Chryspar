@@ -17,6 +17,9 @@ class PinSecurityService {
   static const String _keyDeviceFingerprint = 'chryspar_device_fingerprint';
   static const String _keyServerUrl = 'chryspar_server_url';
   static const String _keyStoreInfo = 'chryspar_store_info';
+  static const String _keyAppMode = 'chryspar_app_mode';
+  static const String modeSolo = 'solo';
+  static const String modeTeam = 'team';
   static const int maxFailedAttempts = 3;
   static const int maxCooldownsBeforeBan = 2;
   static const Duration lockoutDuration = Duration(minutes: 15);
@@ -93,6 +96,56 @@ class PinSecurityService {
     } catch (_) {
       return null;
     }
+  }
+
+  /// Persist operating mode: [modeSolo] (local-only) or [modeTeam] (paired to Web CMS).
+  Future<void> saveAppMode(String mode) async {
+    await _write(_keyAppMode, mode);
+  }
+
+  Future<String?> getAppMode() async {
+    return await _read(_keyAppMode);
+  }
+
+  /// Hash a 6-digit POS PIN with BCrypt for local offline verification.
+  String hashPin(String pin) {
+    return BCrypt.hashpw(pin, BCrypt.gensalt());
+  }
+
+  /// Configure a 100% local-only Solo UMKM store and owner PIN (ADR-0004).
+  Future<void> setupSoloStore({
+    required String storeName,
+    required String ownerName,
+    required String pin,
+  }) async {
+    final trimmedStore = storeName.trim();
+    final trimmedOwner = ownerName.trim();
+    const storeId = 'solo-store';
+    const companyId = 'solo-company';
+
+    await saveAppMode(modeSolo);
+    await saveStoreInfo({
+      'id': storeId,
+      'name': trimmedStore,
+      'company_id': companyId,
+      'company_name': trimmedStore,
+    });
+    await saveCashiers([
+      {
+        'id': 'solo-owner',
+        'name': trimmedOwner,
+        'role': 'CASHIER',
+        'pin_hash': hashPin(pin),
+        'failed_attempts': 0,
+        'cooldown_count': 0,
+        'locked_until': null,
+        'is_banned': false,
+        'store_id': storeId,
+        'store_name': trimmedStore,
+        'company_name': trimmedStore,
+      },
+    ]);
+    await resetFailedAttempts();
   }
 
   /// Save active cashiers list securely for offline verification (ADR-008)

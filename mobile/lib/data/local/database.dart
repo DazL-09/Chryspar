@@ -155,4 +155,66 @@ class AppDatabase extends _$AppDatabase {
       await delete(localCategories).go();
     });
   }
+
+  /// Solo UMKM local category upsert (ADR-0004).
+  Future<void> upsertLocalCategory({
+    required String id,
+    required String name,
+  }) async {
+    await into(localCategories).insertOnConflictUpdate(
+      LocalCategoriesCompanion.insert(
+        id: id,
+        name: name.trim(),
+        updatedAt: Value(DateTime.now()),
+      ),
+    );
+  }
+
+  /// Solo UMKM local product create/update (ADR-0004).
+  Future<void> upsertLocalProduct({
+    required String id,
+    required String name,
+    String? barcode,
+    required int sellingPrice,
+    String? categoryName,
+    required int currentStock,
+  }) async {
+    final trimmedBarcode = (barcode ?? '').trim();
+    final trimmedCategory = (categoryName ?? '').trim();
+    await into(localProducts).insertOnConflictUpdate(
+      LocalProductsCompanion.insert(
+        id: id,
+        name: name.trim(),
+        barcode: Value(trimmedBarcode.isEmpty ? null : trimmedBarcode),
+        sellingPrice: BigInt.from(sellingPrice),
+        categoryName: Value(trimmedCategory.isEmpty ? null : trimmedCategory),
+        currentStock: Value(currentStock < 0 ? 0 : currentStock),
+        isActive: const Value(true),
+      ),
+    );
+  }
+
+  /// Soft-delete a local product in Solo UMKM mode.
+  Future<void> deactivateLocalProduct(String productId) async {
+    await (update(localProducts)..where((t) => t.id.equals(productId))).write(
+      const LocalProductsCompanion(isActive: Value(false)),
+    );
+  }
+
+  /// Adjust local stock atomically in Solo UMKM mode.
+  Future<void> adjustLocalStock({
+    required String productId,
+    required int delta,
+  }) async {
+    await transaction(() async {
+      final product = await (select(localProducts)
+            ..where((t) => t.id.equals(productId)))
+          .getSingleOrNull();
+      if (product == null) return;
+      final next = product.currentStock + delta;
+      await (update(localProducts)..where((t) => t.id.equals(productId))).write(
+        LocalProductsCompanion(currentStock: Value(next < 0 ? 0 : next)),
+      );
+    });
+  }
 }

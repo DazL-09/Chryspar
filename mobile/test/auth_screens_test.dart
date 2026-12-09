@@ -4,46 +4,31 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:chryspar_mobile/core/security/pin_security_service.dart';
 import 'package:chryspar_mobile/presentation/providers/app_providers.dart';
 import 'package:chryspar_mobile/presentation/screens/pin_lock_screen.dart';
-import 'package:chryspar_mobile/presentation/screens/sign_in_screen.dart';
+import 'package:chryspar_mobile/presentation/screens/setup_mode_screen.dart';
 import 'package:chryspar_mobile/presentation/screens/splash_screen.dart';
 
-Widget _app(Widget home, {Map<String, dynamic>? storeInfo}) {
+Widget _app(Widget home, {Map<String, dynamic>? storeInfo, String? mode}) {
   return ProviderScope(
     overrides: [
       pinSecurityProvider.overrideWithValue(PinSecurityService(inMemory: <String, String>{})),
       initialStoreInfoProvider.overrideWithValue(storeInfo),
+      initialAppModeProvider.overrideWithValue(mode),
     ],
     child: MaterialApp(home: home),
   );
 }
 
 void main() {
-  testWidgets('[T-AUTH-UI-04] Sign in validates before touching Firebase', (tester) async {
-    await tester.pumpWidget(_app(const SignInScreen()));
-
-    await tester.tap(find.widgetWithText(ElevatedButton, 'Masuk'));
-    await tester.pump();
-
-    expect(find.text('Email dan password wajib diisi.'), findsOneWidget);
-
-    await tester.enterText(find.widgetWithText(TextField, 'Email'), 'bukan-email');
-    await tester.enterText(find.widgetWithText(TextField, 'Password'), 'rahasia123');
-    await tester.tap(find.widgetWithText(ElevatedButton, 'Masuk'));
-    await tester.pump();
-
-    expect(find.text('Format email tidak valid.'), findsOneWidget);
-  });
-
-  testWidgets('[T-AUTH-UI-05] An unpaired first run lands on sign-in', (tester) async {
+  testWidgets('[T-AUTH-UI-05] An unconfigured first run lands on SetupModeScreen', (tester) async {
     await tester.pumpWidget(_app(const SplashScreen()));
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
 
-    expect(find.byType(SignInScreen), findsOneWidget);
+    expect(find.byType(SetupModeScreen), findsOneWidget);
     expect(find.byType(PinLockScreen), findsNothing);
   });
 
-  testWidgets('[T-AUTH-UI-07] A paired terminal still lands on the PIN lock', (tester) async {
+  testWidgets('[T-AUTH-UI-07] A paired team terminal still lands on the PIN lock', (tester) async {
     await tester.pumpWidget(
       _app(
         const SplashScreen(),
@@ -52,6 +37,7 @@ void main() {
           'name': 'Outlet Dago',
           'company_name': 'Kopi Dago',
         },
+        mode: PinSecurityService.modeTeam,
       ),
     );
     await tester.pump(const Duration(seconds: 1));
@@ -59,5 +45,24 @@ void main() {
 
     expect(find.byType(PinLockScreen), findsOneWidget);
     expect(find.text('Outlet Dago · Device Bound'), findsOneWidget);
+  });
+
+  testWidgets('[T-AUTH-UI-08] A configured solo terminal lands on the PIN lock with Solo Lokal badge', (tester) async {
+    await tester.pumpWidget(
+      _app(
+        const SplashScreen(),
+        storeInfo: {
+          'id': 'solo-store',
+          'name': 'Warung Maju',
+          'company_name': 'Warung Maju',
+        },
+        mode: PinSecurityService.modeSolo,
+      ),
+    );
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(PinLockScreen), findsOneWidget);
+    expect(find.text('Warung Maju · Solo Lokal'), findsOneWidget);
   });
 }

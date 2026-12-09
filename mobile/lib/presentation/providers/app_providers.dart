@@ -23,40 +23,53 @@ final pinSecurityProvider = Provider<PinSecurityService>((ref) {
 /// Store info read from secure storage in main(), before the first frame.
 final initialStoreInfoProvider = Provider<Map<String, dynamic>?>((ref) => null);
 
+/// Operating mode ('solo' | 'team') read from secure storage before the first frame.
+final initialAppModeProvider = Provider<String?>((ref) => null);
+
 /// Outlet/company identity of this terminal. It survives sign-out and restarts
 /// because it comes from persisted store info, never from the signed-in cashier.
 class TerminalIdentity {
   final String? storeId;
   final String? storeName;
   final String? companyName;
+  final String? mode;
 
-  const TerminalIdentity({this.storeId, this.storeName, this.companyName});
+  const TerminalIdentity({this.storeId, this.storeName, this.companyName, this.mode});
 
-  factory TerminalIdentity.fromStoreInfo(Map<String, dynamic>? info) {
+  factory TerminalIdentity.fromStoreInfo(Map<String, dynamic>? info, {String? mode}) {
     return TerminalIdentity(
       storeId: info?['id'] as String?,
       storeName: info?['name'] as String?,
       companyName: info?['company_name'] as String?,
+      mode: mode,
     );
   }
 
   bool get isPaired => (storeName ?? '').isNotEmpty;
 
-  /// Honest label for a terminal that has no pairing yet.
-  String get outletLabel => isPaired ? storeName! : 'Terminal belum dipairing';
+  bool get isSolo => mode == PinSecurityService.modeSolo;
+
+  bool get isTeam => isPaired && !isSolo;
+
+  /// Honest label for a terminal that has not been configured yet.
+  String get outletLabel => isPaired ? storeName! : 'Terminal belum diatur';
 
   String get companyLabel => (companyName ?? '').isNotEmpty ? companyName! : '-';
 }
 
 class TerminalIdentityNotifier extends Notifier<TerminalIdentity> {
   @override
-  TerminalIdentity build() =>
-      TerminalIdentity.fromStoreInfo(ref.read(initialStoreInfoProvider));
+  TerminalIdentity build() => TerminalIdentity.fromStoreInfo(
+        ref.read(initialStoreInfoProvider),
+        mode: ref.read(initialAppModeProvider),
+      );
 
-  /// Re-reads persisted store info after a pairing, without touching the session.
+  /// Re-reads persisted store info and mode after setup or pairing.
   Future<void> refresh() async {
-    final info = await ref.read(pinSecurityProvider).getStoreInfo();
-    state = TerminalIdentity.fromStoreInfo(info);
+    final security = ref.read(pinSecurityProvider);
+    final info = await security.getStoreInfo();
+    final mode = await security.getAppMode();
+    state = TerminalIdentity.fromStoreInfo(info, mode: mode);
   }
 }
 

@@ -8,6 +8,7 @@ import '../providers/app_providers.dart';
 import '../widgets/app_ui.dart';
 import 'pos_shell.dart';
 import 'pair_device_screen.dart';
+import 'setup_mode_screen.dart';
 
 class PinLockScreen extends ConsumerStatefulWidget {
   const PinLockScreen({super.key});
@@ -203,9 +204,12 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
     }
   }
 
-  void _openPairDevice() {
+  void _openSetupOrPair() {
+    final isSolo = ref.read(terminalIdentityProvider).isSolo;
     Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const PairDeviceScreen()),
+      MaterialPageRoute(
+        builder: (_) => isSolo ? const SetupModeScreen() : const PairDeviceScreen(),
+      ),
     );
   }
 
@@ -227,15 +231,18 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
                   Row(
                     children: [
                       IconButton(
-                        onPressed: _openPairDevice,
-                        tooltip: 'Pairing Ulang Perangkat',
-                        icon: const Icon(Icons.qr_code_scanner_outlined, color: Colors.white),
+                        onPressed: _openSetupOrPair,
+                        tooltip: identity.isSolo ? 'Ganti Mode Setup' : 'Pairing Ulang Perangkat',
+                        icon: Icon(
+                          identity.isSolo ? Icons.swap_horiz : Icons.qr_code_scanner_outlined,
+                          color: Colors.white,
+                        ),
                       ),
                       Expanded(
                         child: Center(
                           child: StatusPill(
                             label: identity.isPaired
-                                ? '${identity.outletLabel} · Device Bound'
+                                ? '${identity.outletLabel} · ${identity.isSolo ? 'Solo Lokal' : 'Device Bound'}'
                                 : identity.outletLabel,
                             tone: identity.isPaired ? PillTone.success : PillTone.warn,
                           ),
@@ -350,9 +357,9 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
                       style: AppTheme.meta.copyWith(color: AppTheme.inkMuted),
                     ),
                     TextButton(
-                      onPressed: _openPairDevice,
+                      onPressed: _openSetupOrPair,
                       child: Text(
-                        'PAIRING ULANG PERANGKAT',
+                        identity.isSolo ? 'GANTI MODE SETUP' : 'PAIRING ULANG PERANGKAT',
                         style: AppTheme.label.copyWith(
                           color: AppTheme.ink,
                           decoration: TextDecoration.underline,

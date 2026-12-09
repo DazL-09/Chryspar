@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import '../../core/constants/api_constants.dart';
+import '../../core/security/pin_security_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../providers/app_providers.dart';
 import '../widgets/auth_ui.dart';
@@ -161,6 +162,7 @@ class _PairDeviceScreenState extends ConsumerState<PairDeviceScreen> {
 
       await security.clearTenantData();
       await database.clearLocalSessionData();
+      await security.saveAppMode(PinSecurityService.modeTeam);
       await security.saveDeviceToken(deviceToken);
       await security.saveServerUrl(serverUrl);
       await security.saveStoreInfo({

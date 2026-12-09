@@ -2,7 +2,7 @@
 
 > Synthesized from `docs/` and sharpened via `/grill-with-docs`.
 > - Domain terms: [GLOSSARY.md](GLOSSARY.md)
-> - Decisions: [ADR-0001](docs/adr/0001-firebase-auth-express-gateway.md), [ADR-0002](docs/adr/0002-append-only-ledger-needs-review.md), [ADR-0003](docs/adr/0003-cashier-pairing-code-and-pin-escalation.md)
+> - Decisions: [ADR-0001](docs/adr/0001-firebase-auth-express-gateway.md), [ADR-0002](docs/adr/0002-append-only-ledger-needs-review.md), [ADR-0003](docs/adr/0003-cashier-pairing-code-and-pin-escalation.md), [ADR-0004](docs/adr/0004-mobile-solo-local-and-team-pair-only.md)
 > - Source docs:
 >   - [Project Planning & System Design](docs/Chryspar%20_%20%20PROJECT%20PLANNING%20AND%20SYSTEM%20DESIGN.md)
 >   - [Development Environment Setup](docs/Chryspar%20_%20%20DEVELOPMENT%20ENVIRONMENT%20SETUP.md)
@@ -35,9 +35,9 @@
 
 | Role | Platforms | Auth Method | Capabilities |
 | :--- | :--- | :--- | :--- |
-| **OWNER** | Web CMS, Mobile | Firebase Auth (Email/Password or Native Google Sign-In) + mandatory **TOTP MFA** | Full access: company/store onboarding, CRUD products & categories, restock & stock adjustments, void orders, blind-shift variance review, staff/device management, P&L & `needs_review` reports. |
-| **MANAGER** | Web CMS, Mobile | Firebase Auth + mandatory **TOTP MFA** (optional PIN for POS) | Store-level management, device binding, restock/adjustments, anomaly (`needs_review`) review, shift oversight. |
-| **CASHIER** | Mobile POS | **Offline 6-digit PIN** (Argon2id hash cached on bound device) | Open shift (initial cash), barcode scan & cart checkout (Cash / static QRIS), PDF/WhatsApp receipt sharing, blind close shift (actual physical cash). |
+| **OWNER** | Web CMS (or Mobile Solo Local-Only) | Web CMS: Firebase Auth (Email/Password or Google) + mandatory **TOTP MFA**. Mobile Solo: **Local 6-digit PIN** (no cloud/Firebase). | Web CMS: full company/store onboarding, CRUD products & categories, restock & stock adjustments, void orders, blind-shift variance review, staff/device management, P&L & `needs_review` reports. Mobile Solo: local POS + local Product/Category/Stock CRUD + JSON backup/restore. |
+| **MANAGER** | Web CMS | Firebase Auth + mandatory **TOTP MFA** | Store-level management, device pairing codes, restock/adjustments, anomaly (`needs_review`) review, shift oversight. |
+| **CASHIER** | Mobile POS (Team Pair-Only) | **Offline 6-digit PIN** (Argon2id hash cached on paired device) | Open shift (initial cash), barcode scan & cart checkout (Cash / static QRIS), PDF/WhatsApp receipt sharing, blind close shift (actual physical cash). |
 
 ---
 
@@ -112,14 +112,15 @@
 1. **Password Policy (OWASP V2.1):** Minimum 12 characters (or >= 8 with breached-password check). Passwords never stored in global state, logs, or plaintext local storage.
 2. **Owner/Manager MFA (OWASP V2.7/V2.8):** Firebase Email/Password or Native Google Sign-In (Android Credential Manager, no external browser redirect) + mandatory **TOTP MFA** before accessing management routes.
 3. **Custom Claims & Supabase RLS:** Backend (`firebase-admin`) injects `companyId`, `storeId`, and `role` into Firebase Custom Claims. Client calls `user.getIdToken(true)` after onboarding/role change. PostgreSQL RLS extracts `companyId` via `public.current_company_id()` as defense-in-depth.
-4. **Device Binding & Offline Cashier PIN ([ADR-0003](docs/adr/0003-cashier-pairing-code-and-pin-escalation.md)):**
-   - Owner/Manager generates a single-use **6-digit / QR Pairing Code** (15-min TTL) in Web CMS (`POST /api/v1/devices/pairing-codes`).
-   - Mobile POS pairs via `POST /api/v1/devices/pair` (code + `X-Device-Fingerprint`) without Owner login on the Cashier device, receiving a scoped **Device Token** (`devices.device_token_hash`, revoked immediately if `devices.is_active = false`).
-   - All active Store staff (`OWNER`, `MANAGER`, `CASHIER` with PIN) + Argon2id `pin_hash` sync to `flutter_secure_storage` / SQLCipher; Mobile UI automatically adapts to the unlocked user's `role` from DB (no separate "Masuk sebagai Owner" flow).
+4. **Mobile Modes, Device Binding & Offline PIN ([ADR-0003](docs/adr/0003-cashier-pairing-code-and-pin-escalation.md), [ADR-0004](docs/adr/0004-mobile-solo-local-and-team-pair-only.md)):**
+   - **First-Run Mode Selection (`SetupModeScreen`):** Unconfigured Mobile POS chooses **Solo UMKM (Local-Only)** or **Team Cashier (Pair-Only)**. Mobile does not host Owner/Manager Firebase Sign-In, Sign-Up, TOTP MFA, or Back-Office Reports.
+   - **Solo UMKM (Local-Only):** Enters Store Name, Owner Name, and a 6-digit local PIN (no Firebase, no cloud sync). Products, Categories, Stock adjustments, Cash Shifts, and Orders live in local Drift SQLite with **JSON Export/Import backup** in `MoreScreen`.
+   - **Team Cashier (Pair-Only):** Owner/Manager generates a single-use **6-digit / QR Pairing Code** (15-min TTL) in Web CMS (`POST /api/v1/devices/pairing-codes`). Mobile POS pairs via `POST /api/v1/devices/pair` (code + `X-Device-Fingerprint`) without Email/Google sign-up or sign-in, receiving a scoped **Device Token** (`devices.device_token_hash`, revoked immediately if `devices.is_active = false`).
+   - All active Store Cashiers + Argon2id `pin_hash` sync to `flutter_secure_storage`; Inventory stays view-only in Team mode.
    - **3-Strike Escalation:** 3 consecutive failed PIN attempts trigger a **15-minute cooldown** (`failed_attempts`, `locked_until`, `cooldown_count`). Exceeding 2 cooldowns (`cooldown_count >= 2` + 3 failures) sets **`is_banned = true`** until Owner resets PIN / unlocks in Web CMS (`StaffPage`). Successful PIN login resets `failed_attempts` and `cooldown_count` to `0`.
-5. **Sign-Out vs. Re-Pairing:**
-   - Sign-out (`POST /api/v1/auth/logout`, `FirebaseAuth.signOut()`, `GoogleSignIn.signOut()`) clears the owner session only: the cached Firebase ID token and the in-memory cashier state. The device fingerprint/registration, store info, cached cashier PIN hashes, catalog, shifts, orders and `sync_outbox` all survive, so the PIN lock keeps authenticating and the outlet label survives a restart. Sync waits for the next owner sign-in because no valid token remains.
-   - Tenant data is discarded only when an owner moves the terminal to another outlet from the mobile **Perangkat & Outlet** screen: after `POST /api/v1/devices/bind` succeeds, cached cashiers, store info, catalog, shifts, orders and `sync_outbox` are cleared and the new outlet's staff and catalog are downloaded.
+5. **Re-Pairing / Reset:**
+   - Locking the POS screen returns to `PinLockScreen` without clearing Store data, cached PIN hashes, catalog, shifts, orders, or `sync_outbox`.
+   - Switching Store or resetting mode from `MoreScreen` clears local tenant data and returns to `PairDeviceScreen` or `SetupModeScreen`.
 6. **Generic Error Messages:** Login errors return generic copy (e.g., `"Kredensial tidak valid"`) to prevent user enumeration; API errors never expose SQL/stack traces.
 
 ---
