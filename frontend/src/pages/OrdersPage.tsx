@@ -301,7 +301,7 @@ export const OrdersPage: React.FC = () => {
       )}
 
       {/* Money Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
           <p className="text-xs font-semibold uppercase text-slate-500">Total Penjualan (Filter Ini)</p>
           {loading ? (

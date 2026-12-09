@@ -163,19 +163,19 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMob
 
   return (
     <>
-      {/* Tablet & Desktop Sidebar */}
+      {/* Desktop Sticky Sidebar (lg: 1024px+) */}
       <aside
         className={cn(
-          'hidden md:flex bg-[#18181B] text-[#F9FAFB] flex-col flex-shrink-0 min-h-screen md:border-r md:border-[#27272A] transition-all duration-200',
+          'hidden lg:flex lg:sticky lg:top-0 lg:h-screen bg-[#18181B] text-[#F9FAFB] flex-col flex-shrink-0 border-r border-[#27272A] transition-all duration-200',
           collapsed ? 'w-16' : 'w-64'
         )}
       >
         {renderNavContent(collapsed, false)}
       </aside>
 
-      {/* Mobile Drawer Sidebar */}
+      {/* Mobile & Tablet Drawer Sidebar (< 1024px) */}
       {mobileOpen && (
-        <div className="fixed inset-0 z-50 md:hidden flex">
+        <div className="fixed inset-0 z-50 lg:hidden flex">
           <div
             className="fixed inset-0 bg-black/50 backdrop-blur-[1px]"
             onClick={onCloseMobile}

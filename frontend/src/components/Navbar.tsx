@@ -36,7 +36,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu }) => {
             type="button"
             onClick={onOpenMobileMenu}
             aria-label="Buka menu navigasi"
-            className="md:hidden p-2 -ml-1 rounded-xl text-[#18181B] hover:bg-[#F4F4F5] transition-colors flex-shrink-0"
+            className="lg:hidden p-2 -ml-1 rounded-xl text-[#18181B] hover:bg-[#F4F4F5] transition-colors flex-shrink-0"
           >
             <Menu className="w-5 h-5" />
           </button>

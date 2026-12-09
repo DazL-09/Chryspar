@@ -702,7 +702,7 @@ export const ProductPage: React.FC = () => {
                   {table.getHeaderGroups().map((headerGroup) => (
                     <tr key={headerGroup.id}>
                       {headerGroup.headers.map((header) => (
-                        <th key={header.id} className="px-6 py-3.5 whitespace-nowrap">
+                        <th key={header.id} className="md:px-4 lg:px-6 py-3.5 whitespace-nowrap">
                           {header.isPlaceholder
                             ? null
                             : flexRender(header.column.columnDef.header, header.getContext())}
@@ -750,7 +750,7 @@ export const ProductPage: React.FC = () => {
                     table.getRowModel().rows.map((row) => (
                       <tr key={row.id} className="hover:bg-[#F9FAFB] transition-colors">
                         {row.getVisibleCells().map((cell) => (
-                          <td key={cell.id} className="px-6 py-4">
+                          <td key={cell.id} className="md:px-4 lg:px-6 py-4">
                             {flexRender(cell.column.columnDef.cell, cell.getContext())}
                           </td>
                         ))}
