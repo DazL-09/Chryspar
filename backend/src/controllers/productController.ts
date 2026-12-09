@@ -4,36 +4,59 @@ import { applyMovingAverageRestock, recordStockAdjustment } from '../services/in
 import { MediaStorageError, MediaValidationError, uploadMedia } from '../services/mediaService';
 import { toAbsoluteMediaUrl } from '../utils/mediaUrl';
 
+const PRODUCT_SORTS: Record<string, string> = {
+  name_asc: 'p.name ASC',
+  name_desc: 'p.name DESC',
+  price_asc: 'p.selling_price ASC',
+  price_desc: 'p.selling_price DESC',
+  stock_asc: 'current_stock ASC',
+  stock_desc: 'current_stock DESC',
+  created_asc: 'p.created_at ASC',
+  created_desc: 'p.created_at DESC',
+};
+
+const PRODUCT_STOCK_FILTERS = new Set(['all', 'low', 'out', 'ok']);
+
+function isValidDateParam(value: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}/.test(value) && !isNaN(Date.parse(value));
+}
+
 export async function getProducts(req: Request, res: Response): Promise<void> {
   const companyId = req.user!.companyId;
   const storeId = (req.query.store_id as string) || req.user!.storeId;
   const search = ((req.query.search as string) || '').trim().toLowerCase();
-  const categoryId = req.query.category_id as string;
+  const categoryId = (req.query.category_id as string) || '';
   const updatedSince = (req.query.updated_since as string | undefined)?.trim();
+  const fromDate = ((req.query.from as string) || '').trim();
+  const toDate = ((req.query.to as string) || '').trim();
+  const stockStatus = (((req.query.stock_status as string) || 'all').trim().toLowerCase());
+  const sortKey = (((req.query.sort as string) || 'name_asc').trim());
+  const page = Math.max(1, parseInt((req.query.page as string) || '1', 10) || 1);
+  const pageSize = Math.min(100, Math.max(1, parseInt((req.query.page_size as string) || '20', 10) || 20));
+  const shouldPaginate = !updatedSince && (req.query.page !== undefined || req.query.page_size !== undefined);
 
   if (updatedSince && isNaN(Date.parse(updatedSince))) {
     res.status(400).json({ success: false, message: 'Parameter updated_since tidak valid (gunakan ISO-8601)' });
     return;
   }
+  if (fromDate && !isValidDateParam(fromDate)) {
+    res.status(400).json({ success: false, message: 'Parameter from tidak valid (gunakan YYYY-MM-DD)' });
+    return;
+  }
+  if (toDate && !isValidDateParam(toDate)) {
+    res.status(400).json({ success: false, message: 'Parameter to tidak valid (gunakan YYYY-MM-DD)' });
+    return;
+  }
+  if (!PRODUCT_STOCK_FILTERS.has(stockStatus)) {
+    res.status(400).json({ success: false, message: 'Parameter stock_status tidak valid' });
+    return;
+  }
+  if (!PRODUCT_SORTS[sortKey]) {
+    res.status(400).json({ success: false, message: 'Parameter sort tidak valid' });
+    return;
+  }
 
   try {
-    let queryText = `
-      SELECT p.id, p.company_id, p.category_id, c.name AS category_name,
-             p.barcode, p.name, p.description, p.selling_price::text AS selling_price,
-             p.min_stock, p.image_url, p.is_active, p.created_at, p.updated_at,
-             COALESCE(psc.average_cost::text, '0') AS average_cost,
-             COALESCE((
-               SELECT SUM(il.quantity)
-               FROM inventory_ledger il
-               WHERE il.product_id = p.id
-               ${storeId ? 'AND il.store_id = $2' : ''}
-             ), 0) AS current_stock
-      FROM products p
-      LEFT JOIN categories c ON c.id = p.category_id
-      LEFT JOIN product_store_costs psc ON psc.product_id = p.id ${storeId ? 'AND psc.store_id = $2' : ''}
-      WHERE p.company_id = $1
-    `;
-
     const params: any[] = [companyId];
     let paramIndex = 2;
 
@@ -42,27 +65,88 @@ export async function getProducts(req: Request, res: Response): Promise<void> {
       paramIndex = 3;
     }
 
+    const stockExpr = `COALESCE((
+      SELECT SUM(il.quantity)
+      FROM inventory_ledger il
+      WHERE il.product_id = p.id
+      ${storeId ? 'AND il.store_id = $2' : ''}
+    ), 0)`;
+
+    const conditions: string[] = ['p.company_id = $1'];
+
     if (updatedSince) {
-      queryText += ` AND p.updated_at >= $${paramIndex}`;
+      conditions.push(`p.updated_at >= $${paramIndex}`);
       params.push(new Date(updatedSince).toISOString());
       paramIndex++;
     } else {
-      queryText += ` AND p.is_active = true`;
+      conditions.push('p.is_active = true');
     }
 
     if (search) {
-      queryText += ` AND (LOWER(p.name) LIKE $${paramIndex} OR LOWER(p.barcode) LIKE $${paramIndex})`;
+      conditions.push(`(LOWER(p.name) LIKE $${paramIndex} OR LOWER(p.barcode) LIKE $${paramIndex})`);
       params.push(`%${search}%`);
       paramIndex++;
     }
 
     if (categoryId) {
-      queryText += ` AND p.category_id = $${paramIndex}`;
+      conditions.push(`p.category_id = $${paramIndex}`);
       params.push(categoryId);
       paramIndex++;
     }
 
-    queryText += ` ORDER BY p.name ASC`;
+    if (fromDate) {
+      conditions.push(`p.created_at >= $${paramIndex}::date`);
+      params.push(fromDate);
+      paramIndex++;
+    }
+
+    if (toDate) {
+      conditions.push(`p.created_at < ($${paramIndex}::date + INTERVAL '1 day')`);
+      params.push(toDate);
+      paramIndex++;
+    }
+
+    if (stockStatus === 'low') {
+      conditions.push(`${stockExpr} <= p.min_stock`);
+    } else if (stockStatus === 'out') {
+      conditions.push(`${stockExpr} <= 0`);
+    } else if (stockStatus === 'ok') {
+      conditions.push(`${stockExpr} > p.min_stock`);
+    }
+
+    const fromWhere = `
+      FROM products p
+      LEFT JOIN categories c ON c.id = p.category_id
+      LEFT JOIN product_store_costs psc ON psc.product_id = p.id ${storeId ? 'AND psc.store_id = $2' : ''}
+      WHERE ${conditions.join(' AND ')}
+    `;
+
+    let queryText = `
+      SELECT p.id, p.company_id, p.category_id, c.name AS category_name,
+             p.barcode, p.name, p.description, p.selling_price::text AS selling_price,
+             p.min_stock, p.image_url, p.is_active, p.created_at, p.updated_at,
+             COALESCE(psc.average_cost::text, '0') AS average_cost,
+             ${stockExpr} AS current_stock
+      ${fromWhere}
+      ORDER BY ${PRODUCT_SORTS[sortKey]}
+    `;
+
+    const filterParams = [...params];
+    let meta: { total: number; page: number; page_size: number; total_pages: number } | undefined;
+
+    if (shouldPaginate) {
+      queryText += ` LIMIT $${paramIndex} OFFSET $${paramIndex + 1}`;
+      params.push(pageSize, (page - 1) * pageSize);
+
+      const countRes = await pool.query(`SELECT COUNT(*)::int AS total ${fromWhere}`, filterParams);
+      const total = parseInt(countRes.rows[0]?.total ?? '0', 10);
+      meta = {
+        total,
+        page,
+        page_size: pageSize,
+        total_pages: Math.max(1, Math.ceil(total / pageSize)),
+      };
+    }
 
     const result = await pool.query(queryText, params);
 
@@ -74,6 +158,7 @@ export async function getProducts(req: Request, res: Response): Promise<void> {
         average_cost: parseInt(row.average_cost, 10),
         current_stock: parseInt(row.current_stock, 10),
       })),
+      ...(meta ? { meta } : {}),
     });
   } catch (error: any) {
     console.error('[ProductController.getProducts] Error:', error);

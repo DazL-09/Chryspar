@@ -1,10 +1,20 @@
 import React, { useState, useEffect } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  createColumnHelper,
+  flexRender,
+  getCoreRowModel,
+  useReactTable,
+} from '@tanstack/react-table';
+import { parseAsInteger, parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs';
+import { format } from 'date-fns';
 import api from '../api/client';
-import { cachedGet } from '../api/cache';
 import { resolveMediaUrl } from '../lib/media';
 import { useAuth } from '../context/AuthContext';
 import { Skeleton } from '@/components/ui/skeleton';
 import { LoadingButton } from '@/components/ui/loading-button';
+import { Select } from '@/components/ui/select';
+import { DateRangePicker, type DateRange } from '@/components/ui/date-range-picker';
 import {
   Package,
   Plus,
@@ -40,13 +50,145 @@ interface Category {
   name: string;
 }
 
+const PAGE_SIZE = 20;
+
+const STOCK_FILTERS = ['all', 'low', 'out'] as const;
+const SORT_OPTIONS = ['name_asc', 'name_desc', 'price_asc', 'price_desc', 'stock_asc', 'stock_desc', 'created_desc'] as const;
+
+const productColumnHelper = createColumnHelper<Product>();
+
+interface ProductListResponse {
+  data: Product[];
+  success: boolean;
+  message?: string;
+  meta?: { total: number; page: number; page_size: number; total_pages: number };
+}
+
 export const ProductPage: React.FC = () => {
   const { store } = useAuth();
-  const [products, setProducts] = useState<Product[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState('');
+  const queryClient = useQueryClient();
+
+  const [filters, setFilters] = useQueryStates(
+    {
+      q: parseAsString.withDefault(''),
+      category: parseAsString.withDefault(''),
+      stock: parseAsStringLiteral(STOCK_FILTERS).withDefault('all'),
+      from: parseAsString.withDefault(''),
+      to: parseAsString.withDefault(''),
+      sort: parseAsStringLiteral(SORT_OPTIONS).withDefault('name_asc'),
+      page: parseAsInteger.withDefault(1),
+    },
+    { history: 'push' }
+  );
+
+  const [searchInput, setSearchInput] = useState(filters.q);
+
+  // Debounce the search box into the URL so every keystroke does not refetch.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (searchInput !== filters.q) {
+        setFilters({ q: searchInput || null, page: 1 });
+      }
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [searchInput, filters.q, setFilters]);
+
+  // Keep the box in sync when the URL changes (back/forward, reset).
+  useEffect(() => {
+    setSearchInput(filters.q);
+  }, [filters.q]);
+
+  const productQuery = useQuery({
+    queryKey: [
+      'products',
+      store?.id ?? null,
+      filters.q,
+      filters.category,
+      filters.stock,
+      filters.from,
+      filters.to,
+      filters.sort,
+      filters.page,
+    ],
+    queryFn: async () => {
+      const params: Record<string, string | number> = {
+        page: filters.page,
+        page_size: PAGE_SIZE,
+        sort: filters.sort,
+        stock_status: filters.stock,
+      };
+      if (filters.q) params.search = filters.q;
+      if (filters.category) params.category_id = filters.category;
+      if (filters.from) params.from = filters.from;
+      if (filters.to) params.to = filters.to;
+      if (store?.id) params.store_id = store.id;
+
+      const res = await api.get<ProductListResponse>('/products', { params });
+      if (!res.data?.success) {
+        throw new Error(res.data?.message || 'Gagal mengambil data produk');
+      }
+      return res.data;
+    },
+  });
+
+  const categoriesQuery = useQuery({
+    queryKey: ['categories'],
+    queryFn: async () => {
+      const res = await api.get<{ success: boolean; data: Category[] }>('/categories');
+      return res.data?.data ?? [];
+    },
+  });
+
+  const products = productQuery.data?.data ?? [];
+  const meta = productQuery.data?.meta;
+  const categories = categoriesQuery.data ?? [];
+  const loading = productQuery.isLoading;
+
+  // If a filter shrinks the result set below the current page, snap back.
+  useEffect(() => {
+    if (meta && filters.page > meta.total_pages) {
+      setFilters({ page: meta.total_pages });
+    }
+  }, [meta, filters.page, setFilters]);
+
+  const refreshProducts = () => {
+    queryClient.invalidateQueries({ queryKey: ['products'] });
+    queryClient.invalidateQueries({ queryKey: ['categories'] });
+  };
+
+  const resetFilters = () => {
+    setSearchInput('');
+    setFilters({
+      q: null,
+      category: null,
+      stock: 'all',
+      from: null,
+      to: null,
+      sort: 'name_asc',
+      page: 1,
+    });
+  };
+
+  const dateRange: DateRange = {
+    from: filters.from ? new Date(`${filters.from}T00:00:00`) : undefined,
+    to: filters.to ? new Date(`${filters.to}T00:00:00`) : undefined,
+  };
+
+  const handleDateRangeChange = (range: DateRange) => {
+    setFilters({
+      from: range.from ? format(range.from, 'yyyy-MM-dd') : null,
+      to: range.to ? format(range.to, 'yyyy-MM-dd') : null,
+      page: 1,
+    });
+  };
+
+  const hasActiveFilters =
+    Boolean(filters.q) ||
+    Boolean(filters.category) ||
+    filters.stock !== 'all' ||
+    Boolean(filters.from) ||
+    Boolean(filters.to) ||
+    filters.sort !== 'name_asc';
 
   // Modals state
   const [showAddModal, setShowAddModal] = useState(false);
@@ -78,44 +220,6 @@ export const ProductPage: React.FC = () => {
   });
 
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-
-  const fetchProducts = async () => {
-    try {
-      const params: Record<string, string> = {};
-      if (search) params.search = search;
-      if (selectedCategory) params.category_id = selectedCategory;
-      if (store?.id) params.store_id = store.id;
-
-      await cachedGet<Product[]>(
-        '/products',
-        (data) => {
-          setProducts(data);
-          setLoading(false);
-        },
-        { params }
-      );
-    } catch (err: any) {
-      console.error('Error fetching products:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const fetchCategories = async () => {
-    try {
-      await cachedGet<Category[]>('/categories', (data) => {
-        setCategories(data);
-      });
-    } catch (err) {
-      console.error('Error fetching categories:', err);
-    }
-  };
-
-  useEffect(() => {
-    setLoading(true);
-    fetchProducts();
-    fetchCategories();
-  }, [search, selectedCategory, store?.id]);
 
   const handleOpenAdd = () => {
     setForm({
@@ -208,7 +312,7 @@ export const ProductPage: React.FC = () => {
       if (res.data.success) {
         setMessage({ type: 'success', text: 'Produk SKU berhasil ditambahkan.' });
         setShowAddModal(false);
-        fetchProducts();
+        refreshProducts();
       }
     } catch (err: any) {
       setMessage({ type: 'error', text: err.response?.data?.message || 'Gagal menambahkan produk.' });
@@ -237,7 +341,7 @@ export const ProductPage: React.FC = () => {
       if (res.data.success) {
         setMessage({ type: 'success', text: 'Produk berhasil diperbarui.' });
         setShowEditModal(false);
-        fetchProducts();
+        refreshProducts();
       }
     } catch (err: any) {
       setMessage({ type: 'error', text: err.response?.data?.message || 'Gagal memperbarui produk.' });
@@ -257,7 +361,7 @@ export const ProductPage: React.FC = () => {
       const res = await api.delete(`/products/${p.id}`);
       if (res.data.success) {
         setMessage({ type: 'success', text: res.data.message });
-        fetchProducts();
+        refreshProducts();
       }
     } catch (err: any) {
       setMessage({ type: 'error', text: err.response?.data?.message || 'Gagal menghapus produk.' });
@@ -283,7 +387,7 @@ export const ProductPage: React.FC = () => {
       if (res.data.success) {
         setMessage({ type: 'success', text: 'Restock berhasil. HPP Moving Average telah diperbarui.' });
         setShowRestockModal(false);
-        fetchProducts();
+        refreshProducts();
       }
     } catch (err: any) {
       setMessage({ type: 'error', text: err.response?.data?.message || 'Gagal melakukan restock.' });
@@ -299,6 +403,118 @@ export const ProductPage: React.FC = () => {
       minimumFractionDigits: 0,
     }).format(val);
   };
+
+  const columns = [
+    productColumnHelper.accessor('name', {
+      header: 'Produk',
+      cell: ({ row }) => {
+        const p = row.original;
+        return (
+          <div className="flex items-center space-x-3">
+            {p.image_url ? (
+              <img
+                src={resolveMediaUrl(p.image_url)}
+                alt={p.name}
+                className="w-10 h-10 rounded-xl object-cover border border-[#E5E7EB] flex-shrink-0"
+              />
+            ) : (
+              <div className="w-10 h-10 rounded-xl bg-[#F0FDF4] border border-[#BBF7D0] flex items-center justify-center flex-shrink-0">
+                <Package className="w-5 h-5 text-[#15803D]" />
+              </div>
+            )}
+            <div>
+              <div className="font-semibold text-[#18181B]">{p.name}</div>
+              <div className="text-xs text-[#71717A] mt-0.5 tabular-nums">Barcode: {p.barcode || '—'}</div>
+            </div>
+          </div>
+        );
+      },
+    }),
+    productColumnHelper.accessor('category_name', {
+      header: 'Kategori',
+      cell: ({ getValue }) => (
+        <span className="inline-block px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#F4F4F5] text-[#18181B] border border-[#E5E7EB]">
+          {getValue() || 'Tanpa Kategori'}
+        </span>
+      ),
+    }),
+    productColumnHelper.accessor('selling_price', {
+      header: 'Harga Jual',
+      cell: ({ getValue }) => (
+        <span className="font-semibold text-[#18181B] tabular-nums">{formatRupiah(getValue())}</span>
+      ),
+    }),
+    productColumnHelper.accessor('average_cost', {
+      header: 'HPP (Moving Avg)',
+      cell: ({ getValue }) => <span className="text-[#71717A] text-xs tabular-nums">{formatRupiah(getValue())}</span>,
+    }),
+    productColumnHelper.accessor('current_stock', {
+      header: 'Stok Real-Time',
+      cell: ({ row }) => {
+        const p = row.original;
+        const isLow = p.current_stock <= p.min_stock;
+        return (
+          <div className="flex items-center space-x-2 tabular-nums">
+            <span
+              className={`font-bold ${
+                p.current_stock <= 0 ? 'text-[#B91C1C]' : isLow ? 'text-[#B45309]' : 'text-[#15803D]'
+              }`}
+            >
+              {p.current_stock}
+            </span>
+            <span className="text-xs text-[#71717A]">/ min {p.min_stock}</span>
+            {isLow && (
+              <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-[#FFFBEB] text-[#B45309] border border-[#FDE68A]">
+                LOW
+              </span>
+            )}
+          </div>
+        );
+      },
+    }),
+    productColumnHelper.display({
+      id: 'actions',
+      header: () => <span className="block text-right">Aksi</span>,
+      cell: ({ row }) => {
+        const p = row.original;
+        return (
+          <div className="text-right space-x-1">
+            <button
+              onClick={() => handleOpenRestock(p)}
+              title="Restock Masuk"
+              disabled={deletingId !== null}
+              className="p-1.5 text-[#15803D] hover:bg-[#F0FDF4] rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <ArrowUpDown className="w-4 h-4" />
+            </button>
+            <button
+              onClick={() => handleOpenEdit(p)}
+              title="Edit Produk"
+              disabled={deletingId !== null}
+              className="p-1.5 text-[#18181B] hover:bg-[#F4F4F5] rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <Edit className="w-4 h-4" />
+            </button>
+            <LoadingButton
+              onClick={() => handleDeleteProduct(p)}
+              title="Hapus Produk (Soft Delete)"
+              loading={deletingId === p.id}
+              disabled={deletingId !== null}
+              className="p-1.5 text-[#B91C1C] hover:bg-[#FEF2F2] rounded-xl transition-colors"
+            >
+              {deletingId === p.id ? null : <Trash2 className="w-4 h-4" />}
+            </LoadingButton>
+          </div>
+        );
+      },
+    }),
+  ];
+
+  const table = useReactTable({
+    data: products,
+    columns,
+    getCoreRowModel: getCoreRowModel(),
+  });
 
   return (
     <div className="space-y-6">
@@ -343,172 +559,206 @@ export const ProductPage: React.FC = () => {
       )}
 
       {/* Filter and Search Bar */}
-      <div className="bg-white p-4 rounded-xl border border-[#E5E7EB] flex flex-col md:flex-row items-center gap-4">
-        <div className="relative flex-1 w-full">
-          <Search className="w-4 h-4 text-[#71717A] absolute left-3 top-3" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cari berdasarkan nama produk atau nomor barcode..."
-            className="w-full pl-9 pr-4 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B]"
-          />
-        </div>
-        <div className="w-full md:w-56">
-          <select
-            value={selectedCategory}
-            onChange={(e) => setSelectedCategory(e.target.value)}
-            className="w-full py-2 px-3 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B] bg-white"
+      <div className="bg-white p-4 rounded-xl border border-[#E5E7EB] space-y-3">
+        <div className="flex flex-col md:flex-row items-stretch md:items-center gap-3">
+          <div className="relative flex-1 min-w-0">
+            <Search className="w-4 h-4 text-[#71717A] absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder="Cari berdasarkan nama produk atau nomor barcode..."
+              className="w-full pl-9 pr-4 h-9 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B]/20"
+            />
+          </div>
+
+          <DateRangePicker value={dateRange} onChange={handleDateRangeChange} className="w-full md:w-auto" />
+
+          <div className="w-full md:w-44">
+            <Select
+              value={filters.category}
+              onChange={(e) => setFilters({ category: e.target.value || null, page: 1 })}
+              aria-label="Filter kategori"
+            >
+              <option value="">Semua Kategori</option>
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </Select>
+          </div>
+
+          <div className="w-full md:w-40">
+            <Select
+              value={filters.stock}
+              onChange={(e) =>
+                setFilters({ stock: e.target.value as (typeof STOCK_FILTERS)[number], page: 1 })
+              }
+              aria-label="Filter stok"
+            >
+              <option value="all">Semua Stok</option>
+              <option value="low">Stok Rendah</option>
+              <option value="out">Stok Habis</option>
+            </Select>
+          </div>
+
+          <div className="w-full md:w-44">
+            <Select
+              value={filters.sort}
+              onChange={(e) =>
+                setFilters({ sort: e.target.value as (typeof SORT_OPTIONS)[number], page: 1 })
+              }
+              aria-label="Urutkan produk"
+            >
+              <option value="name_asc">Nama (A–Z)</option>
+              <option value="name_desc">Nama (Z–A)</option>
+              <option value="price_asc">Harga Terendah</option>
+              <option value="price_desc">Harga Tertinggi</option>
+              <option value="stock_asc">Stok Terendah</option>
+              <option value="stock_desc">Stok Tertinggi</option>
+              <option value="created_desc">Terbaru</option>
+            </Select>
+          </div>
+
+          <button
+            onClick={() => productQuery.refetch()}
+            title="Refresh Data"
+            disabled={productQuery.isFetching}
+            className="p-2 h-9 border border-[#E5E7EB] rounded-xl hover:bg-[#F9FAFB] text-[#71717A] hover:text-[#18181B] transition-colors disabled:opacity-50"
           >
-            <option value="">Semua Kategori</option>
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
+            <RefreshCw className={`w-4 h-4 ${productQuery.isFetching ? 'animate-spin' : ''}`} />
+          </button>
         </div>
-        <button
-          onClick={fetchProducts}
-          title="Refresh Data"
-          className="p-2 border border-[#E5E7EB] rounded-xl hover:bg-[#F9FAFB] text-[#71717A] hover:text-[#18181B] transition-colors"
-        >
-          <RefreshCw className="w-4 h-4" />
-        </button>
+
+        {hasActiveFilters && (
+          <div className="flex items-center justify-between gap-3 text-xs text-[#71717A]">
+            <span>Filter aktif diterapkan pada daftar produk.</span>
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="font-semibold text-[#18181B] hover:underline"
+            >
+              Reset filter
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Table */}
       <div className="bg-white rounded-xl border border-[#E5E7EB] overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-[#E5E7EB] text-left text-sm">
-            <thead className="bg-[#F9FAFB] text-[#71717A] font-semibold uppercase text-xs tracking-wider">
-              <tr>
-                <th className="px-6 py-3.5">Produk</th>
-                <th className="px-6 py-3.5">Kategori</th>
-                <th className="px-6 py-3.5">Harga Jual</th>
-                <th className="px-6 py-3.5">HPP (Moving Avg)</th>
-                <th className="px-6 py-3.5">Stok Real-Time</th>
-                <th className="px-6 py-3.5 text-right">Aksi</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#E5E7EB]">
-              {loading ? (
-                Array.from({ length: 6 }).map((_, idx) => (
-                  <tr key={idx}>
-                    <td className="px-6 py-4">
-                      <div className="flex items-center space-x-3">
-                        <Skeleton className="w-10 h-10 rounded-xl" />
-                        <div className="space-y-2">
-                          <Skeleton className="h-4 w-36" />
-                          <Skeleton className="h-3 w-24" />
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-6 py-4"><Skeleton className="h-4 w-24" /></td>
-                    <td className="px-6 py-4"><Skeleton className="h-4 w-24" /></td>
-                    <td className="px-6 py-4"><Skeleton className="h-4 w-24" /></td>
-                    <td className="px-6 py-4"><Skeleton className="h-5 w-16 rounded-full" /></td>
-                    <td className="px-6 py-4 text-right"><Skeleton className="h-4 w-20 ml-auto" /></td>
-                  </tr>
-                ))
-              ) : products.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="text-center py-12 text-[#71717A]">
-                    Belum ada produk yang cocok dengan pencarian atau kriteria Anda.
-                  </td>
-                </tr>
-              ) : (
-                products.map((p) => {
-                  const isLow = p.current_stock <= p.min_stock;
-                  return (
-                    <tr key={p.id} className="hover:bg-[#F9FAFB] transition-colors">
-                      <td className="px-6 py-4">
-                        <div className="flex items-center space-x-3">
-                          {p.image_url ? (
-                            <img
-                              src={resolveMediaUrl(p.image_url)}
-                              alt={p.name}
-                              className="w-10 h-10 rounded-xl object-cover border border-[#E5E7EB] flex-shrink-0"
-                            />
-                          ) : (
-                            <div className="w-10 h-10 rounded-xl bg-[#F0FDF4] border border-[#BBF7D0] flex items-center justify-center flex-shrink-0">
-                              <Package className="w-5 h-5 text-[#15803D]" />
-                            </div>
-                          )}
-                          <div>
-                            <div className="font-semibold text-[#18181B]">{p.name}</div>
-                            <div className="text-xs text-[#71717A] flex items-center space-x-2 mt-0.5 tabular-nums">
-                              <span>Barcode: {p.barcode || '—'}</span>
+        {productQuery.isError ? (
+          <div className="p-10 text-center space-y-3">
+            <AlertCircle className="w-8 h-8 text-[#B91C1C] mx-auto" />
+            <p className="text-sm font-semibold text-[#18181B]">Gagal memuat daftar produk.</p>
+            <p className="text-xs text-[#71717A]">
+              {(productQuery.error as Error)?.message || 'Terjadi kesalahan saat mengambil data.'}
+            </p>
+            <button
+              onClick={() => productQuery.refetch()}
+              className="inline-flex items-center px-3 py-1.5 text-xs font-semibold rounded-xl bg-[#18181B] text-white hover:bg-[#27272A]"
+            >
+              Coba lagi
+            </button>
+          </div>
+        ) : (
+          <>
+            <div className="overflow-x-auto">
+              <table className="min-w-full divide-y divide-[#E5E7EB] text-left text-sm">
+                <thead className="bg-[#F9FAFB] text-[#71717A] font-semibold uppercase text-xs tracking-wider">
+                  {table.getHeaderGroups().map((headerGroup) => (
+                    <tr key={headerGroup.id}>
+                      {headerGroup.headers.map((header) => (
+                        <th key={header.id} className="px-6 py-3.5 whitespace-nowrap">
+                          {header.isPlaceholder
+                            ? null
+                            : flexRender(header.column.columnDef.header, header.getContext())}
+                        </th>
+                      ))}
+                    </tr>
+                  ))}
+                </thead>
+                <tbody className="divide-y divide-[#E5E7EB]">
+                  {loading ? (
+                    Array.from({ length: 6 }).map((_, idx) => (
+                      <tr key={idx}>
+                        <td className="px-6 py-4">
+                          <div className="flex items-center space-x-3">
+                            <Skeleton className="w-10 h-10 rounded-xl" />
+                            <div className="space-y-2">
+                              <Skeleton className="h-4 w-36" />
+                              <Skeleton className="h-3 w-24" />
                             </div>
                           </div>
-                        </div>
-                      </td>
-                      <td className="px-6 py-4">
-                        <span className="inline-block px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#F4F4F5] text-[#18181B] border border-[#E5E7EB]">
-                          {p.category_name || 'Tanpa Kategori'}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4 font-semibold text-[#18181B] tabular-nums">
-                        {formatRupiah(p.selling_price)}
-                      </td>
-                      <td className="px-6 py-4 text-[#71717A] text-xs tabular-nums">
-                        {formatRupiah(p.average_cost)}
-                      </td>
-                      <td className="px-6 py-4">
-                        <div className="flex items-center space-x-2 tabular-nums">
-                          <span
-                            className={`font-bold ${
-                              p.current_stock <= 0
-                                ? 'text-[#B91C1C]'
-                                : isLow
-                                ? 'text-[#B45309]'
-                                : 'text-[#15803D]'
-                            }`}
+                        </td>
+                        <td className="px-6 py-4"><Skeleton className="h-4 w-24" /></td>
+                        <td className="px-6 py-4"><Skeleton className="h-4 w-24" /></td>
+                        <td className="px-6 py-4"><Skeleton className="h-4 w-24" /></td>
+                        <td className="px-6 py-4"><Skeleton className="h-5 w-16 rounded-full" /></td>
+                        <td className="px-6 py-4 text-right"><Skeleton className="h-4 w-20 ml-auto" /></td>
+                      </tr>
+                    ))
+                  ) : table.getRowModel().rows.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="text-center py-12 text-[#71717A]">
+                        <p className="text-sm">Belum ada produk yang cocok dengan pencarian atau kriteria Anda.</p>
+                        {hasActiveFilters && (
+                          <button
+                            type="button"
+                            onClick={resetFilters}
+                            className="mt-2 text-xs font-semibold text-[#18181B] hover:underline"
                           >
-                            {p.current_stock}
-                          </span>
-                          <span className="text-xs text-[#71717A]">/ min {p.min_stock}</span>
-                          {isLow && (
-                            <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-[#FFFBEB] text-[#B45309] border border-[#FDE68A]">
-                              LOW
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                      <td className="px-6 py-4 text-right space-x-1">
-                        <button
-                          onClick={() => handleOpenRestock(p)}
-                          title="Restock Masuk"
-                          disabled={deletingId !== null}
-                          className="p-1.5 text-[#15803D] hover:bg-[#F0FDF4] rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                        >
-                          <ArrowUpDown className="w-4 h-4" />
-                        </button>
-                        <button
-                          onClick={() => handleOpenEdit(p)}
-                          title="Edit Produk"
-                          disabled={deletingId !== null}
-                          className="p-1.5 text-[#18181B] hover:bg-[#F4F4F5] rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                        >
-                          <Edit className="w-4 h-4" />
-                        </button>
-                        <LoadingButton
-                          onClick={() => handleDeleteProduct(p)}
-                          title="Hapus Produk (Soft Delete)"
-                          loading={deletingId === p.id}
-                          disabled={deletingId !== null}
-                          className="p-1.5 text-[#B91C1C] hover:bg-[#FEF2F2] rounded-xl transition-colors"
-                        >
-                          {deletingId === p.id ? null : <Trash2 className="w-4 h-4" />}
-                        </LoadingButton>
+                            Reset filter
+                          </button>
+                        )}
                       </td>
                     </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
+                  ) : (
+                    table.getRowModel().rows.map((row) => (
+                      <tr key={row.id} className="hover:bg-[#F9FAFB] transition-colors">
+                        {row.getVisibleCells().map((cell) => (
+                          <td key={cell.id} className="px-6 py-4">
+                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                          </td>
+                        ))}
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            {meta && meta.total > 0 && (
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-[#E5E7EB] px-6 py-3 text-xs text-[#71717A]">
+                <span className="tabular-nums">
+                  Menampilkan {(meta.page - 1) * meta.page_size + 1}–
+                  {Math.min(meta.page * meta.page_size, meta.total)} dari {meta.total} produk
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setFilters({ page: Math.max(1, filters.page - 1) })}
+                    disabled={meta.page <= 1}
+                    className="px-3 py-1.5 rounded-xl border border-[#E5E7EB] font-semibold text-[#18181B] hover:bg-[#F9FAFB] disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    Sebelumnya
+                  </button>
+                  <span className="tabular-nums font-semibold text-[#18181B]">
+                    {meta.page} / {meta.total_pages}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setFilters({ page: Math.min(meta.total_pages, filters.page + 1) })}
+                    disabled={meta.page >= meta.total_pages}
+                    className="px-3 py-1.5 rounded-xl border border-[#E5E7EB] font-semibold text-[#18181B] hover:bg-[#F9FAFB] disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    Berikutnya
+                  </button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
       </div>
 
       {/* Modal Add Product */}
