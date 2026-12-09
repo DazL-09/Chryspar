@@ -1,8 +1,12 @@
 import React, { useState, useEffect } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { parseAsString, useQueryStates } from 'nuqs';
+import { format } from 'date-fns';
 import api from '../api/client';
 import { resolveMediaUrl } from '../lib/media';
-import { cachedGet } from '../api/cache';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Select } from '@/components/ui/select';
+import { DateRangePicker, type DateRange } from '@/components/ui/date-range-picker';
 import {
   ShoppingBag,
   Search,
@@ -37,10 +41,19 @@ interface OrderItem {
 }
 
 export const OrdersPage: React.FC = () => {
-  const [orders, setOrders] = useState<OrderItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
+  const queryClient = useQueryClient();
+
+  const [filters, setFilters] = useQueryStates(
+    {
+      q: parseAsString.withDefault(''),
+      status: parseAsString.withDefault(''),
+      from: parseAsString.withDefault(''),
+      to: parseAsString.withDefault(''),
+    },
+    { history: 'push' }
+  );
+
+  const [searchInput, setSearchInput] = useState(filters.q);
   const [selectedOrder, setSelectedOrder] = useState<any | null>(null);
   const [showDetailModal, setShowDetailModal] = useState(false);
   const [showVoidModal, setShowVoidModal] = useState(false);
@@ -49,34 +62,60 @@ export const OrdersPage: React.FC = () => {
   const [qrisPreviewUrl, setQrisPreviewUrl] = useState<string | null>(null);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-  const fetchOrders = async () => {
-    try {
-      const params: Record<string, string> = {};
-      if (search) params.search = search;
-      if (statusFilter) params.status = statusFilter;
-
-      await cachedGet<OrderItem[]>(
-        '/orders',
-        (data) => {
-          setOrders(data);
-          setLoading(false);
-        },
-        { params }
-      );
-    } catch (err: any) {
-      console.error('Error fetching orders:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (searchInput !== filters.q) {
+        setFilters({ q: searchInput || null });
+      }
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [searchInput, filters.q, setFilters]);
 
   useEffect(() => {
-    fetchOrders();
-  }, [statusFilter]);
+    setSearchInput(filters.q);
+  }, [filters.q]);
 
-  const handleSearchSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    fetchOrders();
+  const ordersQuery = useQuery({
+    queryKey: ['orders', filters.q, filters.status, filters.from, filters.to],
+    queryFn: async () => {
+      const params: Record<string, string> = {};
+      if (filters.q) params.search = filters.q;
+      if (filters.status) params.status = filters.status;
+      if (filters.from) params.from = `${filters.from}T00:00:00Z`;
+      if (filters.to) params.to = `${filters.to}T23:59:59Z`;
+
+      const res = await api.get<{ success: boolean; data: OrderItem[] }>('/orders', { params });
+      if (!res.data?.success) {
+        throw new Error('Gagal mengambil data pesanan');
+      }
+      return res.data.data;
+    },
+  });
+
+  const orders = ordersQuery.data ?? [];
+  const loading = ordersQuery.isLoading;
+
+  const dateRange: DateRange = {
+    from: filters.from ? new Date(`${filters.from}T00:00:00`) : undefined,
+    to: filters.to ? new Date(`${filters.to}T00:00:00`) : undefined,
+  };
+
+  const handleDateRangeChange = (range: DateRange) => {
+    setFilters({
+      from: range.from ? format(range.from, 'yyyy-MM-dd') : null,
+      to: range.to ? format(range.to, 'yyyy-MM-dd') : null,
+    });
+  };
+
+  const hasActiveFilters = Boolean(filters.q) || Boolean(filters.status) || Boolean(filters.from) || Boolean(filters.to);
+
+  const resetFilters = () => {
+    setSearchInput('');
+    setFilters({ q: null, status: null, from: null, to: null });
+  };
+
+  const refreshOrders = () => {
+    queryClient.invalidateQueries({ queryKey: ['orders'] });
   };
 
   const viewOrderDetail = async (order: OrderItem) => {
@@ -110,7 +149,9 @@ export const OrdersPage: React.FC = () => {
       if (res.data.success) {
         setMessage({ type: 'success', text: res.data.message });
         setShowVoidModal(false);
-        fetchOrders();
+        refreshOrders();
+        queryClient.invalidateQueries({ queryKey: ['reports'] });
+        queryClient.invalidateQueries({ queryKey: ['dashboard'] });
       }
     } catch (err: any) {
       setMessage({
@@ -145,11 +186,11 @@ export const OrdersPage: React.FC = () => {
           </p>
         </div>
         <button
-          onClick={fetchOrders}
-          disabled={loading}
-          className="inline-flex items-center px-3.5 py-2 border border-slate-300 rounded-lg shadow-sm text-sm font-medium text-slate-700 bg-white hover:bg-slate-50"
+          onClick={() => ordersQuery.refetch()}
+          disabled={ordersQuery.isFetching}
+          className="inline-flex items-center px-3.5 py-2 border border-slate-300 rounded-lg shadow-sm text-sm font-medium text-slate-700 bg-white hover:bg-slate-50 disabled:opacity-50"
         >
-          <RefreshCw className={`w-4 h-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
+          <RefreshCw className={`w-4 h-4 mr-2 ${ordersQuery.isFetching ? 'animate-spin' : ''}`} />
           Muat Ulang
         </button>
       </div>
@@ -181,30 +222,52 @@ export const OrdersPage: React.FC = () => {
       )}
 
       {/* Filter and Search Toolbar */}
-      <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-3">
-        <form onSubmit={handleSearchSubmit} className="flex-1 w-full sm:max-w-md relative">
-          <input
-            type="text"
-            placeholder="Cari nomor invoice (misal: INV/2026...)..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-9 pr-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
-          />
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-        </form>
+      <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+          <div className="flex-1 w-full relative min-w-0">
+            <input
+              type="text"
+              placeholder="Cari nomor invoice (misal: INV/2026...)..."
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              className="w-full pl-9 pr-4 h-9 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-slate-900/20"
+            />
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          </div>
 
-        <div className="flex items-center space-x-2 w-full sm:w-auto">
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="text-sm border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-          >
-            <option value="">Semua Status</option>
-            <option value="COMPLETED">Selesai (COMPLETED)</option>
-            <option value="VOIDED">Dibatalkan (VOIDED)</option>
-          </select>
+          <DateRangePicker value={dateRange} onChange={handleDateRangeChange} className="w-full sm:w-auto" />
+
+          <div className="w-full sm:w-48">
+            <Select
+              value={filters.status}
+              onChange={(e) => setFilters({ status: e.target.value || null })}
+              aria-label="Filter status pesanan"
+            >
+              <option value="">Semua Status</option>
+              <option value="COMPLETED">Selesai (COMPLETED)</option>
+              <option value="VOIDED">Dibatalkan (VOIDED)</option>
+            </Select>
+          </div>
         </div>
+
+        {hasActiveFilters && (
+          <div className="flex items-center justify-between gap-3 text-xs text-slate-500">
+            <span>Filter aktif diterapkan pada daftar pesanan.</span>
+            <button type="button" onClick={resetFilters} className="font-semibold text-slate-900 hover:underline">
+              Reset filter
+            </button>
+          </div>
+        )}
       </div>
+
+      {ordersQuery.isError && (
+        <div className="p-4 bg-[#FEF2F2] border border-[#FECACA] rounded-xl flex items-center justify-between gap-3 text-sm text-[#B91C1C]">
+          <span>Gagal memuat pesanan. {(ordersQuery.error as Error)?.message}</span>
+          <button onClick={() => ordersQuery.refetch()} className="font-semibold underline">
+            Coba lagi
+          </button>
+        </div>
+      )}
 
       {/* Orders Table */}
       <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">

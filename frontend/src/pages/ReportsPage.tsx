@@ -1,6 +1,11 @@
-import React, { useState, useEffect } from 'react';
-import { cachedGet } from '../api/cache';
+import React, { useMemo } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { parseAsString, useQueryStates } from 'nuqs';
+import { format, subDays } from 'date-fns';
+import api from '../api/client';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Select } from '@/components/ui/select';
+import { DateRangePicker, type DateRange } from '@/components/ui/date-range-picker';
 import {
   BarChart3,
   Calendar,
@@ -55,82 +60,79 @@ interface StoreItem {
 }
 
 export const ReportsPage: React.FC = () => {
-  const [data, setData] = useState<ReportData | null>(null);
-  const [stores, setStores] = useState<StoreItem[]>([]);
-  const [selectedStore, setSelectedStore] = useState<string>('');
-  const [dateRange, setDateRange] = useState<'today' | '7days' | '30days' | 'custom'>('today');
-  const [fromDate, setFromDate] = useState<string>('');
-  const [toDate, setToDate] = useState<string>('');
-  const [loading, setLoading] = useState<boolean>(true);
-  const [error, setError] = useState<string | null>(null);
+  const defaultFrom = useMemo(() => format(new Date(), 'yyyy-MM-dd'), []);
+  const defaultTo = useMemo(() => format(new Date(), 'yyyy-MM-dd'), []);
 
-  // Helper date calculators
-  const setQuickRange = (range: 'today' | '7days' | '30days') => {
-    setDateRange(range);
-    const now = new Date();
-    const to = now.toISOString().split('T')[0];
-    let from = to;
+  const [filters, setFilters] = useQueryStates(
+    {
+      store: parseAsString.withDefault(''),
+      from: parseAsString.withDefault(defaultFrom),
+      to: parseAsString.withDefault(defaultTo),
+    },
+    { history: 'push' }
+  );
 
-    if (range === '7days') {
-      const past = new Date();
-      past.setDate(past.getDate() - 7);
-      from = past.toISOString().split('T')[0];
-    } else if (range === '30days') {
-      const past = new Date();
-      past.setDate(past.getDate() - 30);
-      from = past.toISOString().split('T')[0];
-    }
+  const activePreset = useMemo(() => {
+    const today = format(new Date(), 'yyyy-MM-dd');
+    if (filters.from === today && filters.to === today) return 'today';
+    if (filters.from === format(subDays(new Date(), 7), 'yyyy-MM-dd') && filters.to === today) return '7days';
+    if (filters.from === format(subDays(new Date(), 30), 'yyyy-MM-dd') && filters.to === today) return '30days';
+    return 'custom';
+  }, [filters.from, filters.to]);
 
-    setFromDate(from);
-    setToDate(to);
-  };
-
-  useEffect(() => {
-    // Initialise default range to today
-    setQuickRange('today');
-
-    // Fetch stores for filter dropdown
-    const fetchStores = async () => {
-      try {
-        await cachedGet<StoreItem[]>('/stores', (storeList) => {
-          setStores(storeList);
-        });
-      } catch (err) {
-        console.error('Failed to load stores:', err);
-      }
-    };
-    fetchStores();
-  }, []);
-
-  const fetchReport = async () => {
-    try {
-      setError(null);
+  const reportQuery = useQuery({
+    queryKey: ['reports', 'summary', filters.store, filters.from, filters.to],
+    enabled: Boolean(filters.from && filters.to),
+    queryFn: async () => {
       const params: Record<string, string> = {};
-      if (selectedStore) params.store_id = selectedStore;
-      if (fromDate) params.from = `${fromDate}T00:00:00Z`;
-      if (toDate) params.to = `${toDate}T23:59:59Z`;
+      if (filters.store) params.store_id = filters.store;
+      if (filters.from) params.from = `${filters.from}T00:00:00Z`;
+      if (filters.to) params.to = `${filters.to}T23:59:59Z`;
 
-      await cachedGet<ReportData>(
-        '/reports/summary',
-        (summary) => {
-          setData(summary);
-          setLoading(false);
-        },
-        { params }
-      );
-    } catch (err: any) {
-      console.error('Failed to fetch report summary:', err);
-      setError(err.response?.data?.message || 'Terjadi kesalahan saat memuat laporan');
-    } finally {
-      setLoading(false);
-    }
+      const res = await api.get<{ success: boolean; data: ReportData; message?: string }>('/reports/summary', {
+        params,
+      });
+      if (!res.data?.success) {
+        throw new Error(res.data?.message || 'Terjadi kesalahan saat memuat laporan');
+      }
+      return res.data.data;
+    },
+  });
+
+  const storesQuery = useQuery({
+    queryKey: ['stores'],
+    queryFn: async () => {
+      const res = await api.get<{ success: boolean; data: StoreItem[] }>('/stores');
+      return res.data?.data ?? [];
+    },
+  });
+
+  const data = reportQuery.data ?? null;
+  const stores = storesQuery.data ?? [];
+  const loading = reportQuery.isLoading;
+  const error = reportQuery.isError
+    ? (reportQuery.error as Error)?.message || 'Terjadi kesalahan saat memuat laporan'
+    : null;
+
+  const setQuickRange = (range: 'today' | '7days' | '30days') => {
+    const today = format(new Date(), 'yyyy-MM-dd');
+    let from = today;
+    if (range === '7days') from = format(subDays(new Date(), 7), 'yyyy-MM-dd');
+    else if (range === '30days') from = format(subDays(new Date(), 30), 'yyyy-MM-dd');
+    setFilters({ from, to: today });
   };
 
-  useEffect(() => {
-    if (fromDate && toDate) {
-      fetchReport();
-    }
-  }, [fromDate, toDate, selectedStore]);
+  const dateRange: DateRange = {
+    from: filters.from ? new Date(`${filters.from}T00:00:00`) : undefined,
+    to: filters.to ? new Date(`${filters.to}T00:00:00`) : undefined,
+  };
+
+  const handleDateRangeChange = (range: DateRange) => {
+    setFilters({
+      from: range.from ? format(range.from, 'yyyy-MM-dd') : null,
+      to: range.to ? format(range.to, 'yyyy-MM-dd') : null,
+    });
+  };
 
   const formatCurrency = (val: number | string) => {
     const num = typeof val === 'string' ? parseFloat(val) : val;
@@ -155,11 +157,11 @@ export const ReportsPage: React.FC = () => {
           </p>
         </div>
         <button
-          onClick={fetchReport}
-          disabled={loading}
-          className="inline-flex items-center gap-2 px-4 py-2 bg-white border border-[#E5E7EB] text-[#18181B] rounded-xl hover:bg-[#F9FAFB] transition font-medium"
+          onClick={() => reportQuery.refetch()}
+          disabled={reportQuery.isFetching}
+          className="inline-flex items-center gap-2 px-4 py-2 bg-white border border-[#E5E7EB] text-[#18181B] rounded-xl hover:bg-[#F9FAFB] transition font-medium disabled:opacity-50"
         >
-          <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+          <RefreshCw className={`w-4 h-4 ${reportQuery.isFetching ? 'animate-spin' : ''}`} />
           Segarkan Data
         </button>
       </div>
@@ -174,7 +176,7 @@ export const ReportsPage: React.FC = () => {
           <button
             onClick={() => setQuickRange('today')}
             className={`px-3 py-1.5 text-xs font-semibold rounded-xl transition ${
-              dateRange === 'today'
+              activePreset === 'today'
                 ? 'bg-[#18181B] text-white'
                 : 'bg-[#F4F4F5] text-[#71717A] hover:text-[#18181B]'
             }`}
@@ -184,7 +186,7 @@ export const ReportsPage: React.FC = () => {
           <button
             onClick={() => setQuickRange('7days')}
             className={`px-3 py-1.5 text-xs font-semibold rounded-xl transition ${
-              dateRange === '7days'
+              activePreset === '7days'
                 ? 'bg-[#18181B] text-white'
                 : 'bg-[#F4F4F5] text-[#71717A] hover:text-[#18181B]'
             }`}
@@ -194,56 +196,34 @@ export const ReportsPage: React.FC = () => {
           <button
             onClick={() => setQuickRange('30days')}
             className={`px-3 py-1.5 text-xs font-semibold rounded-xl transition ${
-              dateRange === '30days'
+              activePreset === '30days'
                 ? 'bg-[#18181B] text-white'
                 : 'bg-[#F4F4F5] text-[#71717A] hover:text-[#18181B]'
             }`}
           >
             30 Hari Terakhir
           </button>
-          <button
-            onClick={() => setDateRange('custom')}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-xl transition ${
-              dateRange === 'custom'
-                ? 'bg-[#18181B] text-white'
-                : 'bg-[#F4F4F5] text-[#71717A] hover:text-[#18181B]'
-            }`}
-          >
-            Kustom
-          </button>
+          {activePreset === 'custom' && (
+            <span className="px-3 py-1.5 text-xs font-semibold rounded-xl bg-[#18181B] text-white">
+              Kustom
+            </span>
+          )}
         </div>
 
-        {/* Date inputs & Store dropdown */}
+        {/* Date range & Store dropdown */}
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-2">
             <Calendar className="w-4 h-4 text-[#71717A]" />
-            <input
-              type="date"
-              value={fromDate}
-              onChange={(e) => {
-                setDateRange('custom');
-                setFromDate(e.target.value);
-              }}
-              className="text-xs border border-[#E5E7EB] rounded-xl px-2.5 py-1.5 text-[#18181B] focus:outline-none focus:ring-2 focus:ring-[#18181B] tabular-nums"
-            />
-            <span className="text-[#71717A] text-xs">s/d</span>
-            <input
-              type="date"
-              value={toDate}
-              onChange={(e) => {
-                setDateRange('custom');
-                setToDate(e.target.value);
-              }}
-              className="text-xs border border-[#E5E7EB] rounded-xl px-2.5 py-1.5 text-[#18181B] focus:outline-none focus:ring-2 focus:ring-[#18181B] tabular-nums"
-            />
+            <DateRangePicker value={dateRange} onChange={handleDateRangeChange} />
           </div>
 
           <div className="flex items-center gap-2">
             <Store className="w-4 h-4 text-[#71717A]" />
-            <select
-              value={selectedStore}
-              onChange={(e) => setSelectedStore(e.target.value)}
-              className="text-xs border border-[#E5E7EB] rounded-xl px-3 py-1.5 text-[#18181B] bg-white focus:outline-none focus:ring-2 focus:ring-[#18181B]"
+            <Select
+              value={filters.store}
+              onChange={(e) => setFilters({ store: e.target.value || null })}
+              aria-label="Filter toko"
+              className="w-48"
             >
               <option value="">Semua Toko / Cabang</option>
               {stores.map((s) => (
@@ -251,7 +231,7 @@ export const ReportsPage: React.FC = () => {
                   {s.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
         </div>
       </div>
