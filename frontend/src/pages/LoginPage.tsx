@@ -306,11 +306,11 @@ export const LoginPage: React.FC = () => {
         </div>
       </div>
 
-      <div className="relative hidden bg-[#F4F4F5] lg:block border-l border-[#E5E7EB] overflow-hidden">
+      <div className="relative hidden bg-[#F5F5F5] lg:flex lg:items-center lg:justify-center border-l border-[#E5E7EB] p-6 overflow-hidden">
         <img
           src="/login-showcase.png"
           alt="Chryspar POS"
-          className="absolute inset-0 h-full w-full object-cover"
+          className="max-h-[92vh] max-w-full w-auto h-auto object-contain"
         />
       </div>
     </div>
