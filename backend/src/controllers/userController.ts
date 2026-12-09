@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import { pool } from '../config/db';
 import { hashPinArgon2id } from '../utils/pinHash';
+import { resolveStoreForCompany } from '../services/storeService';
 
 export async function getUsers(req: Request, res: Response): Promise<void> {
   const companyId = req.user!.companyId;
@@ -59,7 +60,7 @@ export async function createUser(req: Request, res: Response): Promise<void> {
   // Password hash for manager / owner if email & password are provided
   let passwordHash: string | null = null;
   let normalizedEmail: string | null = null;
-  if (email && email.trim() !== '') {
+  if (typeof email === 'string' && email.trim() !== '') {
     normalizedEmail = email.trim().toLowerCase();
     const existing = await pool.query('SELECT id FROM users WHERE email = $1', [normalizedEmail]);
     if (existing.rows.length > 0) {
@@ -71,19 +72,15 @@ export async function createUser(req: Request, res: Response): Promise<void> {
     }
   }
 
-  // Default store resolution
-  let targetStoreId = store_id || req.user!.storeId;
-  if (!targetStoreId) {
-    const storeRes = await pool.query(
-      'SELECT id FROM stores WHERE company_id = $1 ORDER BY is_default DESC, created_at ASC LIMIT 1',
-      [companyId]
-    );
-    if (storeRes.rows.length > 0) {
-      targetStoreId = storeRes.rows[0].id;
-    }
-  }
-
   try {
+    // Default store resolution (empty string "" resolves to company's default store)
+    const requestedStoreId = typeof store_id === 'string' && store_id.trim() !== '' ? store_id.trim() : req.user!.storeId;
+    const { storeId: targetStoreId, forbidden } = await resolveStoreForCompany(companyId, requestedStoreId);
+    if (forbidden) {
+      res.status(403).json({ success: false, message: 'Akses ke toko ditolak atau toko tidak ditemukan' });
+      return;
+    }
+
     const authProvider = role === 'CASHIER' && pinHash ? 'LOCAL_PIN' : 'FIREBASE';
     const result = await pool.query(
       `INSERT INTO users (company_id, store_id, firebase_uid, name, email, password_hash, pin_hash, pin_updated_at, auth_provider, role, is_active)
@@ -115,6 +112,14 @@ export async function createUser(req: Request, res: Response): Promise<void> {
     });
   } catch (error: any) {
     console.error('[UserController.createUser] Error:', error);
+    if (error?.code === '23505') {
+      res.status(409).json({ success: false, message: 'Email atau data staf sudah terdaftar' });
+      return;
+    }
+    if (error?.code === '23514' || error?.code === '22P02') {
+      res.status(400).json({ success: false, message: 'Data staf tidak valid' });
+      return;
+    }
     res.status(500).json({ success: false, message: 'Terjadi kesalahan internal server.' });
   }
 }

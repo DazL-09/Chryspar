@@ -1,5 +1,9 @@
 import assert from 'assert';
+import http from 'http';
+import express from 'express';
 import { request, generateUUID } from './test_helper';
+import { uploadMediaHandler } from '../src/controllers/mediaController';
+import { config } from '../src/config/env';
 
 // Minimal 1x1 transparent PNG
 const SAMPLE_PNG_BASE64 =
@@ -203,4 +207,62 @@ export async function runMediaUploadTests(
   assert.strictEqual(orderDetailRes.status, 200);
   assert.strictEqual(orderDetailRes.data?.data?.qris_proof_url, qrisProofUrl);
   console.log('[T-MED-07] QRIS Proof URL persisted via /sync/batch & returned in GET /orders: PASSED');
+
+  // 8. PATCH /api/v1/auth/me accepts data:image/... and null avatar_url cleanly
+  const patchDataUrlRes = await request('/api/v1/auth/me', {
+    method: 'PATCH',
+    token,
+    body: { avatar_url: SAMPLE_PNG_BASE64 },
+  });
+  assert.strictEqual(patchDataUrlRes.status, 200, 'Expected 200 patching /auth/me with data URL');
+  assert.strictEqual(patchDataUrlRes.data?.data?.user?.avatar_url, SAMPLE_PNG_BASE64);
+
+  const patchNullRes = await request('/api/v1/auth/me', {
+    method: 'PATCH',
+    token,
+    body: { avatar_url: null },
+  });
+  assert.strictEqual(patchNullRes.status, 200, 'Expected 200 patching /auth/me with null avatar_url');
+  assert.strictEqual(patchNullRes.data?.data?.user?.avatar_url, null);
+  console.log('[T-MED-08] PATCH /api/v1/auth/me accepts data URL & null avatar_url: PASSED');
+
+  // 9. POST /api/v1/media/upload handles VERCEL=1 without EROFS 500 crash
+  if (!config.supabaseUrl || !config.supabaseServiceRoleKey) {
+    const prevVercel = process.env.VERCEL;
+    process.env.VERCEL = '1';
+    const app = express();
+    app.use(express.json());
+    app.post('/api/v1/media/upload', (req, res) => {
+      req.user = { userId: 'test-user', companyId: 'test-company', role: 'OWNER' } as any;
+      return uploadMediaHandler(req, res);
+    });
+
+    const server = await new Promise<http.Server>((resolve) => {
+      const s = app.listen(0, '127.0.0.1', () => resolve(s));
+    });
+    try {
+      const addr = server.address() as { port: number };
+      const resp = await fetch(`http://127.0.0.1:${addr.port}/api/v1/media/upload`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          folder: 'avatars',
+          file_name: 'vercel-avatar.png',
+          content_type: 'image/png',
+          data_base64: SAMPLE_PNG_BASE64,
+        }),
+      });
+      const body = (await resp.json()) as any;
+      assert.strictEqual(resp.status, 503, `Expected 503 under VERCEL=1 without Supabase, got ${resp.status}`);
+      assert.strictEqual(body?.success, false);
+      assert.ok(typeof body?.message === 'string' && body.message.length > 0);
+      console.log('[T-MED-09] POST /api/v1/media/upload handles VERCEL=1 without EROFS crash (503): PASSED');
+    } finally {
+      server.close();
+      if (prevVercel === undefined) delete process.env.VERCEL;
+      else process.env.VERCEL = prevVercel;
+    }
+  } else {
+    console.log('[T-MED-09] Supabase configured; skipping VERCEL=1 missing-env 503 assertion.');
+  }
 }

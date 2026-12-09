@@ -176,6 +176,61 @@ export async function runE2ECmsTests() {
   );
   console.log('[E2E-05] DELETE /api/v1/auth/me self-deactivation + token rejection: PASSED');
 
+  // 10. POST /api/v1/users: creating 2+ Cashiers with empty string email: "" and no PIN
+  const cashier1Res = await request('/api/v1/users', {
+    method: 'POST',
+    token: tokenA,
+    body: {
+      name: `Kasir Satu ${uniqueSuffix}`,
+      role: 'CASHIER',
+      email: '',
+      pin: '',
+      store_id: '',
+    },
+  });
+  assert.strictEqual(
+    cashier1Res.status,
+    201,
+    `Expected 201 creating 1st cashier with empty email/pin, got ${cashier1Res.status}: ${JSON.stringify(cashier1Res.data)}`
+  );
+  assert.strictEqual(cashier1Res.data?.data?.email, null, '1st cashier email should be null');
+  assert.strictEqual(cashier1Res.data?.data?.store_id, storeAId, '1st cashier should resolve default store');
+
+  const cashier2Res = await request('/api/v1/users', {
+    method: 'POST',
+    token: tokenA,
+    body: {
+      name: `Kasir Dua ${uniqueSuffix}`,
+      role: 'CASHIER',
+      email: '   ',
+      pin: '',
+      store_id: '',
+    },
+  });
+  assert.strictEqual(
+    cashier2Res.status,
+    201,
+    `Expected 201 creating 2nd cashier with empty email/pin (no 23505), got ${cashier2Res.status}: ${JSON.stringify(cashier2Res.data)}`
+  );
+  assert.strictEqual(cashier2Res.data?.data?.email, null, '2nd cashier email should be null');
+
+  const managerRes = await request('/api/v1/users', {
+    method: 'POST',
+    token: tokenA,
+    body: {
+      name: `Manager Satu ${uniqueSuffix}`,
+      role: 'MANAGER',
+      email: `mgr_${uniqueSuffix}@chryspar.test`,
+      store_id: storeAId,
+    },
+  });
+  assert.strictEqual(
+    managerRes.status,
+    201,
+    `Expected 201 creating manager without firebase_uid, got ${managerRes.status}: ${JSON.stringify(managerRes.data)}`
+  );
+  console.log('[E2E-06] POST /api/v1/users 2+ Cashiers (empty email/pin) & Manager: PASSED');
+
   return {
     tokenA,
     storeAId,
