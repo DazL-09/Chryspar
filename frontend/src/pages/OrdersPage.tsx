@@ -6,8 +6,16 @@ import { resolveMediaUrl } from '../lib/media';
 import { formatRupiah, fromDateRange, toDateRange, toIsoEnd, toIsoStart } from '../lib/utils';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Button } from '@/components/ui/button';
 import { SortableHeader } from '@/components/ui/sortable-header';
 import { useTableSort } from '@/hooks/useTableSort';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import {
   Select,
   SelectContent,
@@ -28,6 +36,7 @@ import {
   X,
   CreditCard,
   User,
+  SlidersHorizontal,
   Store,
   Calendar,
 } from 'lucide-react';
@@ -70,6 +79,7 @@ export const OrdersPage: React.FC = () => {
   const [voidLoading, setVoidLoading] = useState(false);
   const [qrisPreviewUrl, setQrisPreviewUrl] = useState<string | null>(null);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
   const debouncedSearch = useDebouncedValue(searchInput, 350);
 
@@ -227,35 +237,47 @@ export const OrdersPage: React.FC = () => {
       )}
 
       {/* Filter and Search Toolbar */}
-      <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+      <div className="bg-white p-3 sm:p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
+        <div className="flex items-center gap-2 sm:gap-3">
           <div className="flex-1 w-full relative min-w-0">
             <input
               type="text"
-              placeholder="Cari nomor pesanan (misal: INV/2026...)..."
+              placeholder="Cari no. invoice..."
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              className="w-full pl-9 pr-4 h-9 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-slate-900/20"
+              className="w-full pl-9 pr-3 h-10 md:h-9 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-slate-900/20"
             />
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           </div>
 
-          <DateRangePicker value={dateRange} onChange={handleDateRangeChange} className="w-full sm:w-auto" />
+          <button
+            type="button"
+            onClick={() => setMobileFiltersOpen(true)}
+            className="md:hidden inline-flex items-center justify-center gap-1.5 h-10 px-3 border border-slate-300 rounded-xl text-xs font-semibold text-slate-800 bg-white hover:bg-slate-50 flex-shrink-0"
+          >
+            <SlidersHorizontal className="w-4 h-4" />
+            <span>Filter</span>
+            {hasActiveFilters && <span className="w-2 h-2 rounded-full bg-emerald-600" />}
+          </button>
 
-          <div className="w-full sm:w-48">
-            <Select
-              value={filters.status || 'ALL'}
-              onValueChange={(val) => setFilters({ status: val === 'ALL' ? null : val })}
-            >
-              <SelectTrigger aria-label="Filter status pesanan">
-                <SelectValue placeholder="Semua Status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="ALL">Semua Status</SelectItem>
-                <SelectItem value="COMPLETED">Selesai (COMPLETED)</SelectItem>
-                <SelectItem value="VOIDED">Dibatalkan (VOIDED)</SelectItem>
-              </SelectContent>
-            </Select>
+          <div className="hidden md:flex items-center gap-2.5">
+            <DateRangePicker value={dateRange} onChange={handleDateRangeChange} className="w-auto" />
+
+            <div className="w-48">
+              <Select
+                value={filters.status || 'ALL'}
+                onValueChange={(val) => setFilters({ status: val === 'ALL' ? null : val })}
+              >
+                <SelectTrigger aria-label="Filter status pesanan">
+                  <SelectValue placeholder="Semua Status" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL">Semua Status</SelectItem>
+                  <SelectItem value="COMPLETED">Selesai (COMPLETED)</SelectItem>
+                  <SelectItem value="VOIDED">Dibatalkan (VOIDED)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
           </div>
         </div>
 
@@ -320,9 +342,105 @@ export const OrdersPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Orders Table */}
+      {/* Orders Table & Mobile Cards */}
       <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-        <div className="overflow-x-auto">
+        {/* Mobile Card List */}
+        <div className="md:hidden divide-y divide-slate-100">
+          {loading ? (
+            Array.from({ length: 4 }).map((_, idx) => (
+              <div key={idx} className="p-4 space-y-2.5">
+                <div className="flex justify-between">
+                  <Skeleton className="h-4 w-32" />
+                  <Skeleton className="h-4 w-24" />
+                </div>
+                <Skeleton className="h-3 w-40" />
+                <div className="flex justify-between pt-1">
+                  <Skeleton className="h-5 w-24 rounded-full" />
+                  <Skeleton className="h-8 w-28 rounded-lg" />
+                </div>
+              </div>
+            ))
+          ) : sortedOrders.length === 0 ? (
+            <div className="px-4 py-10 text-center text-sm text-slate-400">
+              Tidak ada pesanan yang sesuai filter.
+            </div>
+          ) : (
+            sortedOrders.map((o) => {
+              const isVoided = o.status === 'VOID' || o.status === 'VOIDED';
+              return (
+                <div key={o.id} className="p-4 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-mono font-semibold text-sm text-slate-900 truncate">
+                        {o.invoice_number}
+                      </div>
+                      <div className="text-xs text-slate-500 mt-0.5">
+                        {new Date(o.created_at).toLocaleDateString('id-ID', {
+                          day: '2-digit',
+                          month: 'short',
+                        })}{' '}
+                        {new Date(o.created_at).toLocaleTimeString('id-ID', {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}{' '}
+                        &bull; {o.item_count} item
+                      </div>
+                    </div>
+                    <div className="font-mono font-bold text-sm text-slate-900 tabular-nums flex-shrink-0">
+                      {formatRupiah(o.total_amount)}
+                    </div>
+                  </div>
+
+                  <div className="text-xs text-slate-600">
+                    {o.cashier_name || 'Kasir Offline'} &bull; {o.store_name} &bull; {o.payment_method}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {isVoided ? (
+                        <span className="px-2 py-0.5 rounded text-xs font-semibold bg-red-100 text-red-700 border border-red-200 whitespace-nowrap">
+                          VOIDED
+                        </span>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded text-xs font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200 whitespace-nowrap">
+                          COMPLETED
+                        </span>
+                      )}
+                      {o.needs_review && (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 whitespace-nowrap">
+                          <AlertTriangle className="w-3 h-3 mr-1 text-amber-600" />
+                          Stok Minus
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => viewOrderDetail(o)}
+                        className="px-3 py-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg"
+                      >
+                        Detail
+                      </button>
+                      {!isVoided && (
+                        <button
+                          type="button"
+                          onClick={() => openVoidModal(o)}
+                          className="px-3 py-1.5 text-xs font-semibold text-red-600 bg-red-50 border border-red-200 rounded-lg"
+                        >
+                          Void
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {/* Desktop/Tablet Table */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
             <thead className="bg-slate-50 text-slate-600 uppercase text-xs font-semibold">
               <tr>
@@ -461,6 +579,55 @@ export const OrdersPage: React.FC = () => {
           </table>
         </div>
       </div>
+
+      <Dialog open={mobileFiltersOpen} onOpenChange={setMobileFiltersOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Filter Pesanan</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold uppercase text-slate-500">Rentang Tanggal</label>
+              <DateRangePicker value={dateRange} onChange={handleDateRangeChange} className="w-full" />
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold uppercase text-slate-500">Status Pesanan</label>
+              <Select
+                value={filters.status || 'ALL'}
+                onValueChange={(val) => setFilters({ status: val === 'ALL' ? null : val })}
+              >
+                <SelectTrigger aria-label="Filter status pesanan">
+                  <SelectValue placeholder="Semua Status" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL">Semua Status</SelectItem>
+                  <SelectItem value="COMPLETED">Selesai (COMPLETED)</SelectItem>
+                  <SelectItem value="VOIDED">Dibatalkan (VOIDED)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter className="pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                resetFilters();
+                setMobileFiltersOpen(false);
+              }}
+            >
+              Reset
+            </Button>
+            <Button
+              type="button"
+              onClick={() => setMobileFiltersOpen(false)}
+              className="bg-slate-900 text-white hover:bg-slate-800"
+            >
+              Terapkan
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Modal Detail Order */}
       {showDetailModal && selectedOrder && (

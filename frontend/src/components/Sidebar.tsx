@@ -166,7 +166,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMob
       {/* Tablet & Desktop Sidebar */}
       <aside
         className={cn(
-          'hidden md:flex bg-[#18181B] text-[#F9FAFB] flex-col flex-shrink-0 min-h-screen border-r border-[#27272A] transition-all duration-200',
+          'hidden md:flex bg-[#18181B] text-[#F9FAFB] flex-col flex-shrink-0 min-h-screen md:border-r md:border-[#27272A] transition-all duration-200',
           collapsed ? 'w-16' : 'w-64'
         )}
       >
