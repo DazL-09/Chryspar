@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { parseAsString, useQueryStates } from 'nuqs';
 import { format, subDays } from 'date-fns';
 import api from '../api/client';
+import { fromDateRange, toDateRange, toIsoEnd, toIsoStart } from '../lib/utils';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   Select,
@@ -92,8 +93,8 @@ export const ReportsPage: React.FC = () => {
     queryFn: async () => {
       const params: Record<string, string> = {};
       if (filters.store) params.store_id = filters.store;
-      if (filters.from) params.from = `${filters.from}T00:00:00Z`;
-      if (filters.to) params.to = `${filters.to}T23:59:59Z`;
+      if (filters.from) params.from = toIsoStart(filters.from);
+      if (filters.to) params.to = toIsoEnd(filters.to);
 
       const res = await api.get<{ success: boolean; data: ReportData; message?: string }>('/reports/summary', {
         params,
@@ -128,16 +129,10 @@ export const ReportsPage: React.FC = () => {
     setFilters({ from, to: today });
   };
 
-  const dateRange: DateRange = {
-    from: filters.from ? new Date(`${filters.from}T00:00:00`) : undefined,
-    to: filters.to ? new Date(`${filters.to}T00:00:00`) : undefined,
-  };
+  const dateRange: DateRange = toDateRange(filters.from, filters.to);
 
   const handleDateRangeChange = (range: DateRange) => {
-    setFilters({
-      from: range.from ? format(range.from, 'yyyy-MM-dd') : null,
-      to: range.to ? format(range.to, 'yyyy-MM-dd') : null,
-    });
+    setFilters(fromDateRange(range));
   };
 
   const formatCurrency = (val: number | string) => {
