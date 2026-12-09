@@ -558,7 +558,7 @@ export const StaffPage: React.FC = () => {
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="CASHIER">CASHIER (Kasir)</SelectItem>
-                      <SelectItem value="MANAGER">MANAGER (Supervisor)</SelectItem>
+                      <SelectItem value="MANAGER">MANAGER (Manajer Toko)</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>

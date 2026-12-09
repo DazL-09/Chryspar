@@ -7,10 +7,13 @@ import {
   useReactTable,
 } from '@tanstack/react-table';
 import { parseAsInteger, parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs';
-import { format } from 'date-fns';
 import api from '../api/client';
 import { resolveMediaUrl } from '../lib/media';
+import { formatRupiah, fromDateRange, toDateRange } from '../lib/utils';
+import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { useAuth } from '../context/AuthContext';
+import { ProductFormModal, type Category, type Product } from '@/components/products/ProductFormModal';
+import { ProductStockModal } from '@/components/products/ProductStockModal';
 import { Skeleton } from '@/components/ui/skeleton';
 import { LoadingButton } from '@/components/ui/loading-button';
 import {
@@ -38,29 +41,7 @@ import {
   AlertCircle,
   CheckCircle,
   X,
-  Upload,
 } from 'lucide-react';
-
-interface Product {
-  id: string;
-  company_id: string;
-  category_id: string | null;
-  category_name: string | null;
-  barcode: string | null;
-  name: string;
-  description: string | null;
-  selling_price: number;
-  average_cost: number;
-  min_stock: number;
-  image_url: string | null;
-  current_stock: number;
-  is_active: boolean;
-}
-
-interface Category {
-  id: string;
-  name: string;
-}
 
 const PAGE_SIZE = 20;
 
@@ -94,16 +75,14 @@ export const ProductPage: React.FC = () => {
   );
 
   const [searchInput, setSearchInput] = useState(filters.q);
+  const debouncedSearch = useDebouncedValue(searchInput, 350);
 
   // Debounce the search box into the URL so every keystroke does not refetch.
   useEffect(() => {
-    const timer = setTimeout(() => {
-      if (searchInput !== filters.q) {
-        setFilters({ q: searchInput || null, page: 1 });
-      }
-    }, 350);
-    return () => clearTimeout(timer);
-  }, [searchInput, filters.q, setFilters]);
+    if (debouncedSearch === searchInput && debouncedSearch !== filters.q) {
+      setFilters({ q: debouncedSearch || null, page: 1 });
+    }
+  }, [debouncedSearch, searchInput, filters.q, setFilters]);
 
   // Keep the box in sync when the URL changes (back/forward, reset).
   useEffect(() => {
@@ -181,17 +160,10 @@ export const ProductPage: React.FC = () => {
     });
   };
 
-  const dateRange: DateRange = {
-    from: filters.from ? new Date(`${filters.from}T00:00:00`) : undefined,
-    to: filters.to ? new Date(`${filters.to}T00:00:00`) : undefined,
-  };
+  const dateRange: DateRange = toDateRange(filters.from, filters.to);
 
   const handleDateRangeChange = (range: DateRange) => {
-    setFilters({
-      from: range.from ? format(range.from, 'yyyy-MM-dd') : null,
-      to: range.to ? format(range.to, 'yyyy-MM-dd') : null,
-      page: 1,
-    });
+    setFilters({ ...fromDateRange(range), page: 1 });
   };
 
   const hasActiveFilters =
@@ -203,164 +175,27 @@ export const ProductPage: React.FC = () => {
     filters.sort !== 'name_asc';
 
   // Modals state
-  const [showAddModal, setShowAddModal] = useState(false);
-  const [showEditModal, setShowEditModal] = useState(false);
+  const [formModalMode, setFormModalMode] = useState<'add' | 'edit' | null>(null);
   const [showRestockModal, setShowRestockModal] = useState(false);
   const [currentProduct, setCurrentProduct] = useState<Product | null>(null);
 
-  // Form states
-  const [form, setForm] = useState({
-    name: '',
-    barcode: '',
-    category_id: '',
-    selling_price: '',
-    min_stock: '0',
-    initial_stock: '0',
-    initial_cost: '0',
-    description: '',
-    image_url: '',
-  });
-  const [uploadingImage, setUploadingImage] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [restocking, setRestocking] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [previewImage, setPreviewImage] = useState<{ src: string; title: string } | null>(null);
-
-  const [restockForm, setRestockForm] = useState({
-    quantity: '10',
-    unit_cost: '0',
-    notes: 'Restock via Web CMS',
-  });
-
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const handleOpenAdd = () => {
-    setForm({
-      name: '',
-      barcode: '',
-      category_id: categories[0]?.id || '',
-      selling_price: '',
-      min_stock: '5',
-      initial_stock: '0',
-      initial_cost: '0',
-      description: '',
-      image_url: '',
-    });
-    setShowAddModal(true);
+    setCurrentProduct(null);
+    setFormModalMode('add');
   };
 
   const handleOpenEdit = (p: Product) => {
     setCurrentProduct(p);
-    setForm({
-      name: p.name,
-      barcode: p.barcode || '',
-      category_id: p.category_id || '',
-      selling_price: p.selling_price.toString(),
-      min_stock: p.min_stock.toString(),
-      initial_stock: '0',
-      initial_cost: '0',
-      description: p.description || '',
-      image_url: p.image_url || '',
-    });
-    setShowEditModal(true);
+    setFormModalMode('edit');
   };
 
   const handleOpenRestock = (p: Product) => {
     setCurrentProduct(p);
-    setRestockForm({
-      quantity: '10',
-      unit_cost: p.average_cost > 0 ? p.average_cost.toString() : '0',
-      notes: 'Restock manual via Web CMS',
-    });
     setShowRestockModal(true);
-  };
-
-  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    setUploadingImage(true);
-    try {
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result || ''));
-        reader.onerror = () => reject(new Error('Gagal membaca file gambar'));
-        reader.readAsDataURL(file);
-      });
-
-      const res = await api.post('/products/upload-image', {
-        file_name: file.name,
-        content_type: file.type || 'image/png',
-        data_base64: dataUrl,
-      });
-      if (res.data?.success && res.data?.data?.image_url) {
-        setForm((prev) => ({ ...prev, image_url: res.data.data.image_url }));
-      }
-    } catch (err: any) {
-      setMessage({ type: 'error', text: err.response?.data?.message || 'Gagal mengunggah gambar produk.' });
-    } finally {
-      setUploadingImage(false);
-    }
-  };
-
-  const handleCreateProduct = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (submitting) return;
-    setSubmitting(true);
-    try {
-      const payload = {
-        name: form.name,
-        barcode: form.barcode,
-        category_id: form.category_id || null,
-        selling_price: Number(form.selling_price),
-        min_stock: Number(form.min_stock),
-        initial_stock: Number(form.initial_stock),
-        initial_cost: Number(form.initial_cost),
-        description: form.description,
-        image_url: form.image_url || null,
-        store_id: store?.id,
-      };
-
-      const res = await api.post('/products', payload);
-      if (res.data.success) {
-        setMessage({ type: 'success', text: 'Produk SKU berhasil ditambahkan.' });
-        setShowAddModal(false);
-        refreshProducts();
-      }
-    } catch (err: any) {
-      setMessage({ type: 'error', text: err.response?.data?.message || 'Gagal menambahkan produk.' });
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleUpdateProduct = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!currentProduct || submitting) return;
-    setSubmitting(true);
-
-    try {
-      const payload = {
-        name: form.name,
-        barcode: form.barcode,
-        category_id: form.category_id || null,
-        selling_price: Number(form.selling_price),
-        min_stock: Number(form.min_stock),
-        description: form.description,
-        image_url: form.image_url || null,
-      };
-
-      const res = await api.patch(`/products/${currentProduct.id}`, payload);
-      if (res.data.success) {
-        setMessage({ type: 'success', text: 'Produk berhasil diperbarui.' });
-        setShowEditModal(false);
-        refreshProducts();
-      }
-    } catch (err: any) {
-      setMessage({ type: 'error', text: err.response?.data?.message || 'Gagal memperbarui produk.' });
-    } finally {
-      setSubmitting(false);
-    }
   };
 
   const handleDeleteProduct = async (p: Product) => {
@@ -381,40 +216,6 @@ export const ProductPage: React.FC = () => {
     } finally {
       setDeletingId(null);
     }
-  };
-
-  const handleRestock = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!currentProduct || restocking) return;
-    setRestocking(true);
-
-    try {
-      const res = await api.post('/inventory/restock', {
-        product_id: currentProduct.id,
-        quantity: Number(restockForm.quantity),
-        unit_cost: Number(restockForm.unit_cost),
-        notes: restockForm.notes,
-        store_id: store?.id,
-      });
-
-      if (res.data.success) {
-        setMessage({ type: 'success', text: 'Restock berhasil. HPP Moving Average telah diperbarui.' });
-        setShowRestockModal(false);
-        refreshProducts();
-      }
-    } catch (err: any) {
-      setMessage({ type: 'error', text: err.response?.data?.message || 'Gagal melakukan restock.' });
-    } finally {
-      setRestocking(false);
-    }
-  };
-
-  const formatRupiah = (val: number) => {
-    return new Intl.NumberFormat('id-ID', {
-      style: 'currency',
-      currency: 'IDR',
-      minimumFractionDigits: 0,
-    }).format(val);
   };
 
   const columns = [
@@ -465,7 +266,7 @@ export const ProductPage: React.FC = () => {
       ),
     }),
     productColumnHelper.accessor('average_cost', {
-      header: 'HPP (Moving Avg)',
+      header: 'Biaya Pokok (Moving Avg)',
       cell: ({ getValue }) => <span className="text-[#71717A] text-xs tabular-nums">{formatRupiah(getValue())}</span>,
     }),
     productColumnHelper.accessor('current_stock', {
@@ -793,397 +594,33 @@ export const ProductPage: React.FC = () => {
         )}
       </div>
 
-      {/* Modal Add Product */}
-      {showAddModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="bg-white rounded-xl border border-[#E5E7EB] max-w-lg w-full p-6 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-4 border-b border-[#E5E7EB] mb-4">
-              <h2 className="text-lg font-bold text-[#18181B]">Tambah Produk SKU Baru</h2>
-              <button onClick={() => setShowAddModal(false)} className="text-[#71717A] hover:text-[#18181B]">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <form onSubmit={handleCreateProduct} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold uppercase text-[#18181B]">Nama Produk *</label>
-                <input
-                  type="text"
-                  required
-                  value={form.name}
-                  onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  placeholder="Contoh: Kopi Susu Aren 250ml"
-                  className="mt-1 block w-full px-3 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B]"
-                />
-              </div>
+      <ProductFormModal
+        open={formModalMode !== null}
+        mode={formModalMode ?? 'add'}
+        product={currentProduct}
+        categories={categories}
+        storeId={store?.id}
+        onClose={() => setFormModalMode(null)}
+        onSuccess={(text) => {
+          setMessage({ type: 'success', text });
+          setFormModalMode(null);
+          refreshProducts();
+        }}
+        onError={(text) => setMessage({ type: 'error', text })}
+      />
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold uppercase text-[#18181B]">Barcode / SKU</label>
-                  <input
-                    type="text"
-                    value={form.barcode}
-                    onChange={(e) => setForm({ ...form, barcode: e.target.value })}
-                    placeholder="Contoh: 89912345678"
-                    className="mt-1 block w-full px-3 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B] tabular-nums"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold uppercase text-[#18181B]">Kategori</label>
-                  <Select
-                    value={form.category_id || 'NONE'}
-                    onValueChange={(val) => setForm({ ...form, category_id: val === 'NONE' ? '' : val })}
-                  >
-                    <SelectTrigger className="mt-1">
-                      <SelectValue placeholder="Pilih Kategori..." />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="NONE">Pilih Kategori...</SelectItem>
-                      {categories.map((c) => (
-                        <SelectItem key={c.id} value={c.id}>
-                          {c.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold uppercase text-[#18181B]">
-                    Harga Jual (Rp) *
-                  </label>
-                  <input
-                    type="number"
-                    required
-                    min={0}
-                    value={form.selling_price}
-                    onChange={(e) => setForm({ ...form, selling_price: e.target.value })}
-                    placeholder="25000"
-                    className="mt-1 block w-full px-3 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B] tabular-nums"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold uppercase text-[#18181B]">
-                    Batas Minimum Stok
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={form.min_stock}
-                    onChange={(e) => setForm({ ...form, min_stock: e.target.value })}
-                    placeholder="5"
-                    className="mt-1 block w-full px-3 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B] tabular-nums"
-                  />
-                </div>
-              </div>
-
-              <div className="bg-[#F9FAFB] p-3.5 rounded-xl border border-[#E5E7EB]">
-                <span className="block text-xs font-bold text-[#18181B] uppercase mb-2">
-                  Saldo Awal Persediaan (Opsional)
-                </span>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-[11px] text-[#71717A]">Stok Awal (pcs)</label>
-                    <input
-                      type="number"
-                      min={0}
-                      value={form.initial_stock}
-                      onChange={(e) => setForm({ ...form, initial_stock: e.target.value })}
-                      placeholder="0"
-                      className="mt-1 block w-full px-3 py-1.5 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B] tabular-nums"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] text-[#71717A]">Harga Pokok / Modal (Rp)</label>
-                    <input
-                      type="number"
-                      min={0}
-                      value={form.initial_cost}
-                      onChange={(e) => setForm({ ...form, initial_cost: e.target.value })}
-                      placeholder="0"
-                      className="mt-1 block w-full px-3 py-1.5 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B] tabular-nums"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <label className="block text-xs font-semibold uppercase text-[#18181B]">Foto Produk (product-images)</label>
-                <div className="flex items-center space-x-3">
-                  {form.image_url && (
-                    <img
-                      src={resolveMediaUrl(form.image_url)}
-                      alt="Preview"
-                      className="w-12 h-12 rounded-xl object-cover border border-[#E5E7EB] flex-shrink-0"
-                    />
-                  )}
-                  <input
-                    type="text"
-                    value={form.image_url}
-                    onChange={(e) => setForm({ ...form, image_url: e.target.value })}
-                    placeholder="https://... atau upload file"
-                    className="flex-1 px-3 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B]"
-                  />
-                  <label className="inline-flex items-center px-3 py-2 bg-[#F4F4F5] hover:bg-[#E5E7EB] text-[#18181B] rounded-xl text-xs font-semibold cursor-pointer">
-                    <Upload className="w-4 h-4 mr-1" />
-                    {uploadingImage ? 'Mengunggah...' : 'Upload'}
-                    <input
-                      type="file"
-                      accept="image/png,image/jpeg,image/webp"
-                      onChange={handleImageUpload}
-                      disabled={uploadingImage}
-                      className="hidden"
-                    />
-                  </label>
-                </div>
-              </div>
-
-              <div className="flex justify-end space-x-3 pt-3">
-                <button
-                  type="button"
-                  onClick={() => setShowAddModal(false)}
-                  disabled={submitting}
-                  className="px-4 py-2 border border-[#E5E7EB] rounded-xl text-sm font-medium text-[#18181B] hover:bg-[#F9FAFB] disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  Batal
-                </button>
-                <LoadingButton
-                  type="submit"
-                  loading={submitting}
-                  className="px-4 py-2 bg-[#18181B] hover:bg-[#27272A] text-white rounded-xl text-sm font-semibold"
-                >
-                  Simpan Produk
-                </LoadingButton>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Modal Edit Product */}
-      {showEditModal && currentProduct && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="bg-white rounded-xl border border-[#E5E7EB] max-w-lg w-full p-6 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-4 border-b border-[#E5E7EB] mb-4">
-              <h2 className="text-lg font-bold text-[#18181B]">Edit Data Produk</h2>
-              <button onClick={() => setShowEditModal(false)} className="text-[#71717A] hover:text-[#18181B]">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <form onSubmit={handleUpdateProduct} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold uppercase text-[#18181B]">Nama Produk *</label>
-                <input
-                  type="text"
-                  required
-                  value={form.name}
-                  onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  className="mt-1 block w-full px-3 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B]"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold uppercase text-[#18181B]">Barcode / SKU</label>
-                  <input
-                    type="text"
-                    value={form.barcode}
-                    onChange={(e) => setForm({ ...form, barcode: e.target.value })}
-                    className="mt-1 block w-full px-3 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B] tabular-nums"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold uppercase text-[#18181B]">Kategori</label>
-                  <Select
-                    value={form.category_id || 'NONE'}
-                    onValueChange={(val) => setForm({ ...form, category_id: val === 'NONE' ? '' : val })}
-                  >
-                    <SelectTrigger className="mt-1">
-                      <SelectValue placeholder="Pilih Kategori..." />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="NONE">Pilih Kategori...</SelectItem>
-                      {categories.map((c) => (
-                        <SelectItem key={c.id} value={c.id}>
-                          {c.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold uppercase text-[#18181B]">
-                    Harga Jual (Rp) *
-                  </label>
-                  <input
-                    type="number"
-                    required
-                    min={0}
-                    value={form.selling_price}
-                    onChange={(e) => setForm({ ...form, selling_price: e.target.value })}
-                    className="mt-1 block w-full px-3 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B] tabular-nums"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold uppercase text-[#18181B]">
-                    Batas Minimum Stok
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={form.min_stock}
-                    onChange={(e) => setForm({ ...form, min_stock: e.target.value })}
-                    className="mt-1 block w-full px-3 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B] tabular-nums"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <label className="block text-xs font-semibold uppercase text-[#18181B]">Foto Produk (product-images)</label>
-                <div className="flex items-center space-x-3">
-                  {form.image_url && (
-                    <img
-                      src={resolveMediaUrl(form.image_url)}
-                      alt="Preview"
-                      className="w-12 h-12 rounded-xl object-cover border border-[#E5E7EB] flex-shrink-0"
-                    />
-                  )}
-                  <input
-                    type="text"
-                    value={form.image_url}
-                    onChange={(e) => setForm({ ...form, image_url: e.target.value })}
-                    placeholder="https://... atau upload file"
-                    className="flex-1 px-3 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B]"
-                  />
-                  <label className="inline-flex items-center px-3 py-2 bg-[#F4F4F5] hover:bg-[#E5E7EB] text-[#18181B] rounded-xl text-xs font-semibold cursor-pointer">
-                    <Upload className="w-4 h-4 mr-1" />
-                    {uploadingImage ? 'Mengunggah...' : 'Upload'}
-                    <input
-                      type="file"
-                      accept="image/png,image/jpeg,image/webp"
-                      onChange={handleImageUpload}
-                      disabled={uploadingImage}
-                      className="hidden"
-                    />
-                  </label>
-                </div>
-              </div>
-
-              <div className="flex justify-end space-x-3 pt-3">
-                <button
-                  type="button"
-                  onClick={() => setShowEditModal(false)}
-                  disabled={submitting}
-                  className="px-4 py-2 border border-[#E5E7EB] rounded-xl text-sm font-medium text-[#18181B] hover:bg-[#F9FAFB] disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  Batal
-                </button>
-                <LoadingButton
-                  type="submit"
-                  loading={submitting}
-                  className="px-4 py-2 bg-[#18181B] hover:bg-[#27272A] text-white rounded-xl text-sm font-semibold"
-                >
-                  Perbarui Produk
-                </LoadingButton>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Modal Restock Moving Average */}
-      {showRestockModal && currentProduct && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="bg-white rounded-xl border border-[#E5E7EB] max-w-md w-full p-6">
-            <div className="flex items-center justify-between pb-4 border-b border-[#E5E7EB] mb-4">
-              <div>
-                <h2 className="text-lg font-bold text-[#18181B]">Restock Barang Masuk</h2>
-                <p className="text-xs text-[#71717A]">Perhitungan HPP Moving Average (ADR-005)</p>
-              </div>
-              <button onClick={() => setShowRestockModal(false)} className="text-[#71717A] hover:text-[#18181B]">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <form onSubmit={handleRestock} className="space-y-4">
-              <div className="bg-[#F9FAFB] border border-[#E5E7EB] p-3 rounded-xl text-xs space-y-1">
-                <div>
-                  <span className="text-[#71717A]">Produk:</span>{' '}
-                  <strong className="text-[#18181B]">{currentProduct.name}</strong>
-                </div>
-                <div>
-                  <span className="text-[#71717A]">Stok Saat Ini:</span>{' '}
-                  <span className="font-semibold text-[#15803D] tabular-nums">{currentProduct.current_stock} pcs</span>
-                </div>
-                <div>
-                  <span className="text-[#71717A]">HPP Rata-Rata Berjalan:</span>{' '}
-                  <span className="font-semibold text-[#18181B] tabular-nums">{formatRupiah(currentProduct.average_cost)}</span>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold uppercase text-[#18181B]">
-                  Jumlah Tambahan Stok (pcs) *
-                </label>
-                <input
-                  type="number"
-                  required
-                  min={1}
-                  value={restockForm.quantity}
-                  onChange={(e) => setRestockForm({ ...restockForm, quantity: e.target.value })}
-                  className="mt-1 block w-full px-3 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B] tabular-nums"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold uppercase text-[#18181B]">
-                  Harga Beli Satuan Baru (Rp) *
-                </label>
-                <input
-                  type="number"
-                  required
-                  min={0}
-                  value={restockForm.unit_cost}
-                  onChange={(e) => setRestockForm({ ...restockForm, unit_cost: e.target.value })}
-                  className="mt-1 block w-full px-3 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B] tabular-nums"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold uppercase text-[#18181B]">Catatan / Supplier</label>
-                <input
-                  type="text"
-                  value={restockForm.notes}
-                  onChange={(e) => setRestockForm({ ...restockForm, notes: e.target.value })}
-                  placeholder="Contoh: Faktur No. 129 Supplier XYZ"
-                  className="mt-1 block w-full px-3 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B]"
-                />
-              </div>
-
-              <div className="flex justify-end space-x-3 pt-3">
-                <button
-                  type="button"
-                  onClick={() => setShowRestockModal(false)}
-                  disabled={restocking}
-                  className="px-4 py-2 border border-[#E5E7EB] rounded-xl text-sm font-medium text-[#18181B] hover:bg-[#F9FAFB] disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  Batal
-                </button>
-                <LoadingButton
-                  type="submit"
-                  loading={restocking}
-                  className="px-4 py-2 bg-[#15803D] hover:bg-[#166534] text-white rounded-xl text-sm font-semibold"
-                >
-                  Konfirmasi Restock
-                </LoadingButton>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <ProductStockModal
+        open={showRestockModal}
+        product={currentProduct}
+        storeId={store?.id}
+        onClose={() => setShowRestockModal(false)}
+        onSuccess={(text) => {
+          setMessage({ type: 'success', text });
+          setShowRestockModal(false);
+          refreshProducts();
+        }}
+        onError={(text) => setMessage({ type: 'error', text })}
+      />
 
       <Dialog open={Boolean(previewImage)} onOpenChange={(open) => { if (!open) setPreviewImage(null); }}>
         <DialogContent className="max-w-lg">

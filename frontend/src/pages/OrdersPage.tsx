@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { parseAsString, useQueryStates } from 'nuqs';
-import { format } from 'date-fns';
 import api from '../api/client';
 import { resolveMediaUrl } from '../lib/media';
+import { formatRupiah, fromDateRange, toDateRange, toIsoEnd, toIsoStart } from '../lib/utils';
+import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   Select,
@@ -68,14 +69,13 @@ export const OrdersPage: React.FC = () => {
   const [qrisPreviewUrl, setQrisPreviewUrl] = useState<string | null>(null);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
+  const debouncedSearch = useDebouncedValue(searchInput, 350);
+
   useEffect(() => {
-    const timer = setTimeout(() => {
-      if (searchInput !== filters.q) {
-        setFilters({ q: searchInput || null });
-      }
-    }, 350);
-    return () => clearTimeout(timer);
-  }, [searchInput, filters.q, setFilters]);
+    if (debouncedSearch === searchInput && debouncedSearch !== filters.q) {
+      setFilters({ q: debouncedSearch || null });
+    }
+  }, [debouncedSearch, searchInput, filters.q, setFilters]);
 
   useEffect(() => {
     setSearchInput(filters.q);
@@ -87,8 +87,8 @@ export const OrdersPage: React.FC = () => {
       const params: Record<string, string> = {};
       if (filters.q) params.search = filters.q;
       if (filters.status) params.status = filters.status;
-      if (filters.from) params.from = `${filters.from}T00:00:00Z`;
-      if (filters.to) params.to = `${filters.to}T23:59:59Z`;
+      if (filters.from) params.from = toIsoStart(filters.from);
+      if (filters.to) params.to = toIsoEnd(filters.to);
 
       const res = await api.get<{ success: boolean; data: OrderItem[] }>('/orders', { params });
       if (!res.data?.success) {
@@ -101,16 +101,10 @@ export const OrdersPage: React.FC = () => {
   const orders = ordersQuery.data ?? [];
   const loading = ordersQuery.isLoading;
 
-  const dateRange: DateRange = {
-    from: filters.from ? new Date(`${filters.from}T00:00:00`) : undefined,
-    to: filters.to ? new Date(`${filters.to}T00:00:00`) : undefined,
-  };
+  const dateRange: DateRange = toDateRange(filters.from, filters.to);
 
   const handleDateRangeChange = (range: DateRange) => {
-    setFilters({
-      from: range.from ? format(range.from, 'yyyy-MM-dd') : null,
-      to: range.to ? format(range.to, 'yyyy-MM-dd') : null,
-    });
+    setFilters(fromDateRange(range));
   };
 
   const hasActiveFilters = Boolean(filters.q) || Boolean(filters.status) || Boolean(filters.from) || Boolean(filters.to);
@@ -169,15 +163,6 @@ export const OrdersPage: React.FC = () => {
     }
   };
 
-  const formatRupiah = (val: number | null | undefined) => {
-    if (val === null || val === undefined) return '-';
-    return new Intl.NumberFormat('id-ID', {
-      style: 'currency',
-      currency: 'IDR',
-      maximumFractionDigits: 0,
-    }).format(val);
-  };
-
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -233,7 +218,7 @@ export const OrdersPage: React.FC = () => {
           <div className="flex-1 w-full relative min-w-0">
             <input
               type="text"
-              placeholder="Cari nomor invoice (misal: INV/2026...)..."
+              placeholder="Cari nomor pesanan (misal: INV/2026...)..."
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               className="w-full pl-9 pr-4 h-9 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-slate-900/20"

@@ -2,6 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import api from '../api/client';
+import { formatRupiah } from '../lib/utils';
 import { useAuth } from '../context/AuthContext';
 import {
   Package,
@@ -63,14 +64,6 @@ export const DashboardPage: React.FC = () => {
 
   const data = dashboardQuery.data ?? null;
   const loading = dashboardQuery.isLoading;
-
-  const formatRupiah = (val: number) => {
-    return new Intl.NumberFormat('id-ID', {
-      style: 'currency',
-      currency: 'IDR',
-      minimumFractionDigits: 0,
-    }).format(val);
-  };
 
   if (loading) {
     return (
