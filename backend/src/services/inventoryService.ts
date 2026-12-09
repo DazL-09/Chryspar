@@ -1,5 +1,8 @@
 import { PoolClient } from 'pg';
-import { pool } from '../config/db';
+import { pool, withTransaction } from '../config/db';
+import { recordAuditLog } from './auditService';
+import { resolveStoreForCompany } from './storeService';
+import { HttpError } from '../utils/httpError';
 
 export type InventoryChangeType = 'SALE' | 'RESTOCK' | 'ADJUSTMENT' | 'VOID_REVERSAL';
 
@@ -174,22 +177,23 @@ export async function recordStockAdjustment(
   }
 
   // Audit log for STOCK_ADJUSTMENT (Spec plan_antigravity.md:38)
-  await db.query(
-    `INSERT INTO audit_logs (company_id, user_id, action, entity, entity_id, details)
-     VALUES ($1, $2, 'STOCK_ADJUSTMENT', 'PRODUCTS', $3, $4)`,
-    [
-      params.companyId,
-      params.userId,
-      params.productId,
-      JSON.stringify({
+  await recordAuditLog(
+    {
+      companyId: params.companyId,
+      userId: params.userId,
+      action: 'STOCK_ADJUSTMENT',
+      entity: 'PRODUCTS',
+      entityId: params.productId,
+      details: {
         store_id: params.storeId,
         old_stock: currentStock,
         new_stock: targetStock,
         delta,
         reason: reasonText,
         notes: reasonText,
-      }),
-    ]
+      },
+    },
+    client
   );
 
   return {
@@ -286,6 +290,108 @@ export async function getStoreInventoryStock(params: {
       low_stock_alert: currentStock <= minStock,
       is_active: Boolean(row.is_active),
       updated_at: new Date(row.updated_at).toISOString(),
+    };
+  });
+}
+
+async function resolveInventoryStore(companyId: string, requestedStoreId?: string | null): Promise<string> {
+  const { storeId, forbidden } = await resolveStoreForCompany(companyId, requestedStoreId);
+  if (forbidden) {
+    throw new HttpError(404, 'Toko (Store) tidak ditemukan atau tidak memiliki akses');
+  }
+  if (!storeId) {
+    throw new HttpError(400, 'ID Toko (Store) tidak valid atau tidak ditemukan');
+  }
+  return storeId;
+}
+
+async function assertActiveProduct(client: PoolClient, productId: string, companyId: string): Promise<void> {
+  const prodRes = await client.query(
+    'SELECT id FROM products WHERE id = $1 AND company_id = $2 AND is_active = true',
+    [productId, companyId]
+  );
+  if (prodRes.rows.length === 0) {
+    throw new HttpError(404, 'Produk tidak ditemukan');
+  }
+}
+
+export async function getStockForCompany(params: {
+  companyId: string;
+  requestedStoreId?: string | null;
+  updatedSince?: string;
+}): Promise<{ storeId: string; items: StoreStockItem[] }> {
+  const storeId = await resolveInventoryStore(params.companyId, params.requestedStoreId);
+  const items = await getStoreInventoryStock({
+    companyId: params.companyId,
+    storeId,
+    updatedSince: params.updatedSince,
+  });
+  return { storeId, items };
+}
+
+export async function restockProductInStore(params: {
+  companyId: string;
+  requestedStoreId?: string | null;
+  productId: string;
+  quantity: number;
+  unitCost: number;
+  userId?: string | null;
+  notes?: string | null;
+}): Promise<{ productId: string; storeId: string; newStock: number; newAvgCost: number }> {
+  const storeId = await resolveInventoryStore(params.companyId, params.requestedStoreId);
+  return withTransaction(async (client) => {
+    await assertActiveProduct(client, params.productId, params.companyId);
+    const result = await applyMovingAverageRestock(
+      {
+        companyId: params.companyId,
+        storeId,
+        productId: params.productId,
+        quantity: params.quantity,
+        unitCost: params.unitCost,
+        userId: params.userId,
+        notes: params.notes,
+      },
+      client
+    );
+    return {
+      productId: params.productId,
+      storeId,
+      newStock: result.newStock,
+      newAvgCost: result.newAvgCost,
+    };
+  });
+}
+
+export async function adjustProductStockInStore(params: {
+  companyId: string;
+  requestedStoreId?: string | null;
+  productId: string;
+  actualQuantity?: number;
+  quantityChange?: number;
+  userId: string;
+  reason?: string | null;
+  notes?: string | null;
+}): Promise<{ productId: string; storeId: string; oldStock: number; newStock: number; delta: number }> {
+  const storeId = await resolveInventoryStore(params.companyId, params.requestedStoreId);
+  return withTransaction(async (client) => {
+    await assertActiveProduct(client, params.productId, params.companyId);
+    const result = await recordStockAdjustment(
+      {
+        companyId: params.companyId,
+        storeId,
+        productId: params.productId,
+        actualQuantity: params.actualQuantity,
+        quantityChange: params.quantityChange,
+        userId: params.userId,
+        reason: params.reason,
+        notes: params.notes,
+      },
+      client
+    );
+    return {
+      productId: params.productId,
+      storeId,
+      ...result,
     };
   });
 }

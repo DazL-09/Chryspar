@@ -1,9 +1,12 @@
 import { Request, Response } from 'express';
-import { pool } from '../config/db';
-import { applyMovingAverageRestock, recordStockAdjustment } from '../services/inventoryService';
-import { MediaStorageError, MediaValidationError, uploadMedia } from '../services/mediaService';
+import { pool, withTransaction } from '../config/db';
+import { recordAuditLog } from '../services/auditService';
+import { adjustProductStockInStore, restockProductInStore } from '../services/inventoryService';
+import { uploadMedia } from '../services/mediaService';
 import { resolveStoreForCompany } from '../services/storeService';
+import { HttpError } from '../utils/httpError';
 import { toAbsoluteMediaUrl } from '../utils/mediaUrl';
+import { handleMediaUploadError } from './mediaController';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -14,11 +17,10 @@ const PRODUCT_SORTS: Record<string, string> = {
   price_desc: 'p.selling_price DESC',
   stock_asc: 'current_stock ASC',
   stock_desc: 'current_stock DESC',
-  created_asc: 'p.created_at ASC',
   created_desc: 'p.created_at DESC',
 };
 
-const PRODUCT_STOCK_FILTERS = new Set(['all', 'low', 'out', 'ok']);
+const PRODUCT_STOCK_FILTERS = new Set(['all', 'low', 'out']);
 
 function isValidDateParam(value: string): boolean {
   return /^\d{4}-\d{2}-\d{2}/.test(value) && !isNaN(Date.parse(value));
@@ -127,8 +129,6 @@ export async function getProducts(req: Request, res: Response): Promise<void> {
       conditions.push(`${stockExpr} <= p.min_stock`);
     } else if (stockStatus === 'out') {
       conditions.push(`${stockExpr} <= 0`);
-    } else if (stockStatus === 'ok') {
-      conditions.push(`${stockExpr} > p.min_stock`);
     }
 
     const fromWhere = `
@@ -257,67 +257,64 @@ export async function createProduct(req: Request, res: Response): Promise<void> 
 
   const cleanBarcode = barcode && barcode.trim() !== '' ? barcode.trim() : null;
 
-  const client = await pool.connect();
+  const stockQty = parseInt(initial_stock, 10) || 0;
+  const unitCost = Math.max(0, Math.round(Number(initial_cost) || 0));
+
   try {
-    await client.query('BEGIN');
-
-    // Check unique barcode within company if barcode is provided
-    if (cleanBarcode) {
-      const barcodeCheck = await client.query(
-        'SELECT id FROM products WHERE company_id = $1 AND barcode = $2 AND is_active = true',
-        [companyId, cleanBarcode]
-      );
-      if (barcodeCheck.rows.length > 0) {
-        await client.query('ROLLBACK');
-        res.status(409).json({ success: false, message: `Barcode ${cleanBarcode} sudah digunakan untuk produk lain` });
-        return;
-      }
-    }
-
-    const cleanImageUrl = image_url && typeof image_url === 'string' && image_url.trim() !== '' ? image_url.trim() : null;
-
-    // Insert Product
-    const insertProd = await client.query(
-      `INSERT INTO products (company_id, category_id, barcode, name, description, selling_price, min_stock, image_url, is_active)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, true)
-       RETURNING id, company_id, category_id, barcode, name, description, selling_price, min_stock, image_url, is_active, created_at, updated_at`,
-      [companyId, category_id || null, cleanBarcode, name.trim(), description || null, numericPrice, Math.max(0, parseInt(min_stock, 10) || 0), cleanImageUrl]
-    );
-    const product = insertProd.rows[0];
-
-    // Handle initial stock & initial HPP cost
-    const targetStore = store_id || defaultStoreId;
-    const stockQty = parseInt(initial_stock, 10) || 0;
-    const unitCost = Math.max(0, Math.round(Number(initial_cost) || 0));
-
-    if (targetStore) {
-      // Initialize product_store_costs
-      await client.query(
-        `INSERT INTO product_store_costs (company_id, store_id, product_id, average_cost, last_restock_at)
-         VALUES ($1, $2, $3, $4, CASE WHEN $5 > 0 THEN NOW() ELSE NULL END)
-         ON CONFLICT (store_id, product_id)
-         DO UPDATE SET average_cost = EXCLUDED.average_cost, updated_at = NOW()`,
-        [companyId, targetStore, product.id, unitCost, stockQty]
-      );
-
-      // If initial stock is positive, record in inventory_ledger (ADR-004)
-      if (stockQty > 0) {
-        await client.query(
-          `INSERT INTO inventory_ledger (company_id, store_id, product_id, change_type, quantity, unit_cost, notes)
-           VALUES ($1, $2, $3, 'RESTOCK', $4, $5, 'Stok awal saat pembuatan produk')`,
-          [companyId, targetStore, product.id, stockQty, unitCost]
+    const product = await withTransaction(async (client) => {
+      if (cleanBarcode) {
+        const barcodeCheck = await client.query(
+          'SELECT id FROM products WHERE company_id = $1 AND barcode = $2 AND is_active = true',
+          [companyId, cleanBarcode]
         );
+        if (barcodeCheck.rows.length > 0) {
+          throw new HttpError(409, `Barcode ${cleanBarcode} sudah digunakan untuk produk lain`);
+        }
       }
-    }
 
-    // Insert Audit Log
-    await client.query(
-      `INSERT INTO audit_logs (company_id, user_id, action, entity, entity_id, details)
-       VALUES ($1, $2, 'CREATE_PRODUCT', 'PRODUCTS', $3, $4)`,
-      [companyId, req.user!.userId, product.id, JSON.stringify({ name: product.name, barcode: product.barcode, selling_price: numericPrice })]
-    );
+      const cleanImageUrl = image_url && typeof image_url === 'string' && image_url.trim() !== '' ? image_url.trim() : null;
 
-    await client.query('COMMIT');
+      const insertProd = await client.query(
+        `INSERT INTO products (company_id, category_id, barcode, name, description, selling_price, min_stock, image_url, is_active)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, true)
+         RETURNING id, company_id, category_id, barcode, name, description, selling_price, min_stock, image_url, is_active, created_at, updated_at`,
+        [companyId, category_id || null, cleanBarcode, name.trim(), description || null, numericPrice, Math.max(0, parseInt(min_stock, 10) || 0), cleanImageUrl]
+      );
+      const created = insertProd.rows[0];
+
+      const targetStore = store_id || defaultStoreId;
+      if (targetStore) {
+        await client.query(
+          `INSERT INTO product_store_costs (company_id, store_id, product_id, average_cost, last_restock_at)
+           VALUES ($1, $2, $3, $4, CASE WHEN $5 > 0 THEN NOW() ELSE NULL END)
+           ON CONFLICT (store_id, product_id)
+           DO UPDATE SET average_cost = EXCLUDED.average_cost, updated_at = NOW()`,
+          [companyId, targetStore, created.id, unitCost, stockQty]
+        );
+
+        if (stockQty > 0) {
+          await client.query(
+            `INSERT INTO inventory_ledger (company_id, store_id, product_id, change_type, quantity, unit_cost, notes)
+             VALUES ($1, $2, $3, 'RESTOCK', $4, $5, 'Stok awal saat pembuatan produk')`,
+            [companyId, targetStore, created.id, stockQty, unitCost]
+          );
+        }
+      }
+
+      await recordAuditLog(
+        {
+          companyId,
+          userId: req.user!.userId,
+          action: 'CREATE_PRODUCT',
+          entity: 'PRODUCTS',
+          entityId: created.id,
+          details: { name: created.name, barcode: created.barcode, selling_price: numericPrice },
+        },
+        client
+      );
+
+      return created;
+    });
 
     res.status(201).json({
       success: true,
@@ -330,11 +327,12 @@ export async function createProduct(req: Request, res: Response): Promise<void> 
       },
     });
   } catch (error: any) {
-    await client.query('ROLLBACK');
+    if (error instanceof HttpError) {
+      res.status(error.statusCode).json({ success: false, message: error.message });
+      return;
+    }
     console.error('[ProductController.createProduct] Error:', error);
     res.status(500).json({ success: false, message: 'Terjadi kesalahan internal server.' });
-  } finally {
-    client.release();
   }
 }
 
@@ -419,22 +417,20 @@ export async function updateProduct(req: Request, res: Response): Promise<void> 
 
     // T-AUDT-01: Audit log on PRICE_CHANGE (old_value / new_value per SPEC)
     if (oldPrice !== numericPrice) {
-      await pool.query(
-        `INSERT INTO audit_logs (company_id, user_id, action, entity, entity_id, details)
-         VALUES ($1, $2, 'PRICE_CHANGE', 'PRODUCTS', $3, $4)`,
-        [
-          companyId,
-          req.user!.userId,
-          id,
-          JSON.stringify({
-            old_value: oldPrice,
-            new_value: numericPrice,
-            old_price: oldPrice,
-            new_price: numericPrice,
-            product_name: oldProduct.name,
-          }),
-        ]
-      );
+      await recordAuditLog({
+        companyId,
+        userId: req.user!.userId,
+        action: 'PRICE_CHANGE',
+        entity: 'PRODUCTS',
+        entityId: id,
+        details: {
+          old_value: oldPrice,
+          new_value: numericPrice,
+          old_price: oldPrice,
+          new_price: numericPrice,
+          product_name: oldProduct.name,
+        },
+      });
     }
 
     res.json({
@@ -480,7 +476,7 @@ export async function deleteProduct(req: Request, res: Response): Promise<void> 
 export async function restockProduct(req: Request, res: Response): Promise<void> {
   const companyId = req.user!.companyId;
   const { id } = req.params;
-  const { quantity, unit_cost, notes } = req.body;
+  const { quantity, unit_cost, notes, store_id } = req.body;
 
   const qty = parseInt(quantity, 10);
   const cost = Math.max(0, Math.round(Number(unit_cost) || 0));
@@ -490,76 +486,40 @@ export async function restockProduct(req: Request, res: Response): Promise<void>
     return;
   }
 
-  // ADR-003: Strictly resolve and validate store context
-  let targetStore = req.user!.storeId;
-  if (!targetStore && req.body.store_id) {
-    const storeRes = await pool.query(
-      'SELECT id FROM stores WHERE id = $1 AND company_id = $2',
-      [req.body.store_id, companyId]
-    );
-    if (storeRes.rows.length > 0) {
-      targetStore = req.body.store_id;
-    }
-  }
-
-  if (!targetStore) {
-    res.status(400).json({ success: false, message: 'ID Toko (Store) tidak valid atau tidak ditemukan' });
-    return;
-  }
-
-  const client = await pool.connect();
   try {
-    await client.query('BEGIN');
-
-    // Verify product belongs to company
-    const prodRes = await client.query(
-      'SELECT id, name FROM products WHERE id = $1 AND company_id = $2 AND is_active = true',
-      [id, companyId]
-    );
-
-    if (prodRes.rows.length === 0) {
-      await client.query('ROLLBACK');
-      res.status(404).json({ success: false, message: 'Produk tidak ditemukan' });
-      return;
-    }
-
-    // ADR-005: Delegate moving average cost recalculation to inventoryService
-    const result = await applyMovingAverageRestock(
-      {
-        companyId,
-        storeId: targetStore,
-        productId: id,
-        quantity: qty,
-        unitCost: cost,
-        notes: notes || 'Restock manual via Web CMS',
-      },
-      client
-    );
-
-    await client.query('COMMIT');
+    const result = await restockProductInStore({
+      companyId,
+      requestedStoreId: req.user!.storeId || store_id,
+      productId: id,
+      quantity: qty,
+      unitCost: cost,
+      userId: req.user!.userId,
+      notes: notes || 'Restock manual via Web CMS',
+    });
 
     res.json({
       success: true,
       message: 'Stok berhasil ditambahkan',
       data: {
-        product_id: id,
+        product_id: result.productId,
         new_stock: result.newStock,
         average_cost: result.newAvgCost,
       },
     });
   } catch (error: any) {
-    await client.query('ROLLBACK');
+    if (error instanceof HttpError) {
+      res.status(error.statusCode).json({ success: false, message: error.message });
+      return;
+    }
     console.error('[ProductController.restockProduct] Error:', error);
     res.status(500).json({ success: false, message: 'Terjadi kesalahan internal server.' });
-  } finally {
-    client.release();
   }
 }
 
 export async function adjustProductStock(req: Request, res: Response): Promise<void> {
   const companyId = req.user!.companyId;
   const { id } = req.params;
-  const { actual_quantity, notes } = req.body;
+  const { actual_quantity, notes, store_id } = req.body;
 
   const actualQty = parseInt(actual_quantity, 10);
   if (isNaN(actualQty) || actualQty < 0) {
@@ -567,64 +527,32 @@ export async function adjustProductStock(req: Request, res: Response): Promise<v
     return;
   }
 
-  // ADR-003: Strictly resolve and validate store context
-  let targetStore = req.user!.storeId;
-  if (!targetStore && req.body.store_id) {
-    const storeRes = await pool.query(
-      'SELECT id FROM stores WHERE id = $1 AND company_id = $2',
-      [req.body.store_id, companyId]
-    );
-    if (storeRes.rows.length > 0) {
-      targetStore = req.body.store_id;
-    }
-  }
-
-  if (!targetStore) {
-    res.status(400).json({ success: false, message: 'ID Toko (Store) tidak valid atau tidak ditemukan' });
-    return;
-  }
-
-  const client = await pool.connect();
   try {
-    await client.query('BEGIN');
-
-    // Verify product belongs to company
-    const prodRes = await client.query(
-      'SELECT id, name FROM products WHERE id = $1 AND company_id = $2 AND is_active = true',
-      [id, companyId]
-    );
-
-    if (prodRes.rows.length === 0) {
-      await client.query('ROLLBACK');
-      res.status(404).json({ success: false, message: 'Produk tidak ditemukan' });
-      return;
-    }
-
-    const result = await recordStockAdjustment(
-      {
-        companyId,
-        storeId: targetStore,
-        productId: id,
-        actualQuantity: actualQty,
-        userId: req.user!.userId,
-        notes: notes || 'Penyesuaian stok opname fisik',
-      },
-      client
-    );
-
-    await client.query('COMMIT');
+    const result = await adjustProductStockInStore({
+      companyId,
+      requestedStoreId: req.user!.storeId || store_id,
+      productId: id,
+      actualQuantity: actualQty,
+      userId: req.user!.userId,
+      notes: notes || 'Penyesuaian stok opname fisik',
+    });
 
     res.json({
       success: true,
       message: `Penyesuaian stok berhasil disimpan (Stok lama: ${result.oldStock}, Stok baru: ${result.newStock}).`,
-      data: result,
+      data: {
+        oldStock: result.oldStock,
+        newStock: result.newStock,
+        delta: result.delta,
+      },
     });
   } catch (error: any) {
-    await client.query('ROLLBACK');
+    if (error instanceof HttpError) {
+      res.status(error.statusCode).json({ success: false, message: error.message });
+      return;
+    }
     console.error('[ProductController.adjustProductStock] Error:', error);
     res.status(500).json({ success: false, message: 'Terjadi kesalahan internal server.' });
-  } finally {
-    client.release();
   }
 }
 
@@ -649,16 +577,6 @@ export async function uploadProductImage(req: Request, res: Response): Promise<v
       },
     });
   } catch (error: any) {
-    if (error instanceof MediaValidationError) {
-      res.status(400).json({ success: false, message: error.message });
-      return;
-    }
-    if (error instanceof MediaStorageError) {
-      console.error('[ProductController.uploadProductImage] Storage error:', error.message);
-      res.status(503).json({ success: false, message: 'Layanan penyimpanan media sedang tidak tersedia.' });
-      return;
-    }
-    console.error('[ProductController.uploadProductImage] Error:', error);
-    res.status(500).json({ success: false, message: 'Terjadi kesalahan internal server.' });
+    handleMediaUploadError(res, error, 'ProductController.uploadProductImage');
   }
 }
