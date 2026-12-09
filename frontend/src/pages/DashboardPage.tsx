@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { Link } from 'react-router-dom';
-import { cachedGet } from '../api/cache';
+import { useQuery } from '@tanstack/react-query';
+import api from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import {
   Package,
@@ -44,31 +45,24 @@ interface DashboardData {
 }
 
 export const DashboardPage: React.FC = () => {
-  const { store } = useAuth();
-  const [data, setData] = useState<DashboardData | null>(null);
-  const [loading, setLoading] = useState(true);
+  const { company, store } = useAuth();
 
-  useEffect(() => {
-    setLoading(true);
-    const fetchSummary = async () => {
-      try {
-        await cachedGet<DashboardData>(
-          '/dashboard/summary',
-          (summary) => {
-            setData(summary);
-            setLoading(false);
-          },
-          store?.id ? { params: { store_id: store.id } } : undefined
-        );
-      } catch (err) {
-        console.error('Failed to load dashboard summary:', err);
-      } finally {
-        setLoading(false);
+  const dashboardQuery = useQuery({
+    queryKey: ['dashboard', 'summary', company?.id ?? null, store?.id ?? null],
+    queryFn: async () => {
+      const res = await api.get<{ success: boolean; data: DashboardData }>(
+        '/dashboard/summary',
+        store?.id ? { params: { store_id: store.id } } : undefined
+      );
+      if (!res.data?.success) {
+        throw new Error('Gagal memuat ringkasan dashboard');
       }
-    };
+      return res.data.data;
+    },
+  });
 
-    fetchSummary();
-  }, [store?.id]);
+  const data = dashboardQuery.data ?? null;
+  const loading = dashboardQuery.isLoading;
 
   const formatRupiah = (val: number) => {
     return new Intl.NumberFormat('id-ID', {

@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../api/client';
-import { cachedGet } from '../api/cache';
+import { useAuth } from '../context/AuthContext';
 import { Skeleton } from '@/components/ui/skeleton';
 import { LoadingButton } from '@/components/ui/loading-button';
 import { Tags, Plus, Trash2, Edit, CheckCircle, AlertCircle, X, Check } from 'lucide-react';
@@ -13,86 +14,115 @@ interface Category {
 }
 
 export const CategoryPage: React.FC = () => {
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { company } = useAuth();
+  const queryClient = useQueryClient();
   const [name, setName] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState('');
-  const [creating, setCreating] = useState(false);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-  const fetchCategories = async () => {
-    try {
-      await cachedGet<Category[]>('/categories', (data) => {
-        setCategories(data);
-        setLoading(false);
-      });
-    } catch (err: any) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
+  const categoriesQuery = useQuery({
+    queryKey: ['categories', company?.id ?? null],
+    queryFn: async () => {
+      const res = await api.get<{ success: boolean; data: Category[] }>('/categories');
+      if (!res.data?.success) {
+        throw new Error('Gagal memuat kategori');
+      }
+      return res.data.data;
+    },
+  });
+
+  const categories = categoriesQuery.data ?? [];
+  const loading = categoriesQuery.isLoading;
+
+  const invalidateCategoryQueries = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['categories', company?.id ?? null] }),
+      queryClient.invalidateQueries({ queryKey: ['products'] }),
+    ]);
   };
 
-  useEffect(() => {
-    fetchCategories();
-  }, []);
+  const createMutation = useMutation({
+    mutationFn: async (categoryName: string) => {
+      const res = await api.post('/categories', { name: categoryName });
+      if (!res.data?.success) {
+        throw new Error(res.data?.message || 'Gagal membuat kategori.');
+      }
+      return res.data;
+    },
+    onSuccess: async () => {
+      setMessage({ type: 'success', text: 'Kategori berhasil ditambahkan.' });
+      setName('');
+      await invalidateCategoryQueries();
+    },
+    onError: (err: any) => {
+      setMessage({ type: 'error', text: err.response?.data?.message || err.message || 'Gagal membuat kategori.' });
+    },
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: async ({ id, categoryName }: { id: string; categoryName: string }) => {
+      const res = await api.patch(`/categories/${id}`, { name: categoryName });
+      if (!res.data?.success) {
+        throw new Error(res.data?.message || 'Gagal memperbarui kategori.');
+      }
+      return res.data;
+    },
+    onSuccess: async () => {
+      setMessage({ type: 'success', text: 'Kategori berhasil diperbarui.' });
+      setEditingId(null);
+      setEditingName('');
+      await invalidateCategoryQueries();
+    },
+    onError: (err: any) => {
+      setMessage({ type: 'error', text: err.response?.data?.message || err.message || 'Gagal memperbarui kategori.' });
+    },
+    onSettled: () => {
+      setUpdatingId(null);
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const res = await api.delete(`/categories/${id}`);
+      if (!res.data?.success) {
+        throw new Error(res.data?.message || 'Gagal menghapus kategori.');
+      }
+      return res.data;
+    },
+    onSuccess: async () => {
+      setMessage({ type: 'success', text: 'Kategori berhasil dihapus.' });
+      await invalidateCategoryQueries();
+    },
+    onError: (err: any) => {
+      setMessage({ type: 'error', text: err.response?.data?.message || err.message || 'Gagal menghapus kategori.' });
+    },
+    onSettled: () => {
+      setDeletingId(null);
+    },
+  });
+
+  const creating = createMutation.isPending;
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || creating) return;
-
-    setCreating(true);
-    try {
-      const res = await api.post('/categories', { name });
-      if (res.data.success) {
-        setMessage({ type: 'success', text: 'Kategori berhasil ditambahkan.' });
-        setName('');
-        fetchCategories();
-      }
-    } catch (err: any) {
-      setMessage({ type: 'error', text: err.response?.data?.message || 'Gagal membuat kategori.' });
-    } finally {
-      setCreating(false);
-    }
+    createMutation.mutate(name);
   };
 
   const handleUpdate = async (id: string) => {
     if (!editingName.trim() || updatingId) return;
     setUpdatingId(id);
-    try {
-      const res = await api.patch(`/categories/${id}`, { name: editingName.trim() });
-      if (res.data.success) {
-        setMessage({ type: 'success', text: 'Kategori berhasil diperbarui.' });
-        setEditingId(null);
-        setEditingName('');
-        fetchCategories();
-      }
-    } catch (err: any) {
-      setMessage({ type: 'error', text: err.response?.data?.message || 'Gagal memperbarui kategori.' });
-    } finally {
-      setUpdatingId(null);
-    }
+    updateMutation.mutate({ id, categoryName: editingName.trim() });
   };
 
   const handleDelete = async (cat: Category) => {
     if (deletingId) return;
     if (!window.confirm(`Yakin ingin menghapus kategori "${cat.name}"?`)) return;
-
     setDeletingId(cat.id);
-    try {
-      const res = await api.delete(`/categories/${cat.id}`);
-      if (res.data.success) {
-        setMessage({ type: 'success', text: 'Kategori berhasil dihapus.' });
-        fetchCategories();
-      }
-    } catch (err: any) {
-      setMessage({ type: 'error', text: err.response?.data?.message || 'Gagal menghapus kategori.' });
-    } finally {
-      setDeletingId(null);
-    }
+    deleteMutation.mutate(cat.id);
   };
 
   return (

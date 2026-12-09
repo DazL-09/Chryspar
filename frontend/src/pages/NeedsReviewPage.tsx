@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../api/client';
-import { cachedGet } from '../api/cache';
+import { useAuth } from '../context/AuthContext';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   Select,
@@ -57,9 +58,8 @@ interface LowStockItem {
 }
 
 export const NeedsReviewPage: React.FC = () => {
-  const [orders, setOrders] = useState<ReviewOrder[]>([]);
-  const [lowStockItems, setLowStockItems] = useState<LowStockItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { company } = useAuth();
+  const queryClient = useQueryClient();
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   // Resolution Modal State
@@ -67,32 +67,76 @@ export const NeedsReviewPage: React.FC = () => {
   const [resolutionAction, setResolutionAction] = useState<'ADJUSTMENT' | 'RESTOCK' | 'ACKNOWLEDGE'>('ADJUSTMENT');
   const [resolutionReason, setResolutionReason] = useState('Stock opname fisik & rekonsiliasi anomali');
   const [itemInputs, setItemInputs] = useState<Record<string, { actual_quantity: string; quantity: string; unit_cost: string }>>({});
-  const [submitting, setSubmitting] = useState(false);
 
   const navigate = useNavigate();
 
-  const fetchData = async () => {
-    try {
-      await Promise.all([
-        cachedGet<ReviewOrder[]>('/reports/needs-review', (data) => {
-          setOrders(data);
-          setLoading(false);
-        }),
-        cachedGet<LowStockItem[]>('/inventory/stock', (data) => {
-          const alerts = data.filter((i) => i.low_stock_alert);
-          setLowStockItems(alerts);
-        }).catch(() => null),
-      ]);
-    } catch (err) {
-      console.error('Error fetching review orders:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const reviewOrdersQuery = useQuery({
+    queryKey: ['needs-review', company?.id ?? null],
+    queryFn: async () => {
+      const res = await api.get<{ success: boolean; data: ReviewOrder[] }>('/reports/needs-review');
+      if (!res.data?.success) {
+        throw new Error('Gagal memuat data anomali');
+      }
+      return res.data.data;
+    },
+  });
 
-  useEffect(() => {
-    fetchData();
-  }, []);
+  const lowStockQuery = useQuery({
+    queryKey: ['inventory', 'stock', company?.id ?? null],
+    queryFn: async () => {
+      const res = await api.get<{ success: boolean; data: LowStockItem[] }>('/inventory/stock');
+      if (!res.data?.success) {
+        return [];
+      }
+      return res.data.data.filter((i) => i.low_stock_alert);
+    },
+  });
+
+  const orders = reviewOrdersQuery.data ?? [];
+  const lowStockItems = lowStockQuery.data ?? [];
+  const loading = reviewOrdersQuery.isLoading;
+  const refreshing = reviewOrdersQuery.isFetching || lowStockQuery.isFetching;
+
+  const resolveMutation = useMutation({
+    mutationFn: async ({
+      orderId,
+      action,
+      reason,
+      items,
+    }: {
+      orderId: string;
+      action: 'ADJUSTMENT' | 'RESTOCK' | 'ACKNOWLEDGE';
+      reason: string;
+      items: any[];
+    }) => {
+      const res = await api.post(`/reports/needs-review/${orderId}/resolve`, {
+        action,
+        reason,
+        items,
+      });
+      if (!res.data?.success) {
+        throw new Error(res.data?.message || 'Gagal menyelesaikan anomali order.');
+      }
+      return res.data;
+    },
+    onSuccess: async (data) => {
+      setMessage({ type: 'success', text: data.message || 'Anomali berhasil diselesaikan.' });
+      setResolvingOrder(null);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['needs-review', company?.id ?? null] }),
+        queryClient.invalidateQueries({ queryKey: ['inventory', 'stock', company?.id ?? null] }),
+        queryClient.invalidateQueries({ queryKey: ['products'] }),
+      ]);
+    },
+    onError: (err: any) => {
+      setMessage({
+        type: 'error',
+        text: err.response?.data?.message || err.message || 'Gagal menyelesaikan anomali order.',
+      });
+    },
+  });
+
+  const submitting = resolveMutation.isPending;
 
   const openResolveModal = (order: ReviewOrder) => {
     setResolvingOrder(order);
@@ -111,49 +155,34 @@ export const NeedsReviewPage: React.FC = () => {
 
   const handleResolveSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!resolvingOrder) return;
+    if (!resolvingOrder || submitting) return;
 
-    try {
-      setSubmitting(true);
-      const itemsPayload =
-        resolutionAction === 'ACKNOWLEDGE'
-          ? []
-          : resolvingOrder.items.map((item) => {
-              const input = itemInputs[item.product_id] || { actual_quantity: '0', quantity: '1', unit_cost: '0' };
-              if (resolutionAction === 'RESTOCK') {
-                return {
-                  product_id: item.product_id,
-                  quantity: Number(input.quantity),
-                  unit_cost: Number(input.unit_cost),
-                  reason: resolutionReason,
-                };
-              }
+    const itemsPayload =
+      resolutionAction === 'ACKNOWLEDGE'
+        ? []
+        : resolvingOrder.items.map((item) => {
+            const input = itemInputs[item.product_id] || { actual_quantity: '0', quantity: '1', unit_cost: '0' };
+            if (resolutionAction === 'RESTOCK') {
               return {
                 product_id: item.product_id,
-                actual_quantity: Number(input.actual_quantity),
+                quantity: Number(input.quantity),
+                unit_cost: Number(input.unit_cost),
                 reason: resolutionReason,
               };
-            });
+            }
+            return {
+              product_id: item.product_id,
+              actual_quantity: Number(input.actual_quantity),
+              reason: resolutionReason,
+            };
+          });
 
-      const res = await api.post(`/reports/needs-review/${resolvingOrder.id}/resolve`, {
-        action: resolutionAction,
-        reason: resolutionReason,
-        items: itemsPayload,
-      });
-
-      if (res.data.success) {
-        setMessage({ type: 'success', text: res.data.message || 'Anomali berhasil diselesaikan.' });
-        setResolvingOrder(null);
-        await fetchData();
-      }
-    } catch (err: any) {
-      setMessage({
-        type: 'error',
-        text: err.response?.data?.message || 'Gagal menyelesaikan anomali order.',
-      });
-    } finally {
-      setSubmitting(false);
-    }
+    resolveMutation.mutate({
+      orderId: resolvingOrder.id,
+      action: resolutionAction,
+      reason: resolutionReason,
+      items: itemsPayload,
+    });
   };
 
   const formatRupiah = (val: number) => {
@@ -178,11 +207,14 @@ export const NeedsReviewPage: React.FC = () => {
           </p>
         </div>
         <button
-          onClick={fetchData}
-          disabled={loading}
+          onClick={() => {
+            reviewOrdersQuery.refetch();
+            lowStockQuery.refetch();
+          }}
+          disabled={refreshing}
           className="inline-flex items-center px-3.5 py-2 border border-[#E5E7EB] rounded-xl text-sm font-medium text-[#18181B] bg-white hover:bg-[#F9FAFB]"
         >
-          <RefreshCw className={`w-4 h-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
+          <RefreshCw className={`w-4 h-4 mr-2 ${refreshing ? 'animate-spin' : ''}`} />
           Muat Ulang
         </button>
       </div>

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../api/client';
-import { cachedGet, invalidateCacheByPrefix } from '../api/cache';
 import { useAuth } from '../context/AuthContext';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
@@ -59,10 +59,8 @@ interface StoreItem {
 }
 
 export const StaffPage: React.FC = () => {
-  const { user: currentUser } = useAuth();
-  const [staffList, setStaffList] = useState<StaffUser[]>([]);
-  const [stores, setStores] = useState<StoreItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { user: currentUser, company } = useAuth();
+  const queryClient = useQueryClient();
 
   // Modals
   const [showAddModal, setShowAddModal] = useState(false);
@@ -70,9 +68,6 @@ export const StaffPage: React.FC = () => {
   const [targetStaff, setTargetStaff] = useState<StaffUser | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<StaffUser | null>(null);
   const [deleteConfirmName, setDeleteConfirmName] = useState('');
-  const [creatingStaff, setCreatingStaff] = useState(false);
-  const [updatingStaff, setUpdatingStaff] = useState(false);
-  const [deletingStaff, setDeletingStaff] = useState(false);
   const [unlockingId, setUnlockingId] = useState<string | null>(null);
 
   // Add Form
@@ -98,36 +93,126 @@ export const StaffPage: React.FC = () => {
   const [pairingModal, setPairingModal] = useState<PairingCodeData | null>(null);
   const [pairingLoading, setPairingLoading] = useState(false);
 
-  const fetchStaff = async () => {
-    try {
-      await cachedGet<StaffUser[]>('/users', (data) => {
-        setStaffList(data);
-        setLoading(false);
-      });
-    } catch (err: any) {
-      console.error('Error fetching staff:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const staffQuery = useQuery({
+    queryKey: ['staff', company?.id ?? null],
+    queryFn: async () => {
+      const res = await api.get<{ success: boolean; data: StaffUser[] }>('/users');
+      if (!res.data?.success) {
+        throw new Error('Gagal memuat daftar staf');
+      }
+      return res.data.data;
+    },
+  });
 
-  const fetchStores = async () => {
-    try {
-      await cachedGet<StoreItem[]>('/stores', (data) => {
-        setStores(data);
-        if (data.length > 0 && !pairingStoreId) {
-          setPairingStoreId(data[0].id);
-        }
-      });
-    } catch (err) {
-      console.error('Error fetching stores:', err);
-    }
-  };
+  const storesQuery = useQuery({
+    queryKey: ['stores', company?.id ?? null],
+    queryFn: async () => {
+      const res = await api.get<{ success: boolean; data: StoreItem[] }>('/stores');
+      if (!res.data?.success) {
+        throw new Error('Gagal memuat daftar gerai');
+      }
+      return res.data.data;
+    },
+  });
+
+  const staffList = staffQuery.data ?? [];
+  const stores = storesQuery.data ?? [];
+  const loading = staffQuery.isLoading;
 
   useEffect(() => {
-    fetchStaff();
-    fetchStores();
-  }, []);
+    if (stores.length > 0 && !pairingStoreId) {
+      setPairingStoreId(stores[0].id);
+    }
+  }, [stores, pairingStoreId]);
+
+  const invalidateStaff = () =>
+    queryClient.invalidateQueries({ queryKey: ['staff', company?.id ?? null] });
+
+  const createStaffMutation = useMutation({
+    mutationFn: async (payload: {
+      name: string;
+      role: 'CASHIER' | 'MANAGER';
+      store_id?: string;
+      pin?: string;
+      email?: string;
+      password?: string;
+    }) => {
+      const res = await api.post('/users', payload);
+      if (!res.data?.success) {
+        throw new Error(res.data?.message || 'Gagal membuat staf kasir.');
+      }
+      return res.data;
+    },
+    onSuccess: async (data) => {
+      setMessage({ type: 'success', text: data.message });
+      setShowAddModal(false);
+      await invalidateStaff();
+    },
+    onError: (err: any) => {
+      setMessage({ type: 'error', text: err.response?.data?.message || err.message || 'Gagal membuat staf kasir.' });
+    },
+  });
+
+  const updateStaffMutation = useMutation({
+    mutationFn: async ({ id, payload }: { id: string; payload: any }) => {
+      const res = await api.put(`/users/${id}`, payload);
+      if (!res.data?.success) {
+        throw new Error(res.data?.message || 'Gagal memperbarui staf.');
+      }
+      return res.data;
+    },
+    onSuccess: async () => {
+      setMessage({ type: 'success', text: 'Data staf berhasil diperbarui.' });
+      setShowEditModal(false);
+      await invalidateStaff();
+    },
+    onError: (err: any) => {
+      setMessage({ type: 'error', text: err.response?.data?.message || err.message || 'Gagal memperbarui staf.' });
+    },
+  });
+
+  const deleteStaffMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const res = await api.delete(`/users/${id}`);
+      if (!res.data?.success) {
+        throw new Error(res.data?.message || 'Gagal menghapus akun staf.');
+      }
+      return res.data;
+    },
+    onSuccess: async (data) => {
+      setMessage({ type: 'success', text: data.message });
+      setDeleteTarget(null);
+      setDeleteConfirmName('');
+      await invalidateStaff();
+    },
+    onError: (err: any) => {
+      setMessage({ type: 'error', text: err.response?.data?.message || err.message || 'Gagal menghapus akun staf.' });
+    },
+  });
+
+  const unlockStaffMutation = useMutation({
+    mutationFn: async (staff: StaffUser) => {
+      const res = await api.patch(`/users/${staff.id}`, { unlock: true });
+      if (!res.data?.success) {
+        throw new Error(res.data?.message || 'Gagal membuka kunci staf.');
+      }
+      return staff;
+    },
+    onSuccess: async (staff) => {
+      setMessage({ type: 'success', text: `Kunci PIN staf "${staff.name}" berhasil dibuka.` });
+      await invalidateStaff();
+    },
+    onError: (err: any) => {
+      setMessage({ type: 'error', text: err.response?.data?.message || err.message || 'Gagal membuka kunci staf.' });
+    },
+    onSettled: () => {
+      setUnlockingId(null);
+    },
+  });
+
+  const creatingStaff = createStaffMutation.isPending;
+  const updatingStaff = updateStaffMutation.isPending;
+  const deletingStaff = deleteStaffMutation.isPending;
 
   const handleGeneratePairingCode = async () => {
     const targetStoreId = pairingStoreId || stores[0]?.id;
@@ -189,28 +274,14 @@ export const StaffPage: React.FC = () => {
     }
     if (creatingStaff) return;
 
-    setCreatingStaff(true);
-    try {
-      const payload = {
-        name: form.name.trim(),
-        role: form.role,
-        store_id: form.store_id || undefined,
-        pin: form.pin.trim() || undefined,
-        email: form.email.trim() || undefined,
-        password: form.password || undefined,
-      };
-      const res = await api.post('/users', payload);
-      if (res.data.success) {
-        setMessage({ type: 'success', text: res.data.message });
-        setShowAddModal(false);
-        invalidateCacheByPrefix('/users');
-        fetchStaff();
-      }
-    } catch (err: any) {
-      setMessage({ type: 'error', text: err.response?.data?.message || 'Gagal membuat staf kasir.' });
-    } finally {
-      setCreatingStaff(false);
-    }
+    createStaffMutation.mutate({
+      name: form.name.trim(),
+      role: form.role,
+      store_id: form.store_id || undefined,
+      pin: form.pin.trim() || undefined,
+      email: form.email.trim() || undefined,
+      password: form.password || undefined,
+    });
   };
 
   const handleUpdateStaff = async (e: React.FormEvent) => {
@@ -223,29 +294,15 @@ export const StaffPage: React.FC = () => {
     }
     if (updatingStaff) return;
 
-    setUpdatingStaff(true);
-    try {
-      const payload: any = {
-        name: editForm.name,
-        store_id: editForm.store_id || null,
-        is_active: editForm.is_active,
-      };
-      if (editForm.pin) {
-        payload.pin = editForm.pin;
-      }
-
-      const res = await api.put(`/users/${targetStaff.id}`, payload);
-      if (res.data.success) {
-        setMessage({ type: 'success', text: 'Data staf berhasil diperbarui.' });
-        setShowEditModal(false);
-        invalidateCacheByPrefix('/users');
-        fetchStaff();
-      }
-    } catch (err: any) {
-      setMessage({ type: 'error', text: err.response?.data?.message || 'Gagal memperbarui staf.' });
-    } finally {
-      setUpdatingStaff(false);
+    const payload: any = {
+      name: editForm.name,
+      store_id: editForm.store_id || null,
+      is_active: editForm.is_active,
+    };
+    if (editForm.pin) {
+      payload.pin = editForm.pin;
     }
+    updateStaffMutation.mutate({ id: targetStaff.id, payload });
   };
 
   const handleOpenDelete = (staff: StaffUser) => {
@@ -257,39 +314,13 @@ export const StaffPage: React.FC = () => {
     if (!deleteTarget || deleteConfirmName.trim() !== deleteTarget.name) {
       return;
     }
-
-    try {
-      setDeletingStaff(true);
-      const res = await api.delete(`/users/${deleteTarget.id}`);
-      if (res.data.success) {
-        setMessage({ type: 'success', text: res.data.message });
-        setDeleteTarget(null);
-        setDeleteConfirmName('');
-        invalidateCacheByPrefix('/users');
-        fetchStaff();
-      }
-    } catch (err: any) {
-      setMessage({ type: 'error', text: err.response?.data?.message || 'Gagal menghapus akun staf.' });
-    } finally {
-      setDeletingStaff(false);
-    }
+    deleteStaffMutation.mutate(deleteTarget.id);
   };
 
   const handleUnlock = async (staff: StaffUser) => {
     if (unlockingId) return;
     setUnlockingId(staff.id);
-    try {
-      const res = await api.patch(`/users/${staff.id}`, { unlock: true });
-      if (res.data.success) {
-        setMessage({ type: 'success', text: `Kunci PIN staf "${staff.name}" berhasil dibuka.` });
-        invalidateCacheByPrefix('/users');
-        fetchStaff();
-      }
-    } catch (err: any) {
-      setMessage({ type: 'error', text: err.response?.data?.message || 'Gagal membuka kunci staf.' });
-    } finally {
-      setUnlockingId(null);
-    }
+    unlockStaffMutation.mutate(staff);
   };
 
   return (
