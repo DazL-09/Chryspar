@@ -1,6 +1,8 @@
 import { Request, Response } from 'express';
-import { pool } from '../config/db';
+import { pool, withTransaction } from '../config/db';
+import { recordAuditLog } from '../services/auditService';
 import { getFirebaseAuthService } from '../services/firebaseAuthService';
+import { HttpError } from '../utils/httpError';
 import { verifyPinHash } from '../utils/pinHash';
 import { buildOtpAuthUrl, generateTotpSecret, verifyTotpCode } from '../services/totpService';
 
@@ -25,63 +27,57 @@ export async function onboardOwner(req: Request, res: Response): Promise<void> {
   const normalizedEmail = tokenEmail ? tokenEmail.trim().toLowerCase() : null;
   const targetStoreName = store_name && String(store_name).trim() !== '' ? String(store_name).trim() : 'Toko Utama';
 
-  const client = await pool.connect();
   try {
-    await client.query('BEGIN');
+    const data = await withTransaction(async (client) => {
+      const existing = await client.query(
+        'SELECT id FROM users WHERE firebase_uid = $1 OR ($2::text IS NOT NULL AND email = $2)',
+        [firebaseUid, normalizedEmail]
+      );
+      if (existing.rows.length > 0) {
+        throw new HttpError(409, 'Akun sudah terdaftar pada sistem.');
+      }
 
-    const existing = await client.query(
-      'SELECT id FROM users WHERE firebase_uid = $1 OR ($2::text IS NOT NULL AND email = $2)',
-      [firebaseUid, normalizedEmail]
-    );
-    if (existing.rows.length > 0) {
-      await client.query('ROLLBACK');
-      res.status(409).json({
-        success: false,
-        message: 'Akun sudah terdaftar pada sistem.',
+      const compResult = await client.query(
+        'INSERT INTO companies (name) VALUES ($1) RETURNING id, name, created_at',
+        [String(company_name).trim()]
+      );
+      const company = compResult.rows[0];
+
+      const storeResult = await client.query(
+        'INSERT INTO stores (company_id, name, is_default) VALUES ($1, $2, true) RETURNING id, name, is_default',
+        [company.id, targetStoreName]
+      );
+      const store = storeResult.rows[0];
+
+      const userResult = await client.query(
+        `INSERT INTO users (company_id, store_id, firebase_uid, name, email, auth_provider, role, mfa_enabled, is_active)
+         VALUES ($1, $2, $3, $4, $5, 'FIREBASE', 'OWNER', false, true)
+         RETURNING id, name, email, role, mfa_enabled, created_at`,
+        [company.id, store.id, firebaseUid, ownerName, normalizedEmail]
+      );
+      const user = userResult.rows[0];
+
+      await recordAuditLog(
+        {
+          companyId: company.id,
+          userId: user.id,
+          action: 'REGISTER_OWNER',
+          entity: 'COMPANIES',
+          entityId: company.id,
+          details: { company_name: company.name, store_name: store.name },
+        },
+        client
+      );
+
+      await getFirebaseAuthService().setCustomUserClaims(firebaseUid, {
+        companyId: company.id,
+        storeId: store.id,
+        role: 'OWNER',
+        userId: user.id,
+        mfaVerified: false,
       });
-      return;
-    }
 
-    const compResult = await client.query(
-      'INSERT INTO companies (name) VALUES ($1) RETURNING id, name, created_at',
-      [String(company_name).trim()]
-    );
-    const company = compResult.rows[0];
-
-    const storeResult = await client.query(
-      'INSERT INTO stores (company_id, name, is_default) VALUES ($1, $2, true) RETURNING id, name, is_default',
-      [company.id, targetStoreName]
-    );
-    const store = storeResult.rows[0];
-
-    const userResult = await client.query(
-      `INSERT INTO users (company_id, store_id, firebase_uid, name, email, auth_provider, role, mfa_enabled, is_active)
-       VALUES ($1, $2, $3, $4, $5, 'FIREBASE', 'OWNER', false, true)
-       RETURNING id, name, email, role, mfa_enabled, created_at`,
-      [company.id, store.id, firebaseUid, ownerName, normalizedEmail]
-    );
-    const user = userResult.rows[0];
-
-    await client.query(
-      `INSERT INTO audit_logs (company_id, user_id, action, entity, entity_id, details)
-       VALUES ($1, $2, 'REGISTER_OWNER', 'COMPANIES', $3, $4)`,
-      [company.id, user.id, company.id, JSON.stringify({ company_name: company.name, store_name: store.name })]
-    );
-
-    await getFirebaseAuthService().setCustomUserClaims(firebaseUid, {
-      companyId: company.id,
-      storeId: store.id,
-      role: 'OWNER',
-      userId: user.id,
-      mfaVerified: false,
-    });
-
-    await client.query('COMMIT');
-
-    res.status(201).json({
-      success: true,
-      message: 'Onboarding pemilik usaha dan toko berhasil.',
-      data: {
+      return {
         mfa_required: true,
         user: {
           id: user.id,
@@ -98,14 +94,21 @@ export async function onboardOwner(req: Request, res: Response): Promise<void> {
           id: store.id,
           name: store.name,
         },
-      },
+      };
+    });
+
+    res.status(201).json({
+      success: true,
+      message: 'Onboarding pemilik usaha dan toko berhasil.',
+      data,
     });
   } catch (error) {
-    await client.query('ROLLBACK');
+    if (error instanceof HttpError) {
+      res.status(error.statusCode).json({ success: false, message: error.message });
+      return;
+    }
     console.error('[AuthController.onboardOwner] Error:', error);
     res.status(500).json({ success: false, message: 'Gagal melakukan onboarding bisnis' });
-  } finally {
-    client.release();
   }
 }
 
@@ -280,47 +283,44 @@ export async function updateMe(req: Request, res: Response): Promise<void> {
   const hasAvatar = avatar_url !== undefined;
   const normalizedAvatar = hasAvatar ? (avatar_url ? String(avatar_url).trim() : null) : null;
 
-  const client = await pool.connect();
   try {
-    await client.query('BEGIN');
+    const authUser = req.user;
+    const row = await withTransaction(async (client) => {
+      if (hasName || hasAvatar) {
+        await client.query(
+          `UPDATE users
+           SET name = COALESCE($1, name),
+               avatar_url = CASE WHEN $2::boolean THEN $3 ELSE avatar_url END,
+               updated_at = NOW()
+           WHERE id = $4 AND company_id = $5`,
+          [trimmedName, hasAvatar, normalizedAvatar, authUser.userId, authUser.companyId]
+        );
+      }
 
-    if (hasName || hasAvatar) {
-      await client.query(
-        `UPDATE users
-         SET name = COALESCE($1, name),
-             avatar_url = CASE WHEN $2::boolean THEN $3 ELSE avatar_url END,
-             updated_at = NOW()
-         WHERE id = $4 AND company_id = $5`,
-        [trimmedName, hasAvatar, normalizedAvatar, req.user.userId, req.user.companyId]
+      if (authUser.role === 'OWNER' && company_name !== undefined) {
+        await client.query(
+          `UPDATE companies
+           SET name = $1, updated_at = NOW()
+           WHERE id = $2`,
+          [String(company_name).trim(), authUser.companyId]
+        );
+      }
+
+      const updatedRes = await client.query(
+        `SELECT u.id, u.name, u.email, u.role, u.mfa_enabled, u.avatar_url, u.company_id,
+                c.name AS company_name
+         FROM users u
+         JOIN companies c ON c.id = u.company_id
+         WHERE u.id = $1 AND u.company_id = $2`,
+        [authUser.userId, authUser.companyId]
       );
-    }
 
-    if (req.user.role === 'OWNER' && company_name !== undefined) {
-      await client.query(
-        `UPDATE companies
-         SET name = $1, updated_at = NOW()
-         WHERE id = $2`,
-        [String(company_name).trim(), req.user.companyId]
-      );
-    }
+      if (updatedRes.rows.length === 0) {
+        throw new HttpError(404, 'User tidak ditemukan');
+      }
+      return updatedRes.rows[0];
+    });
 
-    const updatedRes = await client.query(
-      `SELECT u.id, u.name, u.email, u.role, u.mfa_enabled, u.avatar_url, u.company_id,
-              c.name AS company_name
-       FROM users u
-       JOIN companies c ON c.id = u.company_id
-       WHERE u.id = $1 AND u.company_id = $2`,
-      [req.user.userId, req.user.companyId]
-    );
-
-    await client.query('COMMIT');
-
-    if (updatedRes.rows.length === 0) {
-      res.status(404).json({ success: false, message: 'User tidak ditemukan' });
-      return;
-    }
-
-    const row = updatedRes.rows[0];
     res.json({
       success: true,
       data: {
@@ -339,11 +339,12 @@ export async function updateMe(req: Request, res: Response): Promise<void> {
       },
     });
   } catch (error: any) {
-    await client.query('ROLLBACK');
+    if (error instanceof HttpError) {
+      res.status(error.statusCode).json({ success: false, message: error.message });
+      return;
+    }
     console.error('[AuthController.updateMe] Error:', error);
     res.status(500).json({ success: false, message: 'Gagal memperbarui profil pengguna.' });
-  } finally {
-    client.release();
   }
 }
 
@@ -353,42 +354,40 @@ export async function deleteMe(req: Request, res: Response): Promise<void> {
     return;
   }
 
-  const client = await pool.connect();
   try {
-    await client.query('BEGIN');
+    const authUser = req.user;
+    await withTransaction(async (client) => {
+      const userRes = await client.query(
+        `UPDATE users
+         SET is_active = false, mfa_verified_at = NULL, updated_at = NOW()
+         WHERE id = $1 AND company_id = $2
+         RETURNING id, name, role, email`,
+        [authUser.userId, authUser.companyId]
+      );
 
-    const userRes = await client.query(
-      `UPDATE users
-       SET is_active = false, mfa_verified_at = NULL, updated_at = NOW()
-       WHERE id = $1 AND company_id = $2
-       RETURNING id, name, role, email`,
-      [req.user.userId, req.user.companyId]
-    );
+      if (userRes.rows.length === 0) {
+        throw new HttpError(404, 'User tidak ditemukan');
+      }
 
-    if (userRes.rows.length === 0) {
-      await client.query('ROLLBACK');
-      res.status(404).json({ success: false, message: 'User tidak ditemukan' });
-      return;
-    }
-
-    const user = userRes.rows[0];
-    await client.query('UPDATE refresh_tokens SET revoked = true WHERE user_id = $1', [req.user.userId]);
-    await client.query(
-      `INSERT INTO audit_logs (company_id, user_id, action, entity, entity_id, details)
-       VALUES ($1, $2, 'DELETE_ACCOUNT', 'USERS', $2, $3)`,
-      [
-        req.user.companyId,
-        req.user.userId,
-        JSON.stringify({
-          name: user.name,
-          role: user.role,
-          email: user.email,
-          mode: 'DEACTIVATED',
-        }),
-      ]
-    );
-
-    await client.query('COMMIT');
+      const user = userRes.rows[0];
+      await client.query('UPDATE refresh_tokens SET revoked = true WHERE user_id = $1', [authUser.userId]);
+      await recordAuditLog(
+        {
+          companyId: authUser.companyId,
+          userId: authUser.userId,
+          action: 'DELETE_ACCOUNT',
+          entity: 'USERS',
+          entityId: authUser.userId,
+          details: {
+            name: user.name,
+            role: user.role,
+            email: user.email,
+            mode: 'DEACTIVATED',
+          },
+        },
+        client
+      );
+    });
 
     try {
       await getFirebaseAuthService().revokeRefreshTokens(req.user.firebaseUid);
@@ -398,11 +397,12 @@ export async function deleteMe(req: Request, res: Response): Promise<void> {
 
     res.json({ success: true, message: 'Akun Anda telah berhasil dinonaktifkan.' });
   } catch (error: any) {
-    await client.query('ROLLBACK');
+    if (error instanceof HttpError) {
+      res.status(error.statusCode).json({ success: false, message: error.message });
+      return;
+    }
     console.error('[AuthController.deleteMe] Error:', error);
     res.status(500).json({ success: false, message: 'Gagal menghapus akun.' });
-  } finally {
-    client.release();
   }
 }
 

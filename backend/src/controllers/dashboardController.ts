@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { pool } from '../config/db';
+import { resolveStoreForCompany } from '../services/storeService';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -14,11 +15,8 @@ export async function getDashboardSummary(req: Request, res: Response): Promise<
 
   try {
     if (storeId) {
-      const storeRes = await pool.query('SELECT id FROM stores WHERE id = $1 AND company_id = $2', [
-        storeId,
-        companyId,
-      ]);
-      if (storeRes.rowCount === 0) {
+      const { forbidden } = await resolveStoreForCompany(companyId, storeId);
+      if (forbidden) {
         res.status(403).json({ success: false, message: 'Toko tidak ditemukan atau bukan milik akun ini' });
         return;
       }

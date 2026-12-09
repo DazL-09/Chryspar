@@ -1,11 +1,19 @@
 import { Request, Response } from 'express';
-import { pool } from '../config/db';
 import {
-  applyMovingAverageRestock,
-  getStoreInventoryStock,
-  recordStockAdjustment,
+  adjustProductStockInStore,
+  getStockForCompany,
+  restockProductInStore,
 } from '../services/inventoryService';
-import { resolveStoreForCompany } from '../services/storeService';
+import { HttpError } from '../utils/httpError';
+
+function handleControllerError(res: Response, context: string, error: any, fallbackMessage: string): void {
+  if (error instanceof HttpError) {
+    res.status(error.statusCode).json({ success: false, message: error.message });
+    return;
+  }
+  console.error(`[${context}] Error:`, error);
+  res.status(500).json({ success: false, message: fallbackMessage });
+}
 
 export async function getStock(req: Request, res: Response): Promise<void> {
   const companyId = req.user!.companyId;
@@ -18,17 +26,11 @@ export async function getStock(req: Request, res: Response): Promise<void> {
   }
 
   try {
-    const { storeId, forbidden } = await resolveStoreForCompany(companyId, requestedStoreId || req.user!.storeId);
-    if (forbidden) {
-      res.status(404).json({ success: false, message: 'Toko (Store) tidak ditemukan atau tidak memiliki akses' });
-      return;
-    }
-    if (!storeId) {
-      res.status(400).json({ success: false, message: 'ID Toko (Store) tidak valid atau tidak ditemukan' });
-      return;
-    }
-
-    const items = await getStoreInventoryStock({ companyId, storeId, updatedSince });
+    const { storeId, items } = await getStockForCompany({
+      companyId,
+      requestedStoreId: requestedStoreId || req.user!.storeId,
+      updatedSince,
+    });
     const lowStockAlerts = items.filter((i) => i.is_active && i.low_stock_alert);
 
     res.json({
@@ -41,8 +43,7 @@ export async function getStock(req: Request, res: Response): Promise<void> {
       },
     });
   } catch (error: any) {
-    console.error('[InventoryController.getStock] Error:', error);
-    res.status(500).json({ success: false, message: 'Gagal mengambil data stok inventori' });
+    handleControllerError(res, 'InventoryController.getStock', error, 'Gagal mengambil data stok inventori');
   }
 }
 
@@ -62,61 +63,29 @@ export async function restockInventory(req: Request, res: Response): Promise<voi
     return;
   }
 
-  const { storeId, forbidden } = await resolveStoreForCompany(companyId, store_id || req.user!.storeId);
-  if (forbidden) {
-    res.status(404).json({ success: false, message: 'Toko (Store) tidak ditemukan atau tidak memiliki akses' });
-    return;
-  }
-  if (!storeId) {
-    res.status(400).json({ success: false, message: 'ID Toko (Store) tidak valid atau tidak ditemukan' });
-    return;
-  }
-
-  const client = await pool.connect();
   try {
-    await client.query('BEGIN');
-
-    const prodRes = await client.query(
-      'SELECT id, name FROM products WHERE id = $1 AND company_id = $2 AND is_active = true',
-      [product_id, companyId]
-    );
-    if (prodRes.rows.length === 0) {
-      await client.query('ROLLBACK');
-      res.status(404).json({ success: false, message: 'Produk tidak ditemukan' });
-      return;
-    }
-
-    const result = await applyMovingAverageRestock(
-      {
-        companyId,
-        storeId,
-        productId: product_id,
-        quantity: qty,
-        unitCost: cost,
-        userId: req.user!.userId,
-        notes: notes || 'Restock manual via API Inventori',
-      },
-      client
-    );
-
-    await client.query('COMMIT');
+    const result = await restockProductInStore({
+      companyId,
+      requestedStoreId: store_id || req.user!.storeId,
+      productId: product_id,
+      quantity: qty,
+      unitCost: cost,
+      userId: req.user!.userId,
+      notes: notes || 'Restock manual via API Inventori',
+    });
 
     res.json({
       success: true,
       message: 'Stok berhasil ditambahkan',
       data: {
-        product_id,
-        store_id: storeId,
+        product_id: result.productId,
+        store_id: result.storeId,
         new_stock: result.newStock,
         average_cost: result.newAvgCost,
       },
     });
   } catch (error: any) {
-    await client.query('ROLLBACK');
-    console.error('[InventoryController.restockInventory] Error:', error);
-    res.status(500).json({ success: false, message: 'Terjadi kesalahan internal server.' });
-  } finally {
-    client.release();
+    handleControllerError(res, 'InventoryController.restockInventory', error, 'Terjadi kesalahan internal server.');
   }
 }
 
@@ -148,59 +117,29 @@ export async function adjustInventory(req: Request, res: Response): Promise<void
     return;
   }
 
-  const { storeId, forbidden } = await resolveStoreForCompany(companyId, store_id || req.user!.storeId);
-  if (forbidden) {
-    res.status(404).json({ success: false, message: 'Toko (Store) tidak ditemukan atau tidak memiliki akses' });
-    return;
-  }
-  if (!storeId) {
-    res.status(400).json({ success: false, message: 'ID Toko (Store) tidak valid atau tidak ditemukan' });
-    return;
-  }
-
-  const client = await pool.connect();
   try {
-    await client.query('BEGIN');
-
-    const prodRes = await client.query(
-      'SELECT id, name FROM products WHERE id = $1 AND company_id = $2 AND is_active = true',
-      [product_id, companyId]
-    );
-    if (prodRes.rows.length === 0) {
-      await client.query('ROLLBACK');
-      res.status(404).json({ success: false, message: 'Produk tidak ditemukan' });
-      return;
-    }
-
-    const result = await recordStockAdjustment(
-      {
-        companyId,
-        storeId,
-        productId: product_id,
-        actualQuantity: parsedActual,
-        quantityChange: parsedDelta,
-        userId: req.user!.userId,
-        reason: reason || notes,
-      },
-      client
-    );
-
-    await client.query('COMMIT');
+    const result = await adjustProductStockInStore({
+      companyId,
+      requestedStoreId: store_id || req.user!.storeId,
+      productId: product_id,
+      actualQuantity: parsedActual,
+      quantityChange: parsedDelta,
+      userId: req.user!.userId,
+      reason: reason || notes,
+    });
 
     res.json({
       success: true,
       message: `Penyesuaian stok berhasil disimpan (Stok lama: ${result.oldStock}, Stok baru: ${result.newStock}).`,
       data: {
-        product_id,
-        store_id: storeId,
-        ...result,
+        product_id: result.productId,
+        store_id: result.storeId,
+        oldStock: result.oldStock,
+        newStock: result.newStock,
+        delta: result.delta,
       },
     });
   } catch (error: any) {
-    await client.query('ROLLBACK');
-    console.error('[InventoryController.adjustInventory] Error:', error);
-    res.status(500).json({ success: false, message: 'Terjadi kesalahan internal server.' });
-  } finally {
-    client.release();
+    handleControllerError(res, 'InventoryController.adjustInventory', error, 'Terjadi kesalahan internal server.');
   }
 }
