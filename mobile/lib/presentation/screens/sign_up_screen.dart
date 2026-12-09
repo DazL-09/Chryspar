@@ -16,6 +16,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
+  final TextEditingController _confirmPasswordController = TextEditingController();
   bool _loading = false;
   String? _error;
 
@@ -24,6 +25,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
     _nameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
+    _confirmPasswordController.dispose();
     super.dispose();
   }
 
@@ -31,6 +33,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
     final name = _nameController.text.trim();
     final email = _emailController.text.trim();
     final password = _passwordController.text;
+    final confirmPassword = _confirmPasswordController.text;
 
     if (name.isEmpty || email.isEmpty || password.isEmpty) {
       setState(() => _error = 'Nama kasir, email dan password wajib diisi.');
@@ -42,6 +45,10 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
     }
     if (password.length < 6) {
       setState(() => _error = 'Password minimal 6 karakter.');
+      return;
+    }
+    if (password != confirmPassword) {
+      setState(() => _error = 'Konfirmasi password tidak cocok.');
       return;
     }
 
@@ -102,6 +109,14 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
         AuthField(
           controller: _passwordController,
           label: 'Password',
+          icon: Icons.lock_outline,
+          obscure: true,
+          autofillHints: const [AutofillHints.newPassword],
+          enabled: !_loading,
+        ),
+        AuthField(
+          controller: _confirmPasswordController,
+          label: 'Konfirmasi Password',
           icon: Icons.lock_outline,
           obscure: true,
           autofillHints: const [AutofillHints.newPassword],

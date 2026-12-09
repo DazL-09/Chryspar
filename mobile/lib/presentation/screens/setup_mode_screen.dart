@@ -20,7 +20,7 @@ class SetupModeScreen extends StatelessWidget {
               '100% offline di perangkat ini. Kelola produk, stok, transaksi, dan backup JSON tanpa akun atau internet.',
           badge: 'Lokal + Backup JSON',
           onTap: () => Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => const SoloSetupScreen()),
+            smoothRoute(const SoloSetupScreen()),
           ),
         ),
         const SizedBox(height: 12),
@@ -31,7 +31,7 @@ class SetupModeScreen extends StatelessWidget {
               'Masuk atau daftar akun kasir, lalu pasangkan perangkat ke Web CMS menggunakan kode 6-digit atau QR.',
           badge: 'Sinkronisasi Cloud',
           onTap: () => Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => const SignInScreen()),
+            smoothRoute(const SignInScreen()),
           ),
         ),
       ],

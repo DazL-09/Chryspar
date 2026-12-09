@@ -3,7 +3,31 @@ import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
 import '../screens/legal_document_screen.dart';
 
-/// Dark brand header plus a form card, shared by Sign In and Sign Up.
+Route<T> smoothRoute<T>(Widget page) {
+  return PageRouteBuilder<T>(
+    transitionDuration: const Duration(milliseconds: 360),
+    reverseTransitionDuration: const Duration(milliseconds: 280),
+    pageBuilder: (_, _, _) => page,
+    transitionsBuilder: (_, animation, _, child) {
+      final curved = CurvedAnimation(
+        parent: animation,
+        curve: Curves.easeOutCubic,
+        reverseCurve: Curves.easeInCubic,
+      );
+      return FadeTransition(
+        opacity: curved,
+        child: SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(0, 0.03),
+            end: Offset.zero,
+          ).animate(curved),
+          child: child,
+        ),
+      );
+    },
+  );
+}
+
 class AuthScaffold extends StatelessWidget {
   const AuthScaffold({
     super.key,
@@ -82,7 +106,6 @@ class AuthScaffold extends StatelessWidget {
   }
 }
 
-/// Inline red banner for a failed attempt, never a dead end.
 class AuthErrorBanner extends StatelessWidget {
   const AuthErrorBanner({super.key, required this.message});
 
@@ -98,7 +121,6 @@ class AuthErrorBanner extends StatelessWidget {
   }
 }
 
-/// Inline confirmation banner, e.g. after a verification email is sent.
 class AuthInfoBanner extends StatelessWidget {
   const AuthInfoBanner({super.key, required this.message});
 
@@ -139,8 +161,7 @@ class _AuthBanner extends StatelessWidget {
   }
 }
 
-/// Form field with the POS look and an optional obscuring for passwords.
-class AuthField extends StatelessWidget {
+class AuthField extends StatefulWidget {
   const AuthField({
     super.key,
     required this.controller,
@@ -163,19 +184,36 @@ class AuthField extends StatelessWidget {
   final ValueChanged<String>? onSubmitted;
 
   @override
+  State<AuthField> createState() => _AuthFieldState();
+}
+
+class _AuthFieldState extends State<AuthField> {
+  late bool _obscured = widget.obscure;
+
+  @override
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: TextField(
-        controller: controller,
-        obscureText: obscure,
-        enabled: enabled,
-        keyboardType: keyboardType,
-        autofillHints: autofillHints,
-        onSubmitted: onSubmitted,
+        controller: widget.controller,
+        obscureText: widget.obscure ? _obscured : false,
+        enabled: widget.enabled,
+        keyboardType: widget.keyboardType,
+        autofillHints: widget.autofillHints,
+        onSubmitted: widget.onSubmitted,
         decoration: InputDecoration(
-          labelText: label,
-          prefixIcon: icon == null ? null : Icon(icon, size: 20),
+          labelText: widget.label,
+          prefixIcon: widget.icon == null ? null : Icon(widget.icon, size: 20),
+          suffixIcon: widget.obscure
+              ? IconButton(
+                  onPressed: () => setState(() => _obscured = !_obscured),
+                  tooltip: _obscured ? 'Tampilkan' : 'Sembunyikan',
+                  icon: Icon(
+                    _obscured ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                    size: 20,
+                  ),
+                )
+              : null,
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppTheme.radiusMd)),
         ),
       ),
@@ -183,7 +221,6 @@ class AuthField extends StatelessWidget {
   }
 }
 
-/// Full-width primary action with the shared loading state.
 class AuthSubmitButton extends StatelessWidget {
   const AuthSubmitButton({
     super.key,
@@ -211,7 +248,6 @@ class AuthSubmitButton extends StatelessWidget {
   }
 }
 
-/// Clickable consent notice linking offline-safe to Terms and Privacy Policy.
 class LegalConsentNotice extends StatefulWidget {
   const LegalConsentNotice({super.key});
 

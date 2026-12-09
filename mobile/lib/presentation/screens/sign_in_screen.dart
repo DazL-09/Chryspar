@@ -89,13 +89,13 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   Future<void> _finishSignIn(User user) async {
     if (!mounted) return;
     Navigator.of(context).pushReplacement(
-      MaterialPageRoute(builder: (_) => const PairDeviceScreen()),
+      smoothRoute(const PairDeviceScreen()),
     );
   }
 
   void _openSignUp() {
     Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const SignUpScreen()),
+      smoothRoute(const SignUpScreen()),
     );
   }
 

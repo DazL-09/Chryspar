@@ -139,4 +139,24 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(SetupModeScreen), findsOneWidget);
   });
+
+  testWidgets('[T-AUTH-UI-12] AuthField toggles password peek and SignUpScreen checks password confirmation', (tester) async {
+    await tester.pumpWidget(_app(const SignUpScreen()));
+
+    expect(find.widgetWithText(TextField, 'Konfirmasi Password'), findsOneWidget);
+    expect(find.byIcon(Icons.visibility_outlined), findsNWidgets(2));
+
+    await tester.tap(find.byIcon(Icons.visibility_outlined).first);
+    await tester.pump();
+    expect(find.byIcon(Icons.visibility_off_outlined), findsOneWidget);
+
+    await tester.enterText(find.widgetWithText(TextField, 'Nama Kasir'), 'Budi');
+    await tester.enterText(find.widgetWithText(TextField, 'Email'), 'budi@toko.id');
+    await tester.enterText(find.widgetWithText(TextField, 'Password'), 'secret123');
+    await tester.enterText(find.widgetWithText(TextField, 'Konfirmasi Password'), 'different123');
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Daftar Kasir'));
+    await tester.pump();
+
+    expect(find.text('Konfirmasi password tidak cocok.'), findsOneWidget);
+  });
 }

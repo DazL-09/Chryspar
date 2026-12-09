@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
+import '../widgets/auth_ui.dart';
 import 'setup_mode_screen.dart';
 
 class _OnboardingSlide {
@@ -61,7 +62,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   void _finish() {
     Navigator.of(context).pushReplacement(
-      MaterialPageRoute(builder: (_) => const SetupModeScreen()),
+      smoothRoute(const SetupModeScreen()),
     );
   }
 
@@ -116,25 +117,35 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 child: Column(
                   children: [
                     const SizedBox(height: 8),
-                    Text(
-                      slide.title,
-                      textAlign: TextAlign.center,
-                      style: AppTheme.pageTitle.copyWith(
-                        fontSize: 20,
-                        letterSpacing: 0.5,
-                        color: AppTheme.ink,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 290),
-                      child: Text(
-                        slide.description,
-                        textAlign: TextAlign.center,
-                        style: AppTheme.body.copyWith(
-                          color: AppTheme.inkMuted,
-                          height: 1.43,
-                        ),
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 240),
+                      switchInCurve: Curves.easeOutCubic,
+                      switchOutCurve: Curves.easeInCubic,
+                      child: Column(
+                        key: ValueKey<int>(_pageIndex),
+                        children: [
+                          Text(
+                            slide.title,
+                            textAlign: TextAlign.center,
+                            style: AppTheme.pageTitle.copyWith(
+                              fontSize: 20,
+                              letterSpacing: 0.5,
+                              color: AppTheme.ink,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 290),
+                            child: Text(
+                              slide.description,
+                              textAlign: TextAlign.center,
+                              style: AppTheme.body.copyWith(
+                                color: AppTheme.inkMuted,
+                                height: 1.43,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     const SizedBox(height: 16),
