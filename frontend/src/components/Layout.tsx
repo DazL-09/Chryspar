@@ -3,19 +3,13 @@ import { Outlet, Navigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Sidebar } from './Sidebar';
 import { Navbar } from './Navbar';
+import { GrainLoadingScreen } from './GrainLoadingScreen';
 
 export const Layout: React.FC = () => {
   const { isAuthenticated, isLoading } = useAuth();
 
   if (isLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F9FAFB]">
-        <div className="flex flex-col items-center space-y-3">
-          <div className="w-10 h-10 border-4 border-[#18181B] border-t-transparent rounded-full animate-spin" />
-          <p className="text-sm font-medium text-[#71717A]">Memuat Chryspar...</p>
-        </div>
-      </div>
-    );
+    return <GrainLoadingScreen />;
   }
 
   if (!isAuthenticated) {
