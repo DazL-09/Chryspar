@@ -9,19 +9,11 @@ export const Sidebar: React.FC = () => {
     <aside className="w-64 bg-[#18181B] text-[#F9FAFB] flex flex-col flex-shrink-0 min-h-screen border-r border-[#27272A]">
       {/* Brand Header */}
       <div className="h-16 px-6 flex items-center border-b border-[#27272A]">
-        <div className="flex items-center space-x-2.5">
-          <img
-            src="/logo.png"
-            alt="Chryspar"
-            className="w-9 h-9 rounded-xl object-contain"
-          />
-          <div>
-            <div className="text-lg font-bold tracking-tight text-white flex items-baseline gap-1">
-              <span>Chryspar</span>
-              <span className="text-xs font-mono font-semibold text-[#4ADE80]">_cms</span>
-            </div>
-          </div>
-        </div>
+        <img
+          src="/chryspar-wordmark.png"
+          alt="Chryspar"
+          className="h-8 w-auto object-contain"
+        />
       </div>
 
       {/* Categorized Navigation Groups */}
