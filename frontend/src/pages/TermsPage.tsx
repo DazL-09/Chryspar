@@ -1,130 +1,146 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, FileText } from 'lucide-react';
+import { LegalPageShell, type LegalLang } from '@/components/LegalPageShell';
+
+const CONTENT = {
+  id: {
+    otherLink: 'Kebijakan Privasi',
+    backLink: 'Masuk',
+    title: 'Syarat & Ketentuan',
+    updated: 'Diperbarui Desember 2026. Berlaku untuk Web CMS dan Aplikasi Kasir Chryspar.',
+    sections: [
+      {
+        heading: '1. Persetujuan',
+        body: 'Saat Anda mendaftar, masuk, atau menghubungkan perangkat kasir ke Chryspar, Anda menyetujui Syarat & Ketentuan ini dan Kebijakan Privasi Chryspar. Jika Anda mendaftar atas nama perusahaan, Anda memastikan berhak mewakili perusahaan tersebut.',
+      },
+      {
+        heading: '2. Layanan Chryspar',
+        body: 'Chryspar menyediakan aplikasi kasir mobile dan Web CMS untuk mencatat penjualan, mengelola katalog produk, memantau stok, mengatur shift kasir, dan menyusun laporan usaha.',
+      },
+      {
+        heading: '3. Akun dan Keamanan',
+        list: [
+          'Pemilik usaha menjaga kerahasiaan kata sandi, kode verifikasi dua langkah, kode hubung perangkat, serta hak akses Manager dan Kasir.',
+          'Setiap staf menjaga kerahasiaan PIN kasir masing-masing. Kami mencatat seluruh aktivitas dari perangkat yang terhubung sebagai tindakan resmi usaha Anda.',
+          'Segera hapus akses perangkat atau ubah kata sandi bila perangkat hilang atau muncul dugaan akses tidak sah.',
+        ],
+      },
+      {
+        heading: '4. Batasan Penggunaan',
+        body: 'Gunakan Chryspar hanya untuk kegiatan usaha yang sah. Anda dilarang membongkar kode program, mencoba mengakses data usaha lain, menyalahgunakan API, atau mengunggah konten yang melanggar hukum.',
+      },
+      {
+        heading: '5. Mode Offline dan Sinkronisasi',
+        body: 'Aplikasi kasir tetap mencatat transaksi saat koneksi internet terputus. Hubungkan perangkat ke internet secara rutin agar data shift dan pesanan terkirim ke server.',
+      },
+      {
+        heading: '6. Hak Milik',
+        body: 'Perangkat lunak, tampilan, nama, dan logo Chryspar merupakan milik Chryspar. Data usaha, katalog produk, dan riwayat transaksi yang Anda masukkan tetap menjadi milik Anda.',
+      },
+      {
+        heading: '7. Tanggung Jawab',
+        body: 'Chryspar menyediakan layanan sesuai kondisi operasional yang tersedia. Kami tidak menanggung kerugian usaha akibat gangguan internet Anda, kerusakan perangkat lokal, atau kelalaian menjaga akses akun.',
+      },
+      {
+        heading: '8. Perubahan dan Hukum',
+        body: 'Kami dapat memperbarui ketentuan ini dan memberi tahu Anda lewat aplikasi atau Web CMS. Hukum Republik Indonesia mengatur dan menafsirkan ketentuan ini.',
+      },
+    ],
+    contact: 'Dukungan:',
+    footerLink: 'Baca Kebijakan Privasi',
+  },
+  en: {
+    otherLink: 'Privacy Policy',
+    backLink: 'Sign In',
+    title: 'Terms & Conditions',
+    updated: 'Updated December 2026. Applies to Chryspar Web CMS and POS Mobile App.',
+    sections: [
+      {
+        heading: '1. Acceptance',
+        body: 'When you register, sign in, or pair a POS device with Chryspar, you agree to these Terms & Conditions and the Chryspar Privacy Policy. If you sign up on behalf of a company, you confirm that you have authority to bind that company.',
+      },
+      {
+        heading: '2. Scope of Service',
+        body: 'Chryspar provides a mobile POS app and Web CMS to record sales, manage product catalogs, track inventory, run cashier shifts, and view business reports.',
+      },
+      {
+        heading: '3. Accounts and Security',
+        list: [
+          'The business owner is responsible for keeping passwords, two-factor codes, device pairing codes, and Manager/Cashier permissions secure.',
+          'Each staff member must keep their cashier PIN private. All actions from a paired device count as authorized actions of your business.',
+          'Revoke device access or change your password right away if a device is lost or unauthorized access is suspected.',
+        ],
+      },
+      {
+        heading: '4. Acceptable Use',
+        body: 'Use Chryspar only for lawful business operations. Do not reverse engineer the software, attempt to access another business tenant, abuse the API, or upload illegal content.',
+      },
+      {
+        heading: '5. Offline Mode and Sync',
+        body: 'The POS app records sales when internet drops. Connect your device to the internet regularly so shift records and orders sync to the server.',
+      },
+      {
+        heading: '6. Intellectual Property',
+        body: 'The Chryspar software, interface, name, and logo belong to Chryspar. All business data, product catalogs, and transaction records you enter remain yours.',
+      },
+      {
+        heading: '7. Limitation of Liability',
+        body: 'We provide the service on an available basis. We are not liable for business losses caused by your internet outage, local hardware failure, or failure to protect account credentials.',
+      },
+      {
+        heading: '8. Updates and Governing Law',
+        body: 'We may update these terms and notify you via the app or Web CMS. The laws of the Republic of Indonesia govern these terms.',
+      },
+    ],
+    contact: 'Support:',
+    footerLink: 'Read Privacy Policy',
+  },
+} as const;
 
 export const TermsPage: React.FC = () => {
+  const [lang, setLang] = useState<LegalLang>('id');
+  const copy = CONTENT[lang];
+
   return (
-    <div className="min-h-screen bg-[#F9FAFB] text-[#18181B] flex flex-col">
-      <header className="bg-[#18181B] text-white border-b border-[#27272A]">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex items-center justify-between">
-          <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-xl bg-[#15803D] flex items-center justify-center text-white font-bold text-lg">
-              C
-            </div>
-            <div>
-              <h1 className="text-lg font-bold tracking-tight">Chryspar</h1>
-              <p className="text-xs text-[#A1A1AA]">Syarat &amp; Ketentuan</p>
-            </div>
-          </div>
-          <div className="flex items-center space-x-4 text-sm">
-            <Link
-              to="/privacy"
-              className="text-[#A1A1AA] hover:text-white transition-colors"
-            >
-              Kebijakan Privasi
-            </Link>
-            <Link
-              to="/login"
-              className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-[#27272A] hover:bg-[#3F3F46] text-[#4ADE80] font-medium transition-colors"
-            >
-              <ArrowLeft className="w-4 h-4" />
-              <span>Kembali ke Login</span>
-            </Link>
-          </div>
-        </div>
-      </header>
+    <LegalPageShell
+      lang={lang}
+      onLangChange={setLang}
+      otherLinkTo="/privacy"
+      otherLinkLabel={copy.otherLink}
+      backLabel={copy.backLink}
+    >
+      <article className="space-y-8 text-sm leading-relaxed text-[#3F3F46]">
+        <header className="border-b border-[#E5E7EB] pb-6 space-y-2">
+          <h1 className="text-2xl font-bold tracking-tight text-[#18181B]">{copy.title}</h1>
+          <p className="text-xs text-[#71717A]">{copy.updated}</p>
+        </header>
 
-      <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-10">
-        <div className="bg-white rounded-xl border border-[#E5E7EB] p-6 sm:p-10 space-y-8">
-          <div className="border-b border-slate-100 pb-6">
-            <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold mb-3">
-              <FileText className="w-3.5 h-3.5" />
-              <span>Ketentuan Layanan</span>
-            </div>
-            <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900">
-              Syarat &amp; Ketentuan Layanan Chryspar
-            </h2>
-            <p className="mt-2 text-sm text-slate-500">
-              Diperbarui Desember 2026 &bull; Berlaku untuk seluruh pengguna Web CMS dan Aplikasi Kasir Chryspar.
-            </p>
-          </div>
-
-          <section className="space-y-2.5">
-            <h3 className="text-lg font-bold text-slate-900">1. Persetujuan</h3>
-            <p className="text-sm text-slate-600 leading-relaxed">
-              Saat Anda mendaftar, masuk, atau menghubungkan perangkat kasir ke Chryspar, Anda menyetujui Syarat &amp; Ketentuan ini dan{' '}
-              <Link to="/privacy" className="text-emerald-600 font-semibold hover:underline">
-                Kebijakan Privasi Chryspar
-              </Link>
-              . Jika Anda mendaftar atas nama perusahaan, Anda memastikan berhak mewakili perusahaan tersebut.
-            </p>
+        {copy.sections.map((section) => (
+          <section key={section.heading} className="space-y-3">
+            <h2 className="text-base font-semibold text-[#18181B]">{section.heading}</h2>
+            {'body' in section && <p>{section.body}</p>}
+            {'list' in section && (
+              <ul className="list-disc pl-5 space-y-2">
+                {section.list.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+            )}
           </section>
+        ))}
 
-          <section className="space-y-2.5">
-            <h3 className="text-lg font-bold text-slate-900">2. Layanan Chryspar</h3>
-            <p className="text-sm text-slate-600 leading-relaxed">
-              Chryspar menyediakan aplikasi kasir mobile dan Web CMS untuk mencatat penjualan, mengelola katalog produk, memantau stok, mengatur shift kasir, dan menyusun laporan usaha.
-            </p>
-          </section>
-
-          <section className="space-y-2.5">
-            <h3 className="text-lg font-bold text-slate-900">3. Akun &amp; Keamanan</h3>
-            <ul className="list-disc pl-5 space-y-2 text-sm text-slate-600 leading-relaxed">
-              <li>
-                Pemilik usaha menjaga kerahasiaan kata sandi, kode verifikasi dua langkah, kode hubung perangkat, serta hak akses Manager dan Kasir.
-              </li>
-              <li>
-                Setiap staf menjaga kerahasiaan PIN kasir masing-masing. Kami mencatat seluruh aktivitas dari perangkat yang terhubung sebagai tindakan resmi usaha Anda.
-              </li>
-              <li>
-                Segera hapus akses perangkat atau ubah kata sandi bila perangkat hilang atau muncul dugaan akses tidak sah.
-              </li>
-            </ul>
-          </section>
-
-          <section className="space-y-2.5">
-            <h3 className="text-lg font-bold text-slate-900">4. Batasan Penggunaan</h3>
-            <p className="text-sm text-slate-600 leading-relaxed">
-              Gunakan Chryspar hanya untuk kegiatan usaha yang sah. Anda dilarang membongkar kode program, mencoba mengakses data usaha lain, menyalahgunakan API, atau mengunggah konten yang melanggar hukum.
-            </p>
-          </section>
-
-          <section className="space-y-2.5">
-            <h3 className="text-lg font-bold text-slate-900">5. Mode Offline &amp; Sinkronisasi</h3>
-            <p className="text-sm text-slate-600 leading-relaxed">
-              Aplikasi kasir tetap mencatat transaksi saat koneksi internet terputus. Hubungkan perangkat ke internet secara rutin agar data shift dan pesanan terkirim ke server.
-            </p>
-          </section>
-
-          <section className="space-y-2.5">
-            <h3 className="text-lg font-bold text-slate-900">6. Hak Milik</h3>
-            <p className="text-sm text-slate-600 leading-relaxed">
-              Perangkat lunak, tampilan, nama, dan logo Chryspar merupakan milik Chryspar. Data usaha, katalog produk, dan riwayat transaksi yang Anda masukkan tetap menjadi milik Anda.
-            </p>
-          </section>
-
-          <section className="space-y-2.5">
-            <h3 className="text-lg font-bold text-slate-900">7. Tanggung Jawab</h3>
-            <p className="text-sm text-slate-600 leading-relaxed">
-              Chryspar menyediakan layanan sesuai kondisi operasional yang tersedia. Kami tidak menanggung kerugian usaha akibat gangguan internet Anda, kerusakan perangkat lokal, atau kelalaian menjaga akses akun.
-            </p>
-          </section>
-
-          <section className="space-y-2.5">
-            <h3 className="text-lg font-bold text-slate-900">8. Perubahan &amp; Hukum</h3>
-            <p className="text-sm text-slate-600 leading-relaxed">
-              Kami dapat memperbarui ketentuan ini dan memberi tahu Anda lewat aplikasi atau Web CMS. Hukum Republik Indonesia mengatur dan menafsirkan ketentuan ini.
-            </p>
-          </section>
-
-          <section className="pt-4 border-t border-slate-100 text-xs text-slate-500 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-            <span>Kontak dukungan: support@chryspar.com</span>
-            <Link to="/privacy" className="text-emerald-600 font-semibold hover:underline">
-              Baca Kebijakan Privasi &rarr;
-            </Link>
-          </section>
-        </div>
-      </main>
-    </div>
+        <footer className="pt-6 border-t border-[#E5E7EB] flex flex-wrap items-center justify-between gap-2 text-xs text-[#71717A]">
+          <span>
+            {copy.contact}{' '}
+            <a href="mailto:support@chryspar.com" className="text-[#18181B] underline underline-offset-4">
+              support@chryspar.com
+            </a>
+          </span>
+          <Link to="/privacy" className="text-[#18181B] underline underline-offset-4">
+            {copy.footerLink}
+          </Link>
+        </footer>
+      </article>
+    </LegalPageShell>
   );
 };

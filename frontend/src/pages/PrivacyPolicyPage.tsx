@@ -1,158 +1,206 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, Shield, Database, Camera, Server, Trash2 } from 'lucide-react';
+import { LegalPageShell, type LegalLang } from '@/components/LegalPageShell';
+
+const CONTENT = {
+  id: {
+    otherLink: 'Syarat & Ketentuan',
+    backLink: 'Masuk',
+    title: 'Kebijakan Privasi',
+    updated: 'Diperbarui Desember 2026. Berlaku untuk Web CMS dan Aplikasi Kasir Chryspar.',
+    intro:
+      'Dokumen ini menjelaskan data yang kami kumpulkan saat Anda menggunakan Chryspar, alasan penggunaannya, izin perangkat yang diminta, serta cara menghapus akun Anda.',
+    sections: [
+      {
+        heading: '1. Data yang Kami Kumpulkan',
+        items: [
+          {
+            label: 'Data akun dan akses:',
+            text: 'Kami menyimpan nama, alamat email, peran pengguna (Owner, Manager, Cashier), status verifikasi dua langkah, dan PIN kasir dalam bentuk terenkripsi. Kami tidak menyimpan PIN dalam teks biasa.',
+          },
+          {
+            label: 'Data usaha dan transaksi:',
+            text: 'Kami mencatat nama usaha, daftar cabang, katalog produk, riwayat shift kasir, pesanan penjualan, metode pembayaran, dan log aktivitas staf. Setiap usaha hanya mengakses datanya sendiri.',
+          },
+          {
+            label: 'Identitas perangkat:',
+            text: 'Kami mencatat identitas unik perangkat untuk mengikat aplikasi kasir ke cabang tertentu dan mencegah akses dari perangkat yang tidak terdaftar.',
+          },
+        ],
+      },
+      {
+        heading: '2. Izin Perangkat dan Penyimpanan Lokal',
+        items: [
+          {
+            label: 'Kamera:',
+            text: 'Aplikasi meminta izin kamera hanya untuk memindai barcode produk saat transaksi dan QR Code saat menghubungkan perangkat kasir. Kami tidak merekam video atau mengambil foto tanpa perintah Anda.',
+          },
+          {
+            label: 'Penyimpanan perangkat:',
+            text: 'Aplikasi menyimpan katalog, data shift, antrean transaksi offline, dan token sesi di penyimpanan lokal terenkripsi agar kasir tetap berjalan saat koneksi internet terputus.',
+          },
+        ],
+      },
+      {
+        heading: '3. Layanan Pihak Ketiga',
+        items: [
+          {
+            label: 'Autentikasi:',
+            text: 'Memproses login Email/Password, login Google, dan token sesi pengguna.',
+          },
+          {
+            label: 'Basis data dan media:',
+            text: 'Menyimpan catatan usaha, transaksi, serta foto produk.',
+          },
+          {
+            label: 'Hosting web:',
+            text: 'Menyajikan halaman Web CMS kepada pengguna.',
+          },
+        ],
+      },
+      {
+        heading: '4. Penghapusan Akun dan Data',
+        paragraph:
+          'Anda dapat menghapus akun langsung melalui menu Pengaturan Akun di Web CMS, atau mengirim permohonan lewat email.',
+        steps: [
+          'Kirim email ke privacy@chryspar.com dari alamat email yang terdaftar.',
+          'Tulis subjek "Permintaan Penghapusan Akun & Data" beserta nama lengkap dan nama usaha Anda.',
+          'Kami memverifikasi kepemilikan akun dan menghapus data akun, token perangkat, serta data usaha maksimal dalam 14 hari kerja, kecuali catatan yang wajib disimpan oleh aturan pajak atau hukum.',
+        ],
+      },
+    ],
+    contact: 'Pertanyaan privasi:',
+    footerLink: 'Baca Syarat & Ketentuan',
+  },
+  en: {
+    otherLink: 'Terms & Conditions',
+    backLink: 'Sign In',
+    title: 'Privacy Policy',
+    updated: 'Updated December 2026. Applies to Chryspar Web CMS and POS Mobile App.',
+    intro:
+      'This policy explains what data we collect when you use Chryspar, why we collect it, which device permissions we request, and how you can delete your account.',
+    sections: [
+      {
+        heading: '1. Data We Collect',
+        items: [
+          {
+            label: 'Account and access data:',
+            text: 'We store your name, email address, user role (Owner, Manager, Cashier), two-factor status, and encrypted cashier PIN. We never store PINs in plain text.',
+          },
+          {
+            label: 'Business and transaction data:',
+            text: 'We record your business name, store branches, product catalog, cashier shift history, sales orders, payment methods, and staff activity logs. Each business accesses only its own records.',
+          },
+          {
+            label: 'Device identifier:',
+            text: 'We record a unique device identifier to bind the POS app to a specific branch and block unregistered devices.',
+          },
+        ],
+      },
+      {
+        heading: '2. Device Permissions and Local Storage',
+        items: [
+          {
+            label: 'Camera:',
+            text: 'The app requests camera access only to scan product barcodes during checkout and QR codes during device pairing. We do not record video or capture photos without your action.',
+          },
+          {
+            label: 'Local storage:',
+            text: 'The app stores product catalogs, shift records, offline order queues, and session tokens in encrypted local storage so checkout keeps working without internet.',
+          },
+        ],
+      },
+      {
+        heading: '3. Third-Party Infrastructure',
+        items: [
+          {
+            label: 'Authentication:',
+            text: 'Handles Email/Password sign-in, Google sign-in, and session tokens.',
+          },
+          {
+            label: 'Database and media storage:',
+            text: 'Stores business records, transactions, and product images.',
+          },
+          {
+            label: 'Web hosting:',
+            text: 'Serves the Web CMS application.',
+          },
+        ],
+      },
+      {
+        heading: '4. Account and Data Deletion',
+        paragraph:
+          'You can delete your account directly from Account Settings in the Web CMS, or request deletion by email.',
+        steps: [
+          'Send an email to privacy@chryspar.com from your registered email address.',
+          'Include the subject "Account & Data Deletion Request" along with your full name and business name.',
+          'We verify ownership and delete your account, device tokens, and business data within 14 business days, except records required by tax or accounting law.',
+        ],
+      },
+    ],
+    contact: 'Privacy inquiries:',
+    footerLink: 'Read Terms & Conditions',
+  },
+} as const;
 
 export const PrivacyPolicyPage: React.FC = () => {
+  const [lang, setLang] = useState<LegalLang>('id');
+  const copy = CONTENT[lang];
+
   return (
-    <div className="min-h-screen bg-[#F9FAFB] text-[#18181B] flex flex-col">
-      <header className="bg-[#18181B] text-white border-b border-[#27272A]">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex items-center justify-between">
-          <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-xl bg-[#15803D] flex items-center justify-center text-white font-bold text-lg">
-              C
-            </div>
-            <div>
-              <h1 className="text-lg font-bold tracking-tight">Chryspar</h1>
-              <p className="text-xs text-[#A1A1AA]">Kebijakan Privasi</p>
-            </div>
-          </div>
-          <div className="flex items-center space-x-4 text-sm">
-            <Link
-              to="/terms"
-              className="text-[#A1A1AA] hover:text-white transition-colors"
-            >
-              Syarat &amp; Ketentuan
-            </Link>
-            <Link
-              to="/login"
-              className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-[#27272A] hover:bg-[#3F3F46] text-[#4ADE80] font-medium transition-colors"
-            >
-              <ArrowLeft className="w-4 h-4" />
-              <span>Kembali ke Login</span>
-            </Link>
-          </div>
-        </div>
-      </header>
+    <LegalPageShell
+      lang={lang}
+      onLangChange={setLang}
+      otherLinkTo="/terms"
+      otherLinkLabel={copy.otherLink}
+      backLabel={copy.backLink}
+    >
+      <article className="space-y-8 text-sm leading-relaxed text-[#3F3F46]">
+        <header className="border-b border-[#E5E7EB] pb-6 space-y-2">
+          <h1 className="text-2xl font-bold tracking-tight text-[#18181B]">{copy.title}</h1>
+          <p className="text-xs text-[#71717A]">{copy.updated}</p>
+        </header>
 
-      <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-10">
-        <div className="bg-white rounded-xl border border-[#E5E7EB] p-6 sm:p-10 space-y-8">
-          <div className="border-b border-slate-100 pb-6">
-            <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold mb-3">
-              <Shield className="w-3.5 h-3.5" />
-              <span>Privasi &amp; Keamanan Data</span>
-            </div>
-            <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900">
-              Kebijakan Privasi Chryspar
-            </h2>
-            <p className="mt-2 text-sm text-slate-500">
-              Diperbarui Desember 2026 &bull; Berlaku untuk Web CMS dan Aplikasi Kasir Chryspar.
-            </p>
-          </div>
+        <p>{copy.intro}</p>
 
-          <section className="space-y-3">
-            <p className="text-sm leading-relaxed text-slate-600">
-              Dokumen ini menjelaskan data yang kami kumpulkan saat Anda menggunakan Chryspar, alasan penggunaannya, izin perangkat yang diminta, serta cara menghapus akun Anda.
-            </p>
-          </section>
+        {copy.sections.map((section) => (
+          <section key={section.heading} className="space-y-3">
+            <h2 className="text-base font-semibold text-[#18181B]">{section.heading}</h2>
 
-          <section className="space-y-4">
-            <div className="flex items-center space-x-2 text-slate-900">
-              <Database className="w-5 h-5 text-emerald-600 flex-shrink-0" />
-              <h3 className="text-lg font-bold">1. Data yang Kami Kumpulkan</h3>
-            </div>
-            <div className="grid gap-4 sm:grid-cols-1">
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-1.5">
-                <h4 className="text-sm font-semibold text-slate-900">a. Data Akun &amp; Akses</h4>
-                <p className="text-sm text-slate-600 leading-relaxed">
-                  Kami menyimpan nama, alamat email, peran pengguna (Owner, Manager, Cashier), status verifikasi dua langkah, dan PIN kasir dalam bentuk terenkripsi. Kami tidak pernah menyimpan PIN dalam teks biasa.
-                </p>
-              </div>
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-1.5">
-                <h4 className="text-sm font-semibold text-slate-900">b. Data Usaha &amp; Transaksi</h4>
-                <p className="text-sm text-slate-600 leading-relaxed">
-                  Kami mencatat nama usaha, daftar cabang, katalog produk, riwayat shift kasir, pesanan penjualan, metode pembayaran, dan log aktivitas staf. Setiap usaha hanya bisa mengakses datanya sendiri.
-                </p>
-              </div>
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-1.5">
-                <h4 className="text-sm font-semibold text-slate-900">c. Identitas Perangkat</h4>
-                <p className="text-sm text-slate-600 leading-relaxed">
-                  Kami mencatat identitas unik perangkat untuk mengikat aplikasi kasir ke cabang tertentu dan mencegah akses dari perangkat yang tidak terdaftar.
-                </p>
-              </div>
-            </div>
-          </section>
+            {'items' in section && (
+              <ul className="list-disc pl-5 space-y-2">
+                {section.items.map((item) => (
+                  <li key={item.label}>
+                    <strong className="font-medium text-[#18181B]">{item.label}</strong> {item.text}
+                  </li>
+                ))}
+              </ul>
+            )}
 
-          <section className="space-y-4">
-            <div className="flex items-center space-x-2 text-slate-900">
-              <Camera className="w-5 h-5 text-emerald-600 flex-shrink-0" />
-              <h3 className="text-lg font-bold">2. Izin Perangkat &amp; Penyimpanan Lokal</h3>
-            </div>
-            <ul className="space-y-3 text-sm text-slate-600 leading-relaxed list-disc pl-5">
-              <li>
-                <span className="font-semibold text-slate-800">Kamera:</span> Aplikasi meminta izin kamera hanya untuk memindai barcode produk saat transaksi dan QR Code saat menghubungkan perangkat kasir. Kami tidak merekam video atau mengambil foto tanpa perintah Anda.
-              </li>
-              <li>
-                <span className="font-semibold text-slate-800">Penyimpanan Perangkat:</span> Aplikasi menyimpan katalog, data shift, antrean transaksi offline, serta token sesi di penyimpanan lokal terenkripsi agar kasir tetap berjalan saat koneksi internet terputus.
-              </li>
-            </ul>
-          </section>
+            {'paragraph' in section && <p>{section.paragraph}</p>}
 
-          <section className="space-y-4">
-            <div className="flex items-center space-x-2 text-slate-900">
-              <Server className="w-5 h-5 text-emerald-600 flex-shrink-0" />
-              <h3 className="text-lg font-bold">3. Layanan Pihak Ketiga</h3>
-            </div>
-            <p className="text-sm text-slate-600 leading-relaxed">
-              Chryspar memakai penyedia infrastruktur berikut untuk menjalankan autentikasi, penyimpanan data, dan hosting web:
-            </p>
-            <ul className="space-y-2 text-sm text-slate-600 leading-relaxed list-disc pl-5">
-              <li>
-                <span className="font-semibold text-slate-800">Layanan Autentikasi:</span> Memproses login Email/Password, login Google, dan token sesi pengguna.
-              </li>
-              <li>
-                <span className="font-semibold text-slate-800">Basis Data &amp; Penyimpanan Media:</span> Menyimpan catatan usaha, transaksi, serta foto produk.
-              </li>
-              <li>
-                <span className="font-semibold text-slate-800">Hosting Web:</span> Menyajikan halaman Web CMS kepada pengguna.
-              </li>
-            </ul>
-          </section>
-
-          <section className="space-y-4">
-            <div className="flex items-center space-x-2 text-slate-900">
-              <Trash2 className="w-5 h-5 text-emerald-600 flex-shrink-0" />
-              <h3 className="text-lg font-bold">4. Penghapusan Akun &amp; Data</h3>
-            </div>
-            <div className="p-5 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-2.5 text-sm text-slate-700 leading-relaxed">
-              <p>
-                Anda dapat menghapus akun langsung melalui menu Pengaturan Akun di Web CMS, atau mengajukan penghapusan seluruh data pribadi dan data usaha lewat email.
-              </p>
-              <p className="font-semibold text-slate-900">Langkah Pengajuan via Email:</p>
-              <ol className="list-decimal pl-5 space-y-1">
-                <li>
-                  Kirim email ke{' '}
-                  <a
-                    href="mailto:privacy@chryspar.com?subject=Permintaan%20Penghapusan%20Akun%20%26%20Data%20Chryspar"
-                    className="font-semibold text-emerald-700 underline hover:text-emerald-800"
-                  >
-                    privacy@chryspar.com
-                  </a>{' '}
-                  dari alamat email yang terdaftar.
-                </li>
-                <li>Tulis subjek <em>&ldquo;Permintaan Penghapusan Akun &amp; Data&rdquo;</em> beserta nama lengkap dan nama usaha Anda.</li>
-                <li>Kami memverifikasi kepemilikan akun dan menghapus data akun, token perangkat, serta data usaha dalam waktu maksimal <strong>14 hari kerja</strong>, kecuali catatan yang wajib disimpan oleh aturan pajak atau hukum.</li>
+            {'steps' in section && (
+              <ol className="list-decimal pl-5 space-y-1.5">
+                {section.steps.map((step) => (
+                  <li key={step}>{step}</li>
+                ))}
               </ol>
-            </div>
+            )}
           </section>
+        ))}
 
-          <section className="pt-4 border-t border-slate-100 text-xs text-slate-500 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-            <span>Pertanyaan terkait privasi? Hubungi privacy@chryspar.com</span>
-            <Link to="/terms" className="text-emerald-600 font-semibold hover:underline">
-              Baca Syarat &amp; Ketentuan &rarr;
-            </Link>
-          </section>
-        </div>
-      </main>
-    </div>
+        <footer className="pt-6 border-t border-[#E5E7EB] flex flex-wrap items-center justify-between gap-2 text-xs text-[#71717A]">
+          <span>
+            {copy.contact}{' '}
+            <a href="mailto:privacy@chryspar.com" className="text-[#18181B] underline underline-offset-4">
+              privacy@chryspar.com
+            </a>
+          </span>
+          <Link to="/terms" className="text-[#18181B] underline underline-offset-4">
+            {copy.footerLink}
+          </Link>
+        </footer>
+      </article>
+    </LegalPageShell>
   );
 };
