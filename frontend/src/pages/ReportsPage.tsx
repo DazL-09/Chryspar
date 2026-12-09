@@ -154,7 +154,7 @@ export const ReportsPage: React.FC = () => {
             Laporan Finansial & Penjualan
           </h1>
           <p className="text-sm text-[#71717A] mt-1">
-            Ringkasan omzet, Moving Average Cost snapshot, laba kotor, dan metode pembayaran
+            Ringkasan omzet, harga pokok penjualan, laba kotor, dan metode pembayaran
           </p>
         </div>
         <button
@@ -283,11 +283,11 @@ export const ReportsPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Total Moving Average Cost */}
+        {/* Total HPP */}
         <div className="bg-white p-5 rounded-xl border border-[#E5E7EB]">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-[#71717A] uppercase tracking-wider">
-              Total Moving Average Cost
+              Total HPP
             </span>
             <div className="p-2 bg-[#FFFBEB] text-[#B45309] rounded-xl border border-[#FDE68A]">
               <ShoppingBag className="w-5 h-5" />
@@ -360,7 +360,7 @@ export const ReportsPage: React.FC = () => {
               <BarChart
                 data={[
                   { name: 'Omzet', nilai: data?.gross_sales || 0 },
-                  { name: 'Moving Average Cost', nilai: data?.total_cogs || 0 },
+                  { name: 'Total HPP', nilai: data?.total_cogs || 0 },
                   { name: 'Laba Kotor', nilai: data?.gross_profit || 0 },
                 ]}
               >

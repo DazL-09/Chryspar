@@ -173,7 +173,7 @@ export const OrdersPage: React.FC = () => {
             Riwayat Pesanan & Transaksi Kasir
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Data pesanan hasil sinkronisasi batch offline-first kasir dan otorisasi Void Order (ADR-007)
+            Daftar transaksi kasir, status pembayaran, dan pembatalan pesanan
           </p>
         </div>
         <button

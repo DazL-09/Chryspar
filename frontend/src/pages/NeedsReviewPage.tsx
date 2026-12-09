@@ -227,19 +227,13 @@ export const NeedsReviewPage: React.FC = () => {
         </div>
       )}
 
-      {/* Explanatory Banner (ADR-002 Non-blocking sales) */}
       <div className="p-4 bg-[#FFFBEB] border border-[#FDE68A] rounded-xl flex items-start gap-3">
         <Info className="w-5 h-5 text-[#B45309] flex-shrink-0 mt-0.5" />
         <div className="text-xs text-[#18181B] space-y-1">
-          <div className="font-semibold text-sm text-[#B45309]">Mengapa transaksi ini ditandai Needs Review?</div>
+          <div className="font-semibold text-sm text-[#B45309]">Mengapa transaksi ini perlu ditinjau?</div>
           <div>
-            Sistem Chryspar mengadopsi prinsip <strong>Non-Blocking Offline Sales</strong> (ADR-0002). Ketika kasir
-            menjual barang secara offline namun stok di sistem telah habis, transaksi tetap diterima agar operasional
-            kasir tidak terhambat dan ditandai untuk rekonsiliasi.
-          </div>
-          <div>
-            Gunakan tombol <strong>Selesaikan Anomali</strong> untuk melakukan penyesuaian stok fisik (<em>ADJUSTMENT</em>)
-            atau penambahan stok masuk (<em>RESTOCK</em>).
+            Kasir menjual produk saat stok di sistem kosong agar antrean transaksi tetap berjalan.
+            Periksa selisihnya lalu pilih <strong>Selesaikan Anomali</strong> untuk penyesuaian stok atau tambah stok masuk.
           </div>
         </div>
       </div>
@@ -270,7 +264,7 @@ export const NeedsReviewPage: React.FC = () => {
                 <div>
                   <div className="font-semibold text-[#18181B]">{item.name}</div>
                   <div className="text-[#71717A] mt-0.5 tabular-nums">
-                    Batas Min: <strong>{item.min_stock} pcs</strong> • Moving Average Cost: {formatRupiah(item.average_cost)}
+                    Batas Min: <strong>{item.min_stock} pcs</strong> • HPP: {formatRupiah(item.average_cost)}
                   </div>
                 </div>
                 <div className="text-right">

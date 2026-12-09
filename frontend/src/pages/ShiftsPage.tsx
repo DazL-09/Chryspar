@@ -155,7 +155,7 @@ export const ShiftsPage: React.FC = () => {
             Rekonsiliasi Shift Kasir (Blind Count)
           </h1>
           <p className="text-sm text-[#71717A] mt-1">
-            Verifikasi fisik kas laci vs sistem kasir offline sesuai prinsip Blind Count (ADR-007)
+            Cocokkan kas fisik laci dengan catatan kasir
           </p>
         </div>
         <button

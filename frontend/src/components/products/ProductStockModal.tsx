@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { X } from 'lucide-react';
 import api from '@/api/client';
-import { formatRupiah } from '@/lib/utils';
+import { formatRupiah, formatRupiahInput, parseRupiahInput } from '@/lib/utils';
+import { RupiahInput } from '@/components/ui/rupiah-input';
 import { LoadingButton } from '@/components/ui/loading-button';
 import type { Product } from './ProductFormModal';
 
@@ -33,7 +34,7 @@ export const ProductStockModal: React.FC<ProductStockModalProps> = ({
     if (!open || !product) return;
     setRestockForm({
       quantity: '10',
-      unit_cost: product.average_cost > 0 ? product.average_cost.toString() : '0',
+      unit_cost: product.average_cost > 0 ? formatRupiahInput(product.average_cost) : '0',
       notes: 'Restock manual via Web CMS',
     });
   }, [open, product]);
@@ -49,13 +50,13 @@ export const ProductStockModal: React.FC<ProductStockModalProps> = ({
       const res = await api.post('/inventory/restock', {
         product_id: product.id,
         quantity: Number(restockForm.quantity),
-        unit_cost: Number(restockForm.unit_cost),
+        unit_cost: parseRupiahInput(restockForm.unit_cost),
         notes: restockForm.notes,
         store_id: storeId,
       });
 
       if (res.data.success) {
-        onSuccess('Restock berhasil. HPP Moving Average telah diperbarui.');
+        onSuccess('Restock berhasil. Stok dan HPP produk diperbarui.');
       }
     } catch (err: any) {
       onError(err.response?.data?.message || 'Gagal melakukan restock.');
@@ -70,7 +71,7 @@ export const ProductStockModal: React.FC<ProductStockModalProps> = ({
         <div className="flex items-center justify-between pb-4 border-b border-[#E5E7EB] mb-4">
           <div>
             <h2 className="text-lg font-bold text-[#18181B]">Restock Barang Masuk</h2>
-            <p className="text-xs text-[#71717A]">Perhitungan HPP Moving Average (ADR-005)</p>
+            <p className="text-xs text-[#71717A]">Tambah stok masuk dan perbarui harga pokok produk</p>
           </div>
           <button onClick={onClose} className="text-[#71717A] hover:text-[#18181B]">
             <X className="w-5 h-5" />
@@ -110,13 +111,11 @@ export const ProductStockModal: React.FC<ProductStockModalProps> = ({
             <label className="block text-xs font-semibold uppercase text-[#18181B]">
               Harga Beli Satuan Baru (Rp) *
             </label>
-            <input
-              type="number"
+            <RupiahInput
               required
-              min={0}
               value={restockForm.unit_cost}
-              onChange={(e) => setRestockForm({ ...restockForm, unit_cost: e.target.value })}
-              className="mt-1 block w-full px-3 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B] tabular-nums"
+              onChange={(unit_cost) => setRestockForm({ ...restockForm, unit_cost })}
+              placeholder="0"
             />
           </div>
 

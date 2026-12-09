@@ -527,7 +527,7 @@ export const StaffPage: React.FC = () => {
             <div className="flex items-center justify-between pb-4 border-b border-[#E5E7EB] mb-4">
               <div>
                 <h2 className="text-lg font-bold text-[#18181B]">Tambah Akun Kasir / Staf</h2>
-                <p className="text-xs text-[#71717A]">Kredensial PIN Kasir 6-Digit (ADR-008)</p>
+                <p className="text-xs text-[#71717A]">PIN Kasir 6-Digit</p>
               </div>
               <button onClick={() => setShowAddModal(false)} className="text-[#71717A] hover:text-[#18181B]">
                 <X className="w-5 h-5" />

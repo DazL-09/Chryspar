@@ -306,7 +306,7 @@ export const LoginPage: React.FC = () => {
 
         <div className="mt-6 flex items-center justify-center space-x-2 text-xs text-[#A1A1AA]">
           <ShieldCheck className="w-4 h-4 text-[#4ADE80]" />
-          <span>Firebase Auth + TOTP MFA + Multi-Tenant Isolation</span>
+          <span>Autentikasi terenkripsi &amp; verifikasi dua langkah</span>
         </div>
       </div>
     </div>
