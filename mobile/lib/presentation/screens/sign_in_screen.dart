@@ -21,6 +21,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   final TextEditingController _passwordController = TextEditingController();
   bool _loading = false;
   String? _error;
+  String? _info;
 
   @override
   void dispose() {
@@ -102,6 +103,84 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     );
   }
 
+  Future<void> _openForgotPassword() async {
+    final resetCtrl = TextEditingController(text: _emailController.text.trim());
+    String? dialogError;
+    bool sending = false;
+
+    final sentEmail = await showDialog<String>(
+      context: context,
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (dialogCtx, setDialogState) => AlertDialog(
+          title: const Text('Reset Password'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Masukkan email akun kasir Anda. Kami akan mengirim tautan reset password.',
+              ),
+              const SizedBox(height: 12),
+              if (dialogError != null) ...[
+                Text(
+                  dialogError!,
+                  style: AppTheme.body.copyWith(color: AppTheme.danger),
+                ),
+                const SizedBox(height: 8),
+              ],
+              TextField(
+                controller: resetCtrl,
+                keyboardType: TextInputType.emailAddress,
+                decoration: const InputDecoration(labelText: 'Email'),
+                enabled: !sending,
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: sending ? null : () => Navigator.of(dialogCtx).pop(),
+              child: const Text('Batal'),
+            ),
+            ElevatedButton(
+              onPressed: sending
+                  ? null
+                  : () async {
+                      final email = resetCtrl.text.trim();
+                      if (email.isEmpty || !email.contains('@')) {
+                        setDialogState(() => dialogError = 'Format email tidak valid.');
+                        return;
+                      }
+                      setDialogState(() {
+                        sending = true;
+                        dialogError = null;
+                      });
+                      try {
+                        await ref
+                            .read(firebaseAuthRepositoryProvider)
+                            .sendPasswordResetEmail(email);
+                        if (dialogCtx.mounted) Navigator.of(dialogCtx).pop(email);
+                      } catch (e) {
+                        setDialogState(() {
+                          sending = false;
+                          dialogError = authErrorMessage(e);
+                        });
+                      }
+                    },
+              child: Text(sending ? 'Mengirim...' : 'Kirim Tautan'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (sentEmail != null && mounted) {
+      setState(() {
+        _error = null;
+        _info = 'Tautan reset password dikirim ke $sentEmail.';
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return AuthScaffold(
@@ -111,6 +190,10 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       children: [
         if (_error != null) ...[
           AuthErrorBanner(message: _error!),
+          const SizedBox(height: 12),
+        ],
+        if (_info != null) ...[
+          AuthInfoBanner(message: _info!),
           const SizedBox(height: 12),
         ],
         AuthField(
@@ -129,6 +212,16 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
           autofillHints: const [AutofillHints.password],
           enabled: !_loading,
           onSubmitted: (_) => _loading ? null : _submit(),
+        ),
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton(
+            onPressed: _loading ? null : _openForgotPassword,
+            child: Text(
+              'Lupa Password?',
+              style: AppTheme.label.copyWith(color: AppTheme.inkMuted),
+            ),
+          ),
         ),
         const SizedBox(height: 4),
         AuthSubmitButton(label: 'Masuk', loading: _loading, onPressed: _submit),

@@ -40,6 +40,10 @@ class FirebaseAuthRepository {
     return FirebaseAuth.instance.currentUser?.emailVerified ?? false;
   }
 
+  Future<void> sendPasswordResetEmail(String email) async {
+    await FirebaseAuth.instance.sendPasswordResetEmail(email: email.trim());
+  }
+
   Future<Map<String, dynamic>> fetchMe(String serverUrl) async {
     final res = await dio.get('$serverUrl${ApiConstants.me}');
     return Map<String, dynamic>.from(res.data['data']);

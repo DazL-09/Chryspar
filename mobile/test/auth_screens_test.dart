@@ -172,4 +172,17 @@ void main() {
     await tester.pump(const Duration(seconds: 30));
     expect(find.text('Kirim Ulang Email Verifikasi'), findsOneWidget);
   });
+
+  testWidgets('[T-AUTH-UI-14] SignInScreen Lupa Password opens dialog and validates email', (tester) async {
+    await tester.pumpWidget(_app(const SignInScreen()));
+
+    await tester.tap(find.text('Lupa Password?'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Reset Password'), findsOneWidget);
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Kirim Tautan'));
+    await tester.pump();
+
+    expect(find.text('Format email tidak valid.'), findsOneWidget);
+  });
 }
