@@ -4,7 +4,13 @@ import { parseAsString, useQueryStates } from 'nuqs';
 import { format, subDays } from 'date-fns';
 import api from '../api/client';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Select } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { DateRangePicker, type DateRange } from '@/components/ui/date-range-picker';
 import {
   BarChart3,
@@ -220,17 +226,20 @@ export const ReportsPage: React.FC = () => {
           <div className="flex items-center gap-2">
             <Store className="w-4 h-4 text-[#71717A]" />
             <Select
-              value={filters.store}
-              onChange={(e) => setFilters({ store: e.target.value || null })}
-              aria-label="Filter toko"
-              className="w-48"
+              value={filters.store || 'ALL'}
+              onValueChange={(val) => setFilters({ store: val === 'ALL' ? null : val })}
             >
-              <option value="">Semua Toko / Cabang</option>
-              {stores.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
+              <SelectTrigger aria-label="Filter toko" className="w-48">
+                <SelectValue placeholder="Semua Toko / Cabang" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">Semua Toko / Cabang</SelectItem>
+                {stores.map((s) => (
+                  <SelectItem key={s.id} value={s.id}>
+                    {s.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
             </Select>
           </div>
         </div>

@@ -5,7 +5,13 @@ import { format } from 'date-fns';
 import api from '../api/client';
 import { resolveMediaUrl } from '../lib/media';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Select } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { DateRangePicker, type DateRange } from '@/components/ui/date-range-picker';
 import {
   ShoppingBag,
@@ -239,13 +245,17 @@ export const OrdersPage: React.FC = () => {
 
           <div className="w-full sm:w-48">
             <Select
-              value={filters.status}
-              onChange={(e) => setFilters({ status: e.target.value || null })}
-              aria-label="Filter status pesanan"
+              value={filters.status || 'ALL'}
+              onValueChange={(val) => setFilters({ status: val === 'ALL' ? null : val })}
             >
-              <option value="">Semua Status</option>
-              <option value="COMPLETED">Selesai (COMPLETED)</option>
-              <option value="VOIDED">Dibatalkan (VOIDED)</option>
+              <SelectTrigger aria-label="Filter status pesanan">
+                <SelectValue placeholder="Semua Status" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">Semua Status</SelectItem>
+                <SelectItem value="COMPLETED">Selesai (COMPLETED)</SelectItem>
+                <SelectItem value="VOIDED">Dibatalkan (VOIDED)</SelectItem>
+              </SelectContent>
             </Select>
           </div>
         </div>

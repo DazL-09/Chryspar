@@ -7,6 +7,13 @@ import { Button } from '@/components/ui/button';
 import { LoadingButton } from '@/components/ui/loading-button';
 import { Input } from '@/components/ui/input';
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
   Dialog,
   DialogContent,
   DialogDescription,
@@ -297,17 +304,21 @@ export const StaffPage: React.FC = () => {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {stores.length > 1 && (
-            <select
-              value={pairingStoreId || stores[0]?.id || ''}
-              onChange={(e) => setPairingStoreId(e.target.value)}
-              className="px-3 py-2.5 border border-[#E5E7EB] rounded-xl text-sm bg-white text-[#18181B]"
+            <Select
+              value={pairingStoreId || stores[0]?.id || undefined}
+              onValueChange={(val) => setPairingStoreId(val)}
             >
-              {stores.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger aria-label="Pilih gerai untuk pairing" className="h-10 w-48">
+                <SelectValue placeholder="Pilih Gerai..." />
+              </SelectTrigger>
+              <SelectContent>
+                {stores.map((s) => (
+                  <SelectItem key={s.id} value={s.id}>
+                    {s.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           )}
           <button
             type="button"
@@ -507,28 +518,36 @@ export const StaffPage: React.FC = () => {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold uppercase text-[#18181B]">Peran (Role) *</label>
-                  <select
+                  <Select
                     value={form.role}
-                    onChange={(e) => setForm({ ...form, role: e.target.value as any })}
-                    className="mt-1 block w-full px-3 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B] bg-white"
+                    onValueChange={(val) => setForm({ ...form, role: val as any })}
                   >
-                    <option value="CASHIER">CASHIER (Kasir)</option>
-                    <option value="MANAGER">MANAGER (Supervisor)</option>
-                  </select>
+                    <SelectTrigger className="mt-1">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="CASHIER">CASHIER (Kasir)</SelectItem>
+                      <SelectItem value="MANAGER">MANAGER (Supervisor)</SelectItem>
+                    </SelectContent>
+                  </Select>
                 </div>
                 <div>
                   <label className="block text-xs font-semibold uppercase text-[#18181B]">Gerai Cabang</label>
-                  <select
-                    value={form.store_id}
-                    onChange={(e) => setForm({ ...form, store_id: e.target.value })}
-                    className="mt-1 block w-full px-3 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B] bg-white"
+                  <Select
+                    value={form.store_id || undefined}
+                    onValueChange={(val) => setForm({ ...form, store_id: val })}
                   >
-                    {stores.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name}
-                      </option>
-                    ))}
-                  </select>
+                    <SelectTrigger className="mt-1">
+                      <SelectValue placeholder="Pilih Gerai..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {stores.map((s) => (
+                        <SelectItem key={s.id} value={s.id}>
+                          {s.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
               </div>
 
@@ -621,17 +640,21 @@ export const StaffPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-semibold uppercase text-[#18181B]">Gerai Cabang</label>
-                <select
-                  value={editForm.store_id}
-                  onChange={(e) => setEditForm({ ...editForm, store_id: e.target.value })}
-                  className="mt-1 block w-full px-3 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl bg-white"
+                <Select
+                  value={editForm.store_id || undefined}
+                  onValueChange={(val) => setEditForm({ ...editForm, store_id: val })}
                 >
-                  {stores.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
+                  <SelectTrigger className="mt-1">
+                    <SelectValue placeholder="Pilih Gerai..." />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {stores.map((s) => (
+                      <SelectItem key={s.id} value={s.id}>
+                        {s.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
 
               <div>

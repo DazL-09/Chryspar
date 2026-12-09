@@ -17,10 +17,13 @@ export const LoadingButton = React.forwardRef<HTMLButtonElement, LoadingButtonPr
       ref={ref}
       disabled={disabled || loading}
       aria-busy={loading}
-      className={cn('disabled:cursor-not-allowed disabled:opacity-60', className)}
+      className={cn(
+        'inline-flex items-center justify-center gap-2 disabled:cursor-not-allowed disabled:opacity-60',
+        className
+      )}
       {...props}
     >
-      {loading && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+      {loading && <Loader2 className="w-4 h-4 shrink-0 animate-spin" />}
       {children}
     </button>
   )

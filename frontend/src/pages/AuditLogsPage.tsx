@@ -2,6 +2,13 @@ import React, { useState, useEffect } from 'react';
 import { cachedGet } from '../api/cache';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
   ShieldCheck,
   Search,
   RefreshCw,
@@ -189,18 +196,22 @@ export const AuditLogsPage: React.FC = () => {
           <span className="text-xs font-semibold text-[#71717A] uppercase tracking-wider">
             Filter Aksi:
           </span>
-          <select
-            value={actionFilter}
-            onChange={(e) => setActionFilter(e.target.value)}
-            className="text-sm border border-[#E5E7EB] rounded-xl px-3 py-2 text-[#18181B] focus:outline-none focus:ring-2 focus:ring-[#18181B] bg-white"
+          <Select
+            value={actionFilter || 'ALL'}
+            onValueChange={(val) => setActionFilter(val === 'ALL' ? '' : val)}
           >
-            <option value="">Semua Aksi</option>
-            {uniqueActions.map((act) => (
-              <option key={act} value={act}>
-                {act}
-              </option>
-            ))}
-          </select>
+            <SelectTrigger aria-label="Filter aksi" className="w-48">
+              <SelectValue placeholder="Semua Aksi" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="ALL">Semua Aksi</SelectItem>
+              {uniqueActions.map((act) => (
+                <SelectItem key={act} value={act}>
+                  {act}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
       </div>
 

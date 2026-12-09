@@ -42,3 +42,26 @@
     font-variant-numeric: tabular-nums;
   }
 }
+
+@keyframes chryspar-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.chryspar-shimmer {
+  background-color: #F4F4F5;
+  background-image: linear-gradient(
+    90deg,
+    #F4F4F5 0%,
+    #FAFAFA 45%,
+    #E5E7EB 50%,
+    #FAFAFA 55%,
+    #F4F4F5 100%
+  );
+  background-size: 200% 100%;
+  animation: chryspar-shimmer 1.6s ease-in-out infinite;
+}

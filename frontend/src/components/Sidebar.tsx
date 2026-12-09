@@ -1,6 +1,5 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
-import { Sparkles } from 'lucide-react';
 import { SIDEBAR_NAV_GROUPS } from '../config/navigation';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
@@ -63,15 +62,6 @@ export const Sidebar: React.FC = () => {
           </div>
         ))}
       </nav>
-
-      {/* Footer Info */}
-      <div className="p-4 border-t border-[#27272A] text-xs text-[#A1A1AA]">
-        <div className="flex items-center space-x-1.5 text-[#F9FAFB] font-medium mb-1">
-          <Sparkles className="w-3.5 h-3.5 text-[#4ADE80]" />
-          <span>Chryspar v1.0.0</span>
-        </div>
-        <div>POS Offline-First</div>
-      </div>
     </aside>
   );
 };
