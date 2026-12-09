@@ -326,12 +326,12 @@ export const DashboardPage: React.FC = () => {
             ) : (
               <div className="divide-y divide-[#E5E7EB]">
                 {data.lowStockItems.map((item) => (
-                  <div key={item.id} className="py-3 flex items-center justify-between">
-                    <div>
-                      <p className="text-sm font-semibold text-[#18181B]">{item.name}</p>
-                      <p className="text-xs text-[#71717A] tabular-nums">Barcode: {item.barcode || '-'}</p>
+                  <div key={item.id} className="py-3 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-[#18181B] truncate">{item.name}</p>
+                      <p className="text-xs text-[#71717A] tabular-nums truncate">Barcode: {item.barcode || '-'}</p>
                     </div>
-                    <Badge variant={item.current_stock <= 0 ? 'destructive' : 'warning'} className="tabular-nums">
+                    <Badge variant={item.current_stock <= 0 ? 'destructive' : 'warning'} className="tabular-nums flex-shrink-0 whitespace-nowrap">
                       {item.current_stock} pcs (Min: {item.min_stock})
                     </Badge>
                   </div>
@@ -372,14 +372,14 @@ export const DashboardPage: React.FC = () => {
             ) : (
               <div className="divide-y divide-[#E5E7EB]">
                 {data.recentOrders.map((order) => (
-                  <div key={order.id} className="py-3 flex items-center justify-between">
-                    <div>
-                      <p className="text-sm font-semibold text-[#18181B] tabular-nums">{order.invoice_number}</p>
-                      <p className="text-xs text-[#71717A]">
+                  <div key={order.id} className="py-3 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-[#18181B] tabular-nums truncate">{order.invoice_number}</p>
+                      <p className="text-xs text-[#71717A] truncate">
                         Kasir: {order.cashier_name || 'Staf'} &bull; {order.store_name}
                       </p>
                     </div>
-                    <div className="text-right">
+                    <div className="text-right flex-shrink-0">
                       <p className="text-sm font-bold text-[#18181B] tabular-nums">{formatRupiah(order.total_amount)}</p>
                       <span className="text-[11px] text-[#71717A] tabular-nums">
                         {new Date(order.created_at).toLocaleTimeString('id-ID', {

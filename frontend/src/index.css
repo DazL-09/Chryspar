@@ -30,8 +30,11 @@
     @apply border-border;
   }
 
+  html,
   body {
     margin: 0;
+    max-width: 100%;
+    overflow-x: hidden;
     font-family: 'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     @apply bg-[#F9FAFB] text-[#18181B];
   }

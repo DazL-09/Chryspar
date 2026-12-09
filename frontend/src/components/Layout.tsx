@@ -18,11 +18,11 @@ export const Layout: React.FC = () => {
   }
 
   return (
-    <div className="flex min-h-screen bg-[#F9FAFB]">
+    <div className="flex min-h-screen w-full overflow-x-hidden bg-[#F9FAFB]">
       <Sidebar mobileOpen={mobileMenuOpen} onCloseMobile={() => setMobileMenuOpen(false)} />
       <div className="flex-1 flex flex-col min-w-0 overflow-x-hidden">
         <Navbar onOpenMobileMenu={() => setMobileMenuOpen(true)} />
-        <main className="flex-1 px-4 py-4 sm:px-6 sm:py-6 md:px-8 w-full">
+        <main className="flex-1 px-4 py-4 sm:px-6 sm:py-6 md:px-8 w-full min-w-0">
           <Outlet />
         </main>
       </div>

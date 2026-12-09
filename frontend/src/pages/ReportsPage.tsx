@@ -220,14 +220,14 @@ export const ReportsPage: React.FC = () => {
         </div>
 
         {/* Date range & Store dropdown */}
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-2">
-            <Calendar className="w-4 h-4 text-[#71717A]" />
-            <DateRangePicker value={dateRange} onChange={handleDateRangeChange} />
+        <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 w-full lg:w-auto">
+          <div className="flex items-center gap-2 w-full sm:w-auto">
+            <Calendar className="w-4 h-4 text-[#71717A] flex-shrink-0" />
+            <DateRangePicker value={dateRange} onChange={handleDateRangeChange} className="w-full sm:w-auto" />
           </div>
 
-          <div className="flex items-center gap-2">
-            <Store className="w-4 h-4 text-[#71717A]" />
+          <div className="flex items-center gap-2 w-full sm:w-auto">
+            <Store className="w-4 h-4 text-[#71717A] flex-shrink-0" />
             <Select
               value={filters.store || 'ALL'}
               onValueChange={(val) => setFilters({ store: val === 'ALL' ? null : val })}
