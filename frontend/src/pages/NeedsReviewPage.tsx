@@ -62,6 +62,7 @@ export const NeedsReviewPage: React.FC = () => {
   const { company } = useAuth();
   const queryClient = useQueryClient();
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [showInfoBanner, setShowInfoBanner] = useState(true);
 
   // Resolution Modal State
   const [resolvingOrder, setResolvingOrder] = useState<ReviewOrder | null>(null);
@@ -193,10 +194,10 @@ export const NeedsReviewPage: React.FC = () => {
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-[#18181B] flex items-center gap-2">
             <AlertTriangle className="w-6 h-6 text-[#B45309]" />
-            Anomali Penjualan Stok Negatif (Needs Review)
+            Review Stok Minus
           </h1>
           <p className="text-sm text-[#71717A] mt-1">
-            Daftar transaksi kasir offline yang menyebabkan saldo stok persediaan minus & peringatan batas minimum stok
+            Daftar transaksi yang membuat saldo stok minus &amp; peringatan stok menipis
           </p>
         </div>
         <button
@@ -227,16 +228,28 @@ export const NeedsReviewPage: React.FC = () => {
         </div>
       )}
 
-      <div className="p-4 bg-[#FFFBEB] border border-[#FDE68A] rounded-xl flex items-start gap-3">
-        <Info className="w-5 h-5 text-[#B45309] flex-shrink-0 mt-0.5" />
-        <div className="text-xs text-[#18181B] space-y-1">
-          <div className="font-semibold text-sm text-[#B45309]">Mengapa transaksi ini perlu ditinjau?</div>
-          <div>
-            Kasir menjual produk saat stok di sistem kosong agar antrean transaksi tetap berjalan.
-            Periksa selisihnya lalu pilih <strong>Selesaikan Anomali</strong> untuk penyesuaian stok atau tambah stok masuk.
+      {showInfoBanner && (
+        <div className="p-4 bg-[#FFFBEB] border border-[#FDE68A] rounded-xl flex items-start justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <Info className="w-5 h-5 text-[#B45309] flex-shrink-0 mt-0.5" />
+            <div className="text-xs text-[#18181B] space-y-1">
+              <div className="font-semibold text-sm text-[#B45309]">Mengapa transaksi ini perlu ditinjau?</div>
+              <div>
+                Kasir menjual produk saat stok di sistem kosong agar antrean transaksi tetap berjalan.
+                Periksa selisihnya lalu pilih <strong>Selesaikan Anomali</strong> untuk penyesuaian stok atau tambah stok masuk.
+              </div>
+            </div>
           </div>
+          <button
+            type="button"
+            onClick={() => setShowInfoBanner(false)}
+            aria-label="Tutup informasi"
+            className="text-[#B45309] hover:text-[#92400E] p-1 rounded-lg flex-shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
-      </div>
+      )}
 
       {/* Low Stock (min_stock) Alerts */}
       {lowStockItems.length > 0 && (

@@ -249,7 +249,11 @@ export const LoginPage: React.FC = () => {
                       />
                     </div>
 
-                    <LoadingButton type="submit" loading={loading} className="w-full">
+                    <LoadingButton
+                      type="submit"
+                      loading={loading}
+                      className="w-full bg-[#18181B] text-white hover:bg-[#27272A] font-semibold"
+                    >
                       Masuk
                     </LoadingButton>
                   </form>
@@ -302,12 +306,82 @@ export const LoginPage: React.FC = () => {
         </div>
       </div>
 
-      <div className="relative hidden bg-[#F4F4F5] lg:flex lg:items-center lg:justify-center border-l border-[#E5E7EB]">
-        <img
-          src="/logo.png"
-          alt="Chryspar"
-          className="w-48 h-48 object-contain dark:brightness-[0.2] dark:grayscale"
-        />
+      <div className="relative hidden bg-[#F4F4F5] lg:flex lg:items-center lg:justify-center border-l border-[#E5E7EB] p-10 overflow-hidden">
+        <div className="w-full max-w-lg rounded-2xl bg-white border border-[#E5E7EB] shadow-sm overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-[#E5E7EB] flex items-center justify-between bg-[#FAFAFA]">
+            <div className="flex items-center gap-2">
+              <img
+                src="/chryspar-wordmark.png"
+                alt="Chryspar"
+                className="h-5 w-auto object-contain brightness-0"
+              />
+              <span className="text-[11px] font-medium text-[#71717A] border-l border-[#E5E7EB] pl-2">
+                Dashboard
+              </span>
+            </div>
+            <span className="text-[11px] font-medium text-[#15803D] bg-[#F0FDF4] border border-[#BBF7D0] px-2 py-0.5 rounded-full">
+              Live Sync
+            </span>
+          </div>
+
+          <div className="p-5 space-y-4">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="p-3.5 rounded-xl border border-[#E5E7EB] bg-white">
+                <p className="text-[11px] font-semibold uppercase text-[#71717A]">Penjualan Hari Ini</p>
+                <p className="text-lg font-bold text-[#18181B] mt-1 tabular-nums">Rp 4.850.000</p>
+                <p className="text-[11px] text-[#15803D] mt-0.5">42 transaksi selesai</p>
+              </div>
+              <div className="p-3.5 rounded-xl border border-[#E5E7EB] bg-white">
+                <p className="text-[11px] font-semibold uppercase text-[#71717A]">Rata-rata Struk</p>
+                <p className="text-lg font-bold text-[#18181B] mt-1 tabular-nums">Rp 115.476</p>
+                <p className="text-[11px] text-[#71717A] mt-0.5">Produk terlaris: Kopi Susu</p>
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-xl border border-[#E5E7EB] bg-white">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-xs font-semibold text-[#18181B]">Tren Penjualan 7 Hari</span>
+                <span className="text-[11px] text-[#71717A]">Minggu ini</span>
+              </div>
+              <svg viewBox="0 0 320 90" className="w-full h-24 overflow-visible">
+                <defs>
+                  <linearGradient id="loginDashGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#15803D" stopOpacity="0.22" />
+                    <stop offset="100%" stopColor="#15803D" stopOpacity="0" />
+                  </linearGradient>
+                </defs>
+                <path
+                  d="M0,72 C40,65 55,40 95,46 C135,52 155,22 195,28 C235,34 260,12 320,16 L320,90 L0,90 Z"
+                  fill="url(#loginDashGrad)"
+                />
+                <path
+                  d="M0,72 C40,65 55,40 95,46 C135,52 155,22 195,28 C235,34 260,12 320,16"
+                  fill="none"
+                  stroke="#15803D"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </div>
+
+            <div className="rounded-xl border border-[#E5E7EB] divide-y divide-[#E5E7EB] text-xs">
+              <div className="px-3.5 py-2.5 flex items-center justify-between">
+                <div>
+                  <p className="font-semibold text-[#18181B] tabular-nums">INV/2026/0042</p>
+                  <p className="text-[11px] text-[#71717A]">Kasir: Rina &bull; QRIS</p>
+                </div>
+                <span className="font-bold text-[#18181B] tabular-nums">Rp 145.000</span>
+              </div>
+              <div className="px-3.5 py-2.5 flex items-center justify-between">
+                <div>
+                  <p className="font-semibold text-[#18181B] tabular-nums">INV/2026/0041</p>
+                  <p className="text-[11px] text-[#71717A]">Kasir: Rina &bull; Tunai</p>
+                </div>
+                <span className="font-bold text-[#18181B] tabular-nums">Rp 88.000</span>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   );

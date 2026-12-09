@@ -150,34 +150,37 @@ export const CategoryPage: React.FC = () => {
         </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="bg-white p-5 rounded-xl border border-[#E5E7EB] h-fit">
-          <h2 className="text-base font-bold text-[#18181B] mb-3 flex items-center">
-            <Plus className="w-4 h-4 mr-1.5 text-[#15803D]" /> Tambah Kategori
-          </h2>
-          <form onSubmit={handleCreate} className="space-y-4">
-            <div>
-              <label className="block text-xs font-semibold uppercase text-[#18181B]">Nama Kategori *</label>
-              <input
-                type="text"
-                required
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Contoh: Makanan, Minuman, Snack"
-                className="mt-1 block w-full px-3 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B]"
-              />
-            </div>
-            <LoadingButton
-              type="submit"
-              loading={creating}
-              className="w-full py-2.5 px-4 bg-[#18181B] hover:bg-[#27272A] text-white rounded-xl text-sm font-semibold transition-colors"
-            >
-              Simpan Kategori
-            </LoadingButton>
-          </form>
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
+        <div className="bg-white p-5 rounded-xl border border-[#E5E7EB] flex flex-col justify-between">
+          <div>
+            <h2 className="text-base font-bold text-[#18181B] mb-3 flex items-center">
+              <Plus className="w-4 h-4 mr-1.5 text-[#15803D]" /> Tambah Kategori
+            </h2>
+            <form id="create-category-form" onSubmit={handleCreate} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold uppercase text-[#18181B]">Nama Kategori *</label>
+                <input
+                  type="text"
+                  required
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Contoh: Makanan, Minuman, Snack"
+                  className="mt-1 block w-full px-3 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B]"
+                />
+              </div>
+            </form>
+          </div>
+          <LoadingButton
+            type="submit"
+            form="create-category-form"
+            loading={creating}
+            className="mt-4 w-full py-2.5 px-4 bg-[#18181B] hover:bg-[#27272A] text-white rounded-xl text-sm font-semibold transition-colors"
+          >
+            Simpan Kategori
+          </LoadingButton>
         </div>
 
-        <div className="md:col-span-2 bg-white rounded-xl border border-[#E5E7EB] overflow-hidden">
+        <div className="md:col-span-2 bg-white rounded-xl border border-[#E5E7EB] overflow-hidden flex flex-col">
           <table className="min-w-full divide-y divide-[#E5E7EB] text-left text-sm">
             <thead className="bg-[#F9FAFB] text-[#71717A] font-semibold uppercase text-xs">
               <tr>

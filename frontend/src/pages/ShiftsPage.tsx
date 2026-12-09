@@ -152,10 +152,10 @@ export const ShiftsPage: React.FC = () => {
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-[#18181B] flex items-center gap-2">
             <Clock className="w-6 h-6 text-[#15803D]" />
-            Rekonsiliasi Shift Kasir (Blind Count)
+            Rekonsiliasi Shift Kasir
           </h1>
           <p className="text-sm text-[#71717A] mt-1">
-            Cocokkan kas fisik laci dengan catatan kasir
+            Cocokkan uang fisik laci dengan catatan sistem kasir
           </p>
         </div>
         <button
@@ -232,9 +232,9 @@ export const ShiftsPage: React.FC = () => {
                 <th className="px-5 py-3">Kasir & Cabang</th>
                 <th className="px-5 py-3">Waktu Buka / Tutup</th>
                 <th className="px-5 py-3 text-right">Modal Awal</th>
-                <th className="px-5 py-3 text-right">Ekspektasi Sistem</th>
-                <th className="px-5 py-3 text-right">Setoran Fisik</th>
-                <th className="px-5 py-3 text-center">Varians Selisih</th>
+                <th className="px-5 py-3 text-right">Catatan Sistem</th>
+                <th className="px-5 py-3 text-right">Uang Fisik</th>
+                <th className="px-5 py-3 text-right">Selisih Kas</th>
                 <th className="px-5 py-3 text-center">Status</th>
                 <th className="px-5 py-3 text-right">Aksi</th>
               </tr>
@@ -293,7 +293,7 @@ export const ShiftsPage: React.FC = () => {
                       <td className="px-5 py-4 text-right text-[#18181B] font-semibold tabular-nums">
                         {formatRupiah(s.actual_cash)}
                       </td>
-                      <td className="px-5 py-4 text-center">
+                      <td className="px-5 py-4 text-right">
                         {!isClosed || variance === null ? (
                           <span className="text-xs text-[#71717A] italic">Belum dihitung</span>
                         ) : variance === 0 ? (
@@ -304,12 +304,12 @@ export const ShiftsPage: React.FC = () => {
                         ) : variance < 0 ? (
                           <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-[#FEF2F2] text-[#B91C1C] border border-[#FECACA] tabular-nums">
                             <AlertCircle className="w-3 h-3 mr-1 text-[#B91C1C]" />
-                            Short: {formatRupiah(variance)}
+                            Kurang: {formatRupiah(variance)}
                           </span>
                         ) : (
                           <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-[#FFFBEB] text-[#B45309] border border-[#FDE68A] tabular-nums">
                             <AlertTriangle className="w-3 h-3 mr-1 text-[#B45309]" />
-                            Over: +{formatRupiah(variance)}
+                            Lebih: +{formatRupiah(variance)}
                           </span>
                         )}
                       </td>
@@ -378,15 +378,15 @@ export const ShiftsPage: React.FC = () => {
                 <span className="font-medium tabular-nums">{formatRupiah(selectedShift.start_cash)}</span>
               </div>
               <div className="flex justify-between py-1 border-b border-[#E5E7EB]">
-                <span className="text-[#71717A]">Total Ekspektasi Kas:</span>
+                <span className="text-[#71717A]">Kas Menurut Sistem:</span>
                 <span className="font-semibold text-[#18181B] tabular-nums">{formatRupiah(selectedShift.expected_cash)}</span>
               </div>
               <div className="flex justify-between py-1 border-b border-[#E5E7EB]">
-                <span className="text-[#71717A]">Kas Fisik Aktual (Blind Count):</span>
+                <span className="text-[#71717A]">Uang Fisik Laci:</span>
                 <span className="font-bold text-[#15803D] tabular-nums">{formatRupiah(selectedShift.actual_cash)}</span>
               </div>
               <div className="flex justify-between py-1 border-b border-[#E5E7EB]">
-                <span className="text-[#71717A]">Varians Selisih Kas:</span>
+                <span className="text-[#71717A]">Selisih Kas:</span>
                 <span className="font-bold tabular-nums">
                   {selectedShift.variance === 0
                     ? 'Rp 0 (Pas)'

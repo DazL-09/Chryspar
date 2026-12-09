@@ -60,39 +60,72 @@ export const AuditLogsPage: React.FC = () => {
       'Gagal memuat log audit sistem'
     : null;
 
+const ACTION_LABELS: Record<string, string> = {
+  REGISTER_OWNER: 'Daftar Pemilik',
+  CREATE_USER: 'Tambah Staf',
+  UPDATE_USER: 'Ubah Staf',
+  DELETE_USER: 'Hapus Staf',
+  CREATE_PRODUCT: 'Tambah Produk',
+  UPDATE_PRODUCT: 'Ubah Produk',
+  DELETE_PRODUCT: 'Hapus Produk',
+  RESTOCK: 'Tambah Stok',
+  STOCK_ADJUSTMENT: 'Penyesuaian Stok',
+  VOID_ORDER: 'Batalkan Pesanan',
+  RECONCILE_SHIFT: 'Rekonsiliasi Shift',
+  CREATE_STORE: 'Tambah Cabang',
+  UPDATE_STORE: 'Ubah Cabang',
+  CREATE_CATEGORY: 'Tambah Kategori',
+  UPDATE_CATEGORY: 'Ubah Kategori',
+  DELETE_CATEGORY: 'Hapus Kategori',
+  PAIR_DEVICE: 'Hubungkan Perangkat',
+  REVOKE_DEVICE: 'Cabut Akses Perangkat',
+  RESOLVE_NEEDS_REVIEW: 'Selesaikan Stok Minus',
+};
+
+function formatActionLabel(action: string): string {
+  const key = action.toUpperCase();
+  if (ACTION_LABELS[key]) return ACTION_LABELS[key];
+  return action
+    .toLowerCase()
+    .split('_')
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ');
+}
+
   const getActionBadge = (action: string) => {
     const act = action.toUpperCase();
+    const label = formatActionLabel(action);
     if (act.includes('VOID') || act.includes('DELETE')) {
       return (
         <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#FEF2F2] text-[#B91C1C] border border-[#FECACA]">
-          {action}
+          {label}
         </span>
       );
     }
-    if (act.includes('PRICE') || act.includes('EDIT')) {
+    if (act.includes('PRICE') || act.includes('EDIT') || act.includes('UPDATE')) {
       return (
         <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#F4F4F5] text-[#18181B] border border-[#E5E7EB]">
-          {action}
+          {label}
         </span>
       );
     }
     if (act.includes('STOCK') || act.includes('ADJUST') || act.includes('WARNING')) {
       return (
         <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#FFFBEB] text-[#B45309] border border-[#FDE68A]">
-          {action}
+          {label}
         </span>
       );
     }
-    if (act.includes('CREATE') || act.includes('INSERT')) {
+    if (act.includes('CREATE') || act.includes('INSERT') || act.includes('RESTOCK')) {
       return (
         <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#F0FDF4] text-[#15803D] border border-[#BBF7D0]">
-          {action}
+          {label}
         </span>
       );
     }
     return (
       <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#F4F4F5] text-[#71717A] border border-[#E5E7EB]">
-        {action}
+        {label}
       </span>
     );
   };
@@ -169,7 +202,7 @@ export const AuditLogsPage: React.FC = () => {
           className="inline-flex items-center gap-2 px-4 py-2 bg-white border border-[#E5E7EB] text-[#18181B] rounded-xl hover:bg-[#F9FAFB] transition font-medium"
         >
           <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
-          Segarkan Data
+          Muat Ulang
         </button>
       </div>
 
@@ -208,7 +241,7 @@ export const AuditLogsPage: React.FC = () => {
               <SelectItem value="ALL">Semua Aksi</SelectItem>
               {uniqueActions.map((act) => (
                 <SelectItem key={act} value={act}>
-                  {act}
+                  {formatActionLabel(act)}
                 </SelectItem>
               ))}
             </SelectContent>

@@ -44,12 +44,12 @@ export const Sidebar: React.FC = () => {
     });
   };
 
-  const getItemBadge = (href: string): { count: number; tone: 'amber' | 'red' } | null => {
+  const getItemBadge = (href: string): number | null => {
     if (href === '/shifts' && (summary?.pendingShiftsCount ?? 0) > 0) {
-      return { count: summary!.pendingShiftsCount!, tone: 'amber' };
+      return summary!.pendingShiftsCount!;
     }
     if (href === '/needs-review' && (summary?.needsReviewCount ?? 0) > 0) {
-      return { count: summary!.needsReviewCount!, tone: 'red' };
+      return summary!.needsReviewCount!;
     }
     return null;
   };
@@ -120,26 +120,14 @@ export const Sidebar: React.FC = () => {
                     {!collapsed && <span>{item.name}</span>}
                   </div>
 
-                  {liveBadge && !collapsed && (
-                    <Badge
-                      className={cn(
-                        'ml-2 px-2 py-0 text-[10px] font-bold rounded-full tabular-nums',
-                        liveBadge.tone === 'red'
-                          ? 'bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]'
-                          : 'bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]'
-                      )}
-                    >
-                      {liveBadge.count}
+                  {liveBadge !== null && !collapsed && (
+                    <Badge className="ml-2 px-2 py-0 text-[10px] font-bold rounded-full tabular-nums bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]">
+                      {liveBadge}
                     </Badge>
                   )}
 
-                  {liveBadge && collapsed && (
-                    <span
-                      className={cn(
-                        'absolute top-1.5 right-1.5 w-2 h-2 rounded-full',
-                        liveBadge.tone === 'red' ? 'bg-[#EF4444]' : 'bg-[#F59E0B]'
-                      )}
-                    />
+                  {liveBadge !== null && collapsed && (
+                    <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#EF4444]" />
                   )}
                 </NavLink>
               );

@@ -50,6 +50,7 @@ interface StaffUser {
   cooldown_count?: number;
   locked_until?: string | null;
   is_banned?: boolean;
+  pin_updated_at?: string | null;
   created_at: string;
 }
 
@@ -330,7 +331,7 @@ export const StaffPage: React.FC = () => {
         <div>
           <h1 className="text-2xl font-bold text-[#18181B] tracking-tight">Manajemen Staf & Kasir</h1>
           <p className="text-sm text-[#71717A]">
-            Daftarkan staf kasir dengan PIN 6-digit untuk otentikasi login pada aplikasi kasir Android / POS terminal.
+            Buat PIN 6-digit untuk kasir masuk ke aplikasi HP.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -448,7 +449,11 @@ export const StaffPage: React.FC = () => {
                         ) : (
                           <KeyRound className="w-3 h-3 mr-1" />
                         )}
-                        {st.role}
+                        {st.role === 'OWNER'
+                          ? 'Pemilik'
+                          : st.role === 'MANAGER'
+                          ? 'Manajer'
+                          : 'Kasir'}
                       </span>
                     </td>
                     <td className="px-6 py-4 text-[#18181B]">
@@ -468,6 +473,17 @@ export const StaffPage: React.FC = () => {
                         >
                           {st.is_active ? 'Aktif' : 'Nonaktif'}
                         </span>
+                        {st.role === 'CASHIER' && (
+                          <span
+                            className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-medium border ${
+                              st.pin_updated_at
+                                ? 'bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]'
+                                : 'bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]'
+                            }`}
+                          >
+                            {st.pin_updated_at ? 'PIN Aktif' : 'PIN Belum Diatur'}
+                          </span>
+                        )}
                         {st.is_banned ? (
                           <span className="inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#FEF2F2] text-[#B91C1C] border border-[#FECACA]">
                             Banned
@@ -557,8 +573,8 @@ export const StaffPage: React.FC = () => {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="CASHIER">CASHIER (Kasir)</SelectItem>
-                      <SelectItem value="MANAGER">MANAGER (Manajer Toko)</SelectItem>
+                      <SelectItem value="CASHIER">Kasir</SelectItem>
+                      <SelectItem value="MANAGER">Manajer Toko</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>

@@ -34,10 +34,7 @@ import {
   YAxis,
   Tooltip,
   CartesianGrid,
-  PieChart,
-  Pie,
   Cell,
-  Legend,
 } from 'recharts';
 
 interface ReportData {
@@ -163,7 +160,7 @@ export const ReportsPage: React.FC = () => {
           className="inline-flex items-center gap-2 px-4 py-2 bg-white border border-[#E5E7EB] text-[#18181B] rounded-xl hover:bg-[#F9FAFB] transition font-medium disabled:opacity-50"
         >
           <RefreshCw className={`w-4 h-4 ${reportQuery.isFetching ? 'animate-spin' : ''}`} />
-          Segarkan Data
+          Muat Ulang
         </button>
       </div>
 
@@ -344,78 +341,49 @@ export const ReportsPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Operational Analytics Charts (Recharts) */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-white p-6 rounded-xl border border-[#E5E7EB]">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-base font-bold text-[#18181B]">
-              Grafik Pendapatan, Biaya Pokok &amp; Laba Kotor
-            </h2>
-            <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-[#F4F4F5] text-[#18181B] tabular-nums">
-              Margin {(data?.profit_margin_pct ?? 0).toFixed(1)}%
-            </span>
-          </div>
-          <div className="h-64">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={[
-                  { name: 'Omzet', nilai: data?.gross_sales || 0 },
-                  { name: 'Total HPP', nilai: data?.total_cogs || 0 },
-                  { name: 'Laba Kotor', nilai: data?.gross_profit || 0 },
-                ]}
-              >
-                <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
-                <XAxis dataKey="name" tick={{ fontSize: 12 }} />
-                <YAxis tick={{ fontSize: 11 }} tickFormatter={(v) => `${Math.round(v / 1000)}k`} />
-                <Tooltip formatter={(value) => formatCurrency(Number(value ?? 0))} />
-                <Bar dataKey="nilai" radius={[6, 6, 0, 0]}>
-                  <Cell fill="#15803D" />
-                  <Cell fill="#B45309" />
-                  <Cell fill="#18181B" />
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        <div className="bg-white p-6 rounded-xl border border-[#E5E7EB]">
-          <h2 className="text-base font-bold text-[#18181B] mb-4">
-            Rasio Pembayaran (Cash vs QRIS)
+      {/* Operational Analytics Chart (Recharts) */}
+      <div className="bg-white p-6 rounded-xl border border-[#E5E7EB]">
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="text-base font-bold text-[#18181B]">
+            Grafik Pendapatan, Biaya Pokok &amp; Laba Kotor
           </h2>
-          {(!data?.paymentMethods || data.paymentMethods.length === 0) ? (
-            <div className="h-64 flex items-center justify-center text-sm text-[#71717A]">
-              Belum ada data pembayaran pada periode ini
-            </div>
-          ) : (
-            <div className="h-64">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={data.paymentMethods.map((pm) => ({
-                      name: pm.method === 'CASH' ? 'Tunai (CASH)' : pm.method,
-                      value: pm.total,
-                    }))}
-                    dataKey="value"
-                    nameKey="name"
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={55}
-                    outerRadius={85}
-                    paddingAngle={4}
-                  >
-                    {data.paymentMethods.map((pm) => (
-                      <Cell
-                        key={pm.method}
-                        fill={pm.method === 'CASH' ? '#15803D' : '#18181B'}
-                      />
-                    ))}
-                  </Pie>
-                  <Tooltip formatter={(value) => formatCurrency(Number(value ?? 0))} />
-                  <Legend />
-                </PieChart>
-              </ResponsiveContainer>
-            </div>
-          )}
+          <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-[#F4F4F5] text-[#18181B] tabular-nums">
+            Margin {(data?.profit_margin_pct ?? 0).toFixed(1)}%
+          </span>
+        </div>
+        <div className="h-64">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart
+              data={[
+                { name: 'Omzet', nilai: data?.gross_sales || 0 },
+                { name: 'Total HPP', nilai: data?.total_cogs || 0 },
+                { name: 'Laba Kotor', nilai: data?.gross_profit || 0 },
+              ]}
+            >
+              <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
+              <XAxis dataKey="name" tick={{ fontSize: 12 }} />
+              <YAxis
+                tick={{ fontSize: 11 }}
+                allowDecimals={false}
+                domain={[0, (dataMax: number) => (dataMax > 0 ? dataMax : 100000)]}
+                tickFormatter={(v) =>
+                  v === 0
+                    ? 'Rp 0'
+                    : v >= 1_000_000
+                    ? `${(v / 1_000_000).toFixed(1)}jt`
+                    : v >= 1000
+                    ? `${Math.round(v / 1000)}rb`
+                    : String(v)
+                }
+              />
+              <Tooltip formatter={(value) => formatCurrency(Number(value ?? 0))} />
+              <Bar dataKey="nilai" radius={[6, 6, 0, 0]} maxBarSize={64}>
+                <Cell fill="#15803D" />
+                <Cell fill="#B45309" />
+                <Cell fill="#18181B" />
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
         </div>
       </div>
 

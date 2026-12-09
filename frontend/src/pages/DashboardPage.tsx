@@ -3,8 +3,8 @@ import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   ResponsiveContainer,
-  BarChart,
-  Bar,
+  AreaChart,
+  Area,
   XAxis,
   YAxis,
   Tooltip,
@@ -88,25 +88,6 @@ export const DashboardPage: React.FC = () => {
   const data = dashboardQuery.data ?? null;
   const loading = dashboardQuery.isLoading;
 
-  if (loading) {
-    return (
-      <div className="space-y-6">
-        <Skeleton className="h-14 w-full rounded-xl" />
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-          <Skeleton className="h-28 rounded-xl" />
-          <Skeleton className="h-28 rounded-xl" />
-          <Skeleton className="h-28 rounded-xl" />
-          <Skeleton className="h-28 rounded-xl" />
-        </div>
-        <Skeleton className="h-72 w-full rounded-xl" />
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <Skeleton className="h-64 rounded-xl" />
-          <Skeleton className="h-64 rounded-xl" />
-        </div>
-      </div>
-    );
-  }
-
   const todaySales = data?.todaySales ?? 0;
   const todayOrders = data?.todayOrders ?? 0;
   const averageOrderValue = todayOrders > 0 ? Math.round(todaySales / todayOrders) : 0;
@@ -160,14 +141,23 @@ export const DashboardPage: React.FC = () => {
           <CardContent className="p-5 flex items-center justify-between">
             <div>
               <p className="text-xs font-semibold uppercase text-[#71717A] tracking-wider">Penjualan Hari Ini</p>
-              <p className="text-xl font-bold text-[#18181B] mt-1 tabular-nums">{formatRupiah(todaySales)}</p>
-              {todayOrders > 0 ? (
-                <p className="text-xs text-[#15803D] mt-1 flex items-center tabular-nums">
-                  <TrendingUp className="w-3.5 h-3.5 mr-1" />
-                  {todayOrders} transaksi selesai
-                </p>
+              {loading ? (
+                <>
+                  <Skeleton className="h-7 w-28 mt-1.5" />
+                  <Skeleton className="h-3.5 w-24 mt-2" />
+                </>
               ) : (
-                <p className="text-xs text-[#71717A] mt-1 tabular-nums">0 transaksi hari ini</p>
+                <>
+                  <p className="text-xl font-bold text-[#18181B] mt-1 tabular-nums">{formatRupiah(todaySales)}</p>
+                  {todayOrders > 0 ? (
+                    <p className="text-xs text-[#15803D] mt-1 flex items-center tabular-nums">
+                      <TrendingUp className="w-3.5 h-3.5 mr-1" />
+                      {todayOrders} transaksi selesai
+                    </p>
+                  ) : (
+                    <p className="text-xs text-[#71717A] mt-1 tabular-nums">0 transaksi hari ini</p>
+                  )}
+                </>
               )}
             </div>
             <div className="w-11 h-11 rounded-xl bg-[#F0FDF4] text-[#15803D] flex items-center justify-center border border-[#BBF7D0]">
@@ -180,10 +170,19 @@ export const DashboardPage: React.FC = () => {
           <CardContent className="p-5 flex items-center justify-between">
             <div>
               <p className="text-xs font-semibold uppercase text-[#71717A] tracking-wider">Total Transaksi</p>
-              <p className="text-xl font-bold text-[#18181B] mt-1 tabular-nums">{todayOrders} Pesanan</p>
-              <Link to="/orders" className="text-xs text-[#15803D] hover:underline mt-1 inline-flex items-center">
-                Lihat pesanan <ArrowUpRight className="w-3 h-3 ml-0.5" />
-              </Link>
+              {loading ? (
+                <>
+                  <Skeleton className="h-7 w-24 mt-1.5" />
+                  <Skeleton className="h-3.5 w-20 mt-2" />
+                </>
+              ) : (
+                <>
+                  <p className="text-xl font-bold text-[#18181B] mt-1 tabular-nums">{todayOrders} Pesanan</p>
+                  <Link to="/orders" className="text-xs text-[#15803D] hover:underline mt-1 inline-flex items-center">
+                    Lihat pesanan <ArrowUpRight className="w-3 h-3 ml-0.5" />
+                  </Link>
+                </>
+              )}
             </div>
             <div className="w-11 h-11 rounded-xl bg-[#F4F4F5] text-[#18181B] flex items-center justify-center border border-[#E5E7EB]">
               <ShoppingBag className="w-5 h-5" />
@@ -195,10 +194,19 @@ export const DashboardPage: React.FC = () => {
           <CardContent className="p-5 flex items-center justify-between">
             <div>
               <p className="text-xs font-semibold uppercase text-[#71717A] tracking-wider">Rata-rata Transaksi</p>
-              <p className="text-xl font-bold text-[#18181B] mt-1 tabular-nums">
-                {formatRupiah(averageOrderValue)}
-              </p>
-              <p className="text-xs text-[#71717A] mt-1">Nilai rata-rata per struk</p>
+              {loading ? (
+                <>
+                  <Skeleton className="h-7 w-28 mt-1.5" />
+                  <Skeleton className="h-3.5 w-24 mt-2" />
+                </>
+              ) : (
+                <>
+                  <p className="text-xl font-bold text-[#18181B] mt-1 tabular-nums">
+                    {formatRupiah(averageOrderValue)}
+                  </p>
+                  <p className="text-xs text-[#71717A] mt-1">Nilai rata-rata per struk</p>
+                </>
+              )}
             </div>
             <div className="w-11 h-11 rounded-xl bg-[#F4F4F5] text-[#18181B] flex items-center justify-center border border-[#E5E7EB]">
               <Calculator className="w-5 h-5" />
@@ -210,15 +218,24 @@ export const DashboardPage: React.FC = () => {
           <CardContent className="p-5 flex items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="text-xs font-semibold uppercase text-[#71717A] tracking-wider">Produk Terlaris</p>
-              <p className="text-base font-bold text-[#18181B] mt-1 truncate">
-                {topProduct ? topProduct.name : 'Belum ada penjualan'}
-              </p>
-              {topProduct ? (
-                <p className="text-xs text-[#15803D] mt-1 tabular-nums">{topProduct.qty} pcs terjual hari ini</p>
+              {loading ? (
+                <>
+                  <Skeleton className="h-6 w-28 mt-1.5" />
+                  <Skeleton className="h-3.5 w-20 mt-2" />
+                </>
               ) : (
-                <Link to="/products" className="text-xs text-[#15803D] hover:underline mt-1 inline-flex items-center">
-                  {data?.totalProducts || 0} SKU aktif <ArrowUpRight className="w-3 h-3 ml-0.5" />
-                </Link>
+                <>
+                  <p className="text-base font-bold text-[#18181B] mt-1 truncate">
+                    {topProduct ? topProduct.name : 'Belum ada penjualan'}
+                  </p>
+                  {topProduct ? (
+                    <p className="text-xs text-[#15803D] mt-1 tabular-nums">{topProduct.qty} pcs terjual hari ini</p>
+                  ) : (
+                    <Link to="/products" className="text-xs text-[#15803D] hover:underline mt-1 inline-flex items-center">
+                      {data?.totalProducts || 0} SKU aktif <ArrowUpRight className="w-3 h-3 ml-0.5" />
+                    </Link>
+                  )}
+                </>
               )}
             </div>
             <div className="w-11 h-11 rounded-xl bg-[#FFFBEB] text-[#B45309] flex items-center justify-center border border-[#FDE68A] flex-shrink-0">
@@ -228,41 +245,59 @@ export const DashboardPage: React.FC = () => {
         </Card>
       </div>
 
-      {/* 7-Day Sales Trend Chart */}
+      {/* 7-Day Sales Trend Graph */}
       <Card>
         <CardHeader className="flex flex-row items-center justify-between pb-3">
           <div>
             <CardTitle className="text-base">Tren Penjualan (7 Hari Terakhir)</CardTitle>
-            <p className="text-xs text-[#71717A] mt-0.5">Omzet harian dari transaksi selesai</p>
+            <p className="text-xs text-[#71717A] mt-0.5">Grafik omzet harian dari transaksi selesai</p>
           </div>
           <Link to="/reports" className="text-xs font-medium text-[#15803D] hover:underline inline-flex items-center">
             Laporan lengkap <ArrowUpRight className="w-3.5 h-3.5 ml-0.5" />
           </Link>
         </CardHeader>
         <CardContent>
-          <div className="h-60 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={salesTrend} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E5E7EB" />
-                <XAxis dataKey="label" tick={{ fontSize: 12, fill: '#71717A' }} axisLine={false} tickLine={false} />
-                <YAxis
-                  tick={{ fontSize: 11, fill: '#71717A' }}
-                  axisLine={false}
-                  tickLine={false}
-                  tickFormatter={(v) => (v >= 1000 ? `${Math.round(v / 1000)}rb` : String(v))}
-                />
-                <Tooltip
-                  formatter={(value: any) => [formatRupiah(Number(value || 0)), 'Penjualan']}
-                  contentStyle={{
-                    borderRadius: '0.75rem',
-                    border: '1px solid #E5E7EB',
-                    fontSize: '12px',
-                  }}
-                />
-                <Bar dataKey="total_sales" fill="#15803D" radius={[6, 6, 0, 0]} maxBarSize={44} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
+          {loading ? (
+            <Skeleton className="h-60 w-full rounded-xl" />
+          ) : (
+            <div className="h-60 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={salesTrend} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="salesAreaGradient" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#15803D" stopOpacity={0.22} />
+                      <stop offset="95%" stopColor="#15803D" stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E5E7EB" />
+                  <XAxis dataKey="label" tick={{ fontSize: 12, fill: '#71717A' }} axisLine={false} tickLine={false} />
+                  <YAxis
+                    tick={{ fontSize: 11, fill: '#71717A' }}
+                    axisLine={false}
+                    tickLine={false}
+                    tickFormatter={(v) => (v >= 1000 ? `${Math.round(v / 1000)}rb` : String(v))}
+                  />
+                  <Tooltip
+                    formatter={(value: any) => [formatRupiah(Number(value || 0)), 'Penjualan']}
+                    contentStyle={{
+                      borderRadius: '0.75rem',
+                      border: '1px solid #E5E7EB',
+                      fontSize: '12px',
+                    }}
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="total_sales"
+                    stroke="#15803D"
+                    strokeWidth={2.5}
+                    fill="url(#salesAreaGradient)"
+                    dot={{ r: 3, fill: '#15803D', strokeWidth: 0 }}
+                    activeDot={{ r: 5, fill: '#15803D' }}
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+          )}
         </CardContent>
       </Card>
 
@@ -280,7 +315,13 @@ export const DashboardPage: React.FC = () => {
             </Link>
           </CardHeader>
           <CardContent>
-            {!data?.lowStockItems || data.lowStockItems.length === 0 ? (
+            {loading ? (
+              <div className="space-y-3">
+                <Skeleton className="h-12 w-full rounded-lg" />
+                <Skeleton className="h-12 w-full rounded-lg" />
+                <Skeleton className="h-12 w-full rounded-lg" />
+              </div>
+            ) : !data?.lowStockItems || data.lowStockItems.length === 0 ? (
               <div className="py-8 text-center text-[#71717A] text-sm">Semua stok aman.</div>
             ) : (
               <div className="divide-y divide-[#E5E7EB]">
@@ -309,11 +350,17 @@ export const DashboardPage: React.FC = () => {
             </div>
             <Badge variant="outline" className="text-[#71717A] font-normal gap-1.5">
               <RefreshCw className="w-3 h-3" />
-              <span className="tabular-nums">{lastSyncText}</span>
+              <span className="tabular-nums">{loading ? 'Memuat...' : lastSyncText}</span>
             </Badge>
           </CardHeader>
           <CardContent>
-            {!data?.recentOrders || data.recentOrders.length === 0 ? (
+            {loading ? (
+              <div className="space-y-3">
+                <Skeleton className="h-12 w-full rounded-lg" />
+                <Skeleton className="h-12 w-full rounded-lg" />
+                <Skeleton className="h-12 w-full rounded-lg" />
+              </div>
+            ) : !data?.recentOrders || data.recentOrders.length === 0 ? (
               <div className="py-8 text-center space-y-2">
                 <p className="text-sm font-medium text-[#18181B]">
                   Menunggu transaksi pertama dari aplikasi POS kasir

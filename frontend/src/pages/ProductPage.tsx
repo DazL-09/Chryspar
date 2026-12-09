@@ -36,7 +36,6 @@ import {
   Search,
   Trash2,
   Edit,
-  ArrowUpDown,
   RefreshCw,
   AlertCircle,
   CheckCircle,
@@ -260,14 +259,16 @@ export const ProductPage: React.FC = () => {
       ),
     }),
     productColumnHelper.accessor('selling_price', {
-      header: 'Harga Jual',
+      header: () => <div className="text-right">Harga Jual</div>,
       cell: ({ getValue }) => (
-        <span className="font-semibold text-[#18181B] tabular-nums">{formatRupiah(getValue())}</span>
+        <div className="text-right font-semibold text-[#18181B] tabular-nums">{formatRupiah(getValue())}</div>
       ),
     }),
     productColumnHelper.accessor('average_cost', {
-      header: 'Biaya Pokok (Moving Avg)',
-      cell: ({ getValue }) => <span className="text-[#71717A] text-xs tabular-nums">{formatRupiah(getValue())}</span>,
+      header: () => <div className="text-right">Harga Pokok (HPP)</div>,
+      cell: ({ getValue }) => (
+        <div className="text-right text-[#71717A] text-xs tabular-nums">{formatRupiah(getValue())}</div>
+      ),
     }),
     productColumnHelper.accessor('current_stock', {
       header: 'Stok Real-Time',
@@ -299,14 +300,14 @@ export const ProductPage: React.FC = () => {
       cell: ({ row }) => {
         const p = row.original;
         return (
-          <div className="text-right space-x-1">
+          <div className="flex items-center justify-end gap-1.5">
             <button
+              type="button"
               onClick={() => handleOpenRestock(p)}
-              title="Restock Masuk"
               disabled={deletingId !== null}
-              className="p-1.5 text-[#15803D] hover:bg-[#F0FDF4] rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              className="px-2.5 py-1 text-xs font-semibold text-[#15803D] bg-[#F0FDF4] hover:bg-[#DCFCE7] border border-[#BBF7D0] rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
             >
-              <ArrowUpDown className="w-4 h-4" />
+              Atur Stok
             </button>
             <button
               onClick={() => handleOpenEdit(p)}

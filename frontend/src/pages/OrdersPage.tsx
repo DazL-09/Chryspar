@@ -264,6 +264,48 @@ export const OrdersPage: React.FC = () => {
         </div>
       )}
 
+      {/* Money Summary Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+          <p className="text-xs font-semibold uppercase text-slate-500">Total Penjualan (Filter Ini)</p>
+          {loading ? (
+            <Skeleton className="h-7 w-32 mt-1.5" />
+          ) : (
+            <p className="text-xl font-bold text-slate-900 mt-1 tabular-nums">
+              {formatRupiah(
+                orders
+                  .filter((o) => o.status !== 'VOID' && o.status !== 'VOIDED')
+                  .reduce((sum, o) => sum + Number(o.total_amount || 0), 0)
+              )}
+            </p>
+          )}
+        </div>
+        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+          <p className="text-xs font-semibold uppercase text-slate-500">Pesanan Selesai</p>
+          {loading ? (
+            <Skeleton className="h-7 w-20 mt-1.5" />
+          ) : (
+            <p className="text-xl font-bold text-emerald-700 mt-1 tabular-nums">
+              {orders.filter((o) => o.status !== 'VOID' && o.status !== 'VOIDED').length} Transaksi
+            </p>
+          )}
+        </div>
+        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+          <p className="text-xs font-semibold uppercase text-slate-500">Dibatalkan (Void)</p>
+          {loading ? (
+            <Skeleton className="h-7 w-28 mt-1.5" />
+          ) : (
+            <p className="text-xl font-bold text-red-600 mt-1 tabular-nums">
+              {formatRupiah(
+                orders
+                  .filter((o) => o.status === 'VOID' || o.status === 'VOIDED')
+                  .reduce((sum, o) => sum + Number(o.total_amount || 0), 0)
+              )}
+            </p>
+          )}
+        </div>
+      </div>
+
       {/* Orders Table */}
       <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
