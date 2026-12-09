@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import api from '../api/client';
 import { cachedGet } from '../api/cache';
 import { Skeleton } from '@/components/ui/skeleton';
+import { LoadingButton } from '@/components/ui/loading-button';
 import { Tags, Plus, Trash2, Edit, CheckCircle, AlertCircle, X, Check } from 'lucide-react';
 
 interface Category {
@@ -17,6 +18,9 @@ export const CategoryPage: React.FC = () => {
   const [name, setName] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const fetchCategories = async () => {
@@ -38,8 +42,9 @@ export const CategoryPage: React.FC = () => {
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return;
+    if (!name.trim() || creating) return;
 
+    setCreating(true);
     try {
       const res = await api.post('/categories', { name });
       if (res.data.success) {
@@ -49,11 +54,14 @@ export const CategoryPage: React.FC = () => {
       }
     } catch (err: any) {
       setMessage({ type: 'error', text: err.response?.data?.message || 'Gagal membuat kategori.' });
+    } finally {
+      setCreating(false);
     }
   };
 
   const handleUpdate = async (id: string) => {
-    if (!editingName.trim()) return;
+    if (!editingName.trim() || updatingId) return;
+    setUpdatingId(id);
     try {
       const res = await api.patch(`/categories/${id}`, { name: editingName.trim() });
       if (res.data.success) {
@@ -64,12 +72,16 @@ export const CategoryPage: React.FC = () => {
       }
     } catch (err: any) {
       setMessage({ type: 'error', text: err.response?.data?.message || 'Gagal memperbarui kategori.' });
+    } finally {
+      setUpdatingId(null);
     }
   };
 
   const handleDelete = async (cat: Category) => {
+    if (deletingId) return;
     if (!window.confirm(`Yakin ingin menghapus kategori "${cat.name}"?`)) return;
 
+    setDeletingId(cat.id);
     try {
       const res = await api.delete(`/categories/${cat.id}`);
       if (res.data.success) {
@@ -78,6 +90,8 @@ export const CategoryPage: React.FC = () => {
       }
     } catch (err: any) {
       setMessage({ type: 'error', text: err.response?.data?.message || 'Gagal menghapus kategori.' });
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -123,12 +137,13 @@ export const CategoryPage: React.FC = () => {
                 className="mt-1 block w-full px-3 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B]"
               />
             </div>
-            <button
+            <LoadingButton
               type="submit"
+              loading={creating}
               className="w-full py-2.5 px-4 bg-[#18181B] hover:bg-[#27272A] text-white rounded-xl text-sm font-semibold transition-colors"
             >
               Simpan Kategori
-            </button>
+            </LoadingButton>
           </form>
         </div>
 
@@ -178,17 +193,20 @@ export const CategoryPage: React.FC = () => {
                     <td className="px-6 py-4 text-right space-x-1">
                       {editingId === c.id ? (
                         <>
-                          <button
+                          <LoadingButton
                             onClick={() => handleUpdate(c.id)}
                             title="Simpan"
+                            loading={updatingId === c.id}
+                            disabled={updatingId !== null || deletingId !== null}
                             className="p-1.5 text-[#15803D] hover:bg-[#F0FDF4] rounded-xl transition-colors"
                           >
-                            <Check className="w-4 h-4" />
-                          </button>
+                            {updatingId === c.id ? null : <Check className="w-4 h-4" />}
+                          </LoadingButton>
                           <button
                             onClick={() => setEditingId(null)}
                             title="Batal"
-                            className="p-1.5 text-[#71717A] hover:bg-[#F4F4F5] rounded-xl transition-colors"
+                            disabled={updatingId !== null}
+                            className="p-1.5 text-[#71717A] hover:bg-[#F4F4F5] rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                           >
                             <X className="w-4 h-4" />
                           </button>
@@ -200,18 +218,21 @@ export const CategoryPage: React.FC = () => {
                             setEditingName(c.name);
                           }}
                           title="Edit Kategori"
-                          className="p-1.5 text-[#18181B] hover:bg-[#F4F4F5] rounded-xl transition-colors"
+                          disabled={updatingId !== null || deletingId !== null}
+                          className="p-1.5 text-[#18181B] hover:bg-[#F4F4F5] rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                           <Edit className="w-4 h-4" />
                         </button>
                       )}
-                      <button
+                      <LoadingButton
                         onClick={() => handleDelete(c)}
                         title="Hapus Kategori"
+                        loading={deletingId === c.id}
+                        disabled={deletingId !== null || updatingId !== null}
                         className="p-1.5 text-[#B91C1C] hover:bg-[#FEF2F2] rounded-xl transition-colors"
                       >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                        {deletingId === c.id ? null : <Trash2 className="w-4 h-4" />}
+                      </LoadingButton>
                     </td>
                   </tr>
                 ))

@@ -2,7 +2,9 @@ import React, { useState, useEffect } from 'react';
 import api from '../api/client';
 import { cachedGet } from '../api/cache';
 import { resolveMediaUrl } from '../lib/media';
+import { useAuth } from '../context/AuthContext';
 import { Skeleton } from '@/components/ui/skeleton';
+import { LoadingButton } from '@/components/ui/loading-button';
 import {
   Package,
   Plus,
@@ -39,6 +41,7 @@ interface Category {
 }
 
 export const ProductPage: React.FC = () => {
+  const { store } = useAuth();
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
@@ -64,6 +67,9 @@ export const ProductPage: React.FC = () => {
     image_url: '',
   });
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [restocking, setRestocking] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const [restockForm, setRestockForm] = useState({
     quantity: '10',
@@ -78,6 +84,7 @@ export const ProductPage: React.FC = () => {
       const params: Record<string, string> = {};
       if (search) params.search = search;
       if (selectedCategory) params.category_id = selectedCategory;
+      if (store?.id) params.store_id = store.id;
 
       await cachedGet<Product[]>(
         '/products',
@@ -105,9 +112,10 @@ export const ProductPage: React.FC = () => {
   };
 
   useEffect(() => {
+    setLoading(true);
     fetchProducts();
     fetchCategories();
-  }, [search, selectedCategory]);
+  }, [search, selectedCategory, store?.id]);
 
   const handleOpenAdd = () => {
     setForm({
@@ -180,6 +188,8 @@ export const ProductPage: React.FC = () => {
 
   const handleCreateProduct = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
+    setSubmitting(true);
     try {
       const payload = {
         name: form.name,
@@ -191,6 +201,7 @@ export const ProductPage: React.FC = () => {
         initial_cost: Number(form.initial_cost),
         description: form.description,
         image_url: form.image_url || null,
+        store_id: store?.id,
       };
 
       const res = await api.post('/products', payload);
@@ -201,12 +212,15 @@ export const ProductPage: React.FC = () => {
       }
     } catch (err: any) {
       setMessage({ type: 'error', text: err.response?.data?.message || 'Gagal menambahkan produk.' });
+    } finally {
+      setSubmitting(false);
     }
   };
 
   const handleUpdateProduct = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!currentProduct) return;
+    if (!currentProduct || submitting) return;
+    setSubmitting(true);
 
     try {
       const payload = {
@@ -227,14 +241,18 @@ export const ProductPage: React.FC = () => {
       }
     } catch (err: any) {
       setMessage({ type: 'error', text: err.response?.data?.message || 'Gagal memperbarui produk.' });
+    } finally {
+      setSubmitting(false);
     }
   };
 
   const handleDeleteProduct = async (p: Product) => {
+    if (deletingId) return;
     if (!window.confirm(`Yakin ingin menghapus produk "${p.name}"? Riwayat transaksi tetap aman tersimpan.`)) {
       return;
     }
 
+    setDeletingId(p.id);
     try {
       const res = await api.delete(`/products/${p.id}`);
       if (res.data.success) {
@@ -243,12 +261,15 @@ export const ProductPage: React.FC = () => {
       }
     } catch (err: any) {
       setMessage({ type: 'error', text: err.response?.data?.message || 'Gagal menghapus produk.' });
+    } finally {
+      setDeletingId(null);
     }
   };
 
   const handleRestock = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!currentProduct) return;
+    if (!currentProduct || restocking) return;
+    setRestocking(true);
 
     try {
       const res = await api.post('/inventory/restock', {
@@ -256,6 +277,7 @@ export const ProductPage: React.FC = () => {
         quantity: Number(restockForm.quantity),
         unit_cost: Number(restockForm.unit_cost),
         notes: restockForm.notes,
+        store_id: store?.id,
       });
 
       if (res.data.success) {
@@ -265,6 +287,8 @@ export const ProductPage: React.FC = () => {
       }
     } catch (err: any) {
       setMessage({ type: 'error', text: err.response?.data?.message || 'Gagal melakukan restock.' });
+    } finally {
+      setRestocking(false);
     }
   };
 
@@ -455,24 +479,28 @@ export const ProductPage: React.FC = () => {
                         <button
                           onClick={() => handleOpenRestock(p)}
                           title="Restock Masuk"
-                          className="p-1.5 text-[#15803D] hover:bg-[#F0FDF4] rounded-xl transition-colors"
+                          disabled={deletingId !== null}
+                          className="p-1.5 text-[#15803D] hover:bg-[#F0FDF4] rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                           <ArrowUpDown className="w-4 h-4" />
                         </button>
                         <button
                           onClick={() => handleOpenEdit(p)}
                           title="Edit Produk"
-                          className="p-1.5 text-[#18181B] hover:bg-[#F4F4F5] rounded-xl transition-colors"
+                          disabled={deletingId !== null}
+                          className="p-1.5 text-[#18181B] hover:bg-[#F4F4F5] rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                           <Edit className="w-4 h-4" />
                         </button>
-                        <button
+                        <LoadingButton
                           onClick={() => handleDeleteProduct(p)}
                           title="Hapus Produk (Soft Delete)"
+                          loading={deletingId === p.id}
+                          disabled={deletingId !== null}
                           className="p-1.5 text-[#B91C1C] hover:bg-[#FEF2F2] rounded-xl transition-colors"
                         >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                          {deletingId === p.id ? null : <Trash2 className="w-4 h-4" />}
+                        </LoadingButton>
                       </td>
                     </tr>
                   );
@@ -629,16 +657,18 @@ export const ProductPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowAddModal(false)}
-                  className="px-4 py-2 border border-[#E5E7EB] rounded-xl text-sm font-medium text-[#18181B] hover:bg-[#F9FAFB]"
+                  disabled={submitting}
+                  className="px-4 py-2 border border-[#E5E7EB] rounded-xl text-sm font-medium text-[#18181B] hover:bg-[#F9FAFB] disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Batal
                 </button>
-                <button
+                <LoadingButton
                   type="submit"
+                  loading={submitting}
                   className="px-4 py-2 bg-[#18181B] hover:bg-[#27272A] text-white rounded-xl text-sm font-semibold"
                 >
                   Simpan Produk
-                </button>
+                </LoadingButton>
               </div>
             </form>
           </div>
@@ -757,16 +787,18 @@ export const ProductPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowEditModal(false)}
-                  className="px-4 py-2 border border-[#E5E7EB] rounded-xl text-sm font-medium text-[#18181B] hover:bg-[#F9FAFB]"
+                  disabled={submitting}
+                  className="px-4 py-2 border border-[#E5E7EB] rounded-xl text-sm font-medium text-[#18181B] hover:bg-[#F9FAFB] disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Batal
                 </button>
-                <button
+                <LoadingButton
                   type="submit"
+                  loading={submitting}
                   className="px-4 py-2 bg-[#18181B] hover:bg-[#27272A] text-white rounded-xl text-sm font-semibold"
                 >
                   Perbarui Produk
-                </button>
+                </LoadingButton>
               </div>
             </form>
           </div>
@@ -845,16 +877,18 @@ export const ProductPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowRestockModal(false)}
-                  className="px-4 py-2 border border-[#E5E7EB] rounded-xl text-sm font-medium text-[#18181B] hover:bg-[#F9FAFB]"
+                  disabled={restocking}
+                  className="px-4 py-2 border border-[#E5E7EB] rounded-xl text-sm font-medium text-[#18181B] hover:bg-[#F9FAFB] disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Batal
                 </button>
-                <button
+                <LoadingButton
                   type="submit"
+                  loading={restocking}
                   className="px-4 py-2 bg-[#15803D] hover:bg-[#166534] text-white rounded-xl text-sm font-semibold"
                 >
                   Konfirmasi Restock
-                </button>
+                </LoadingButton>
               </div>
             </form>
           </div>
