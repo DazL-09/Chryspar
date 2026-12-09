@@ -407,9 +407,119 @@ export const StaffPage: React.FC = () => {
         </div>
       )}
 
-      {/* Staff Table */}
+      {/* Staff Mobile Cards & Desktop Table */}
       <div className="bg-white rounded-xl border border-[#E5E7EB] overflow-hidden">
-        <div className="overflow-x-auto">
+        {/* Mobile Card List */}
+        <div className="md:hidden divide-y divide-[#E5E7EB]">
+          {loading ? (
+            Array.from({ length: 4 }).map((_, idx) => (
+              <div key={idx} className="p-4 space-y-2.5">
+                <div className="flex justify-between">
+                  <Skeleton className="h-4 w-36" />
+                  <Skeleton className="h-5 w-16 rounded-full" />
+                </div>
+                <Skeleton className="h-3 w-28" />
+                <div className="flex justify-between pt-1">
+                  <Skeleton className="h-5 w-28 rounded-full" />
+                  <Skeleton className="h-8 w-20 rounded-lg" />
+                </div>
+              </div>
+            ))
+          ) : sortedStaff.length === 0 ? (
+            <div className="text-center py-10 px-4 text-sm text-[#71717A]">
+              Belum ada staf kasir yang terdaftar.
+            </div>
+          ) : (
+            sortedStaff.map((st) => (
+              <div key={st.id} className="p-4 space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-semibold text-sm text-[#18181B] truncate">{st.name}</div>
+                    {st.email && <div className="text-xs text-[#71717A] truncate">{st.email}</div>}
+                    <div className="text-xs text-[#71717A] flex items-center gap-1 mt-1">
+                      <Store className="w-3.5 h-3.5 flex-shrink-0" />
+                      <span className="truncate">{st.store_name || 'Semua Cabang'}</span>
+                    </div>
+                  </div>
+                  <span
+                    className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border whitespace-nowrap flex-shrink-0 ${
+                      st.role === 'OWNER'
+                        ? 'bg-[#18181B] text-white border-[#18181B]'
+                        : st.role === 'MANAGER'
+                        ? 'bg-[#F4F4F5] text-[#18181B] border-[#E5E7EB]'
+                        : 'bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]'
+                    }`}
+                  >
+                    {st.role === 'OWNER' ? 'Pemilik' : st.role === 'MANAGER' ? 'Manajer' : 'Kasir'}
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span
+                      className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-medium border whitespace-nowrap ${
+                        st.is_active
+                          ? 'bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]'
+                          : 'bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]'
+                      }`}
+                    >
+                      {st.is_active ? 'Aktif' : 'Nonaktif'}
+                    </span>
+                    {st.role === 'CASHIER' && (
+                      <span
+                        className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-medium border whitespace-nowrap ${
+                          st.pin_updated_at
+                            ? 'bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]'
+                            : 'bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]'
+                        }`}
+                      >
+                        {st.pin_updated_at ? 'PIN Aktif' : 'PIN Belum Diatur'}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    {(st.is_banned ||
+                      (st.locked_until && new Date(st.locked_until) > new Date()) ||
+                      (st.cooldown_count ?? 0) > 0) && (
+                      <LoadingButton
+                        onClick={() => handleUnlock(st)}
+                        title="Unlock Akun PIN"
+                        loading={unlockingId === st.id}
+                        disabled={unlockingId !== null || deletingStaff}
+                        className="p-2 text-[#B45309] bg-[#FFFBEB] border border-[#FDE68A] rounded-lg"
+                      >
+                        {unlockingId === st.id ? null : <Unlock className="w-4 h-4" />}
+                      </LoadingButton>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleOpenEdit(st)}
+                      title="Edit / Reset PIN"
+                      disabled={unlockingId !== null || deletingStaff}
+                      className="p-2 text-[#18181B] hover:bg-[#F4F4F5] border border-[#E5E7EB] rounded-lg"
+                    >
+                      <Edit2 className="w-4 h-4" />
+                    </button>
+                    {st.id !== currentUser?.id && (st.role !== 'OWNER' || currentUser?.role === 'OWNER') && (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenDelete(st)}
+                        title="Hapus Staf"
+                        disabled={unlockingId !== null || deletingStaff}
+                        className="p-2 text-[#B91C1C] hover:bg-[#FEF2F2] border border-[#FECACA] rounded-lg"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        <div className="hidden md:block overflow-x-auto">
           <table className="min-w-full divide-y divide-[#E5E7EB] text-left text-sm">
             <thead className="bg-[#F9FAFB] text-[#71717A] font-semibold uppercase text-xs tracking-wider">
               <tr>

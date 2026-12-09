@@ -192,6 +192,97 @@ export const CategoryPage: React.FC = () => {
         </div>
 
         <div className="md:col-span-2 bg-white rounded-xl border border-[#E5E7EB] overflow-hidden flex flex-col">
+          {/* Mobile Card List */}
+          <div className="md:hidden divide-y divide-[#E5E7EB]">
+            {loading ? (
+              Array.from({ length: 4 }).map((_, idx) => (
+                <div key={idx} className="p-4 flex items-center justify-between">
+                  <div className="space-y-1.5">
+                    <Skeleton className="h-4 w-32" />
+                    <Skeleton className="h-3 w-24" />
+                  </div>
+                  <Skeleton className="h-8 w-20 rounded-lg" />
+                </div>
+              ))
+            ) : sortedCategories.length === 0 ? (
+              <div className="text-center py-8 px-4 text-sm text-[#71717A]">
+                Belum ada kategori yang dibuat.
+              </div>
+            ) : (
+              sortedCategories.map((c) => (
+                <div key={c.id} className="p-4 flex items-center justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    {editingId === c.id ? (
+                      <input
+                        type="text"
+                        value={editingName}
+                        onChange={(e) => setEditingName(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') handleUpdate(c.id);
+                          if (e.key === 'Escape') setEditingId(null);
+                        }}
+                        autoFocus
+                        className="w-full px-2.5 py-1.5 text-sm border border-[#18181B] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B]"
+                      />
+                    ) : (
+                      <div className="font-semibold text-sm text-[#18181B] truncate">{c.name}</div>
+                    )}
+                    <div className="text-xs text-[#71717A] mt-0.5 tabular-nums">
+                      {c.product_count} produk terdaftar
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 flex-shrink-0">
+                    {editingId === c.id ? (
+                      <>
+                        <LoadingButton
+                          onClick={() => handleUpdate(c.id)}
+                          title="Simpan"
+                          loading={updatingId === c.id}
+                          disabled={updatingId !== null || deletingId !== null}
+                          className="p-2 text-[#15803D] bg-[#F0FDF4] border border-[#BBF7D0] rounded-lg"
+                        >
+                          {updatingId === c.id ? null : <Check className="w-4 h-4" />}
+                        </LoadingButton>
+                        <button
+                          type="button"
+                          onClick={() => setEditingId(null)}
+                          title="Batal"
+                          disabled={updatingId !== null}
+                          className="p-2 text-[#71717A] bg-[#F4F4F5] rounded-lg"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingId(c.id);
+                          setEditingName(c.name);
+                        }}
+                        title="Edit Kategori"
+                        disabled={updatingId !== null || deletingId !== null}
+                        className="p-2 text-[#18181B] hover:bg-[#F4F4F5] border border-[#E5E7EB] rounded-lg"
+                      >
+                        <Edit className="w-4 h-4" />
+                      </button>
+                    )}
+                    <LoadingButton
+                      onClick={() => handleDelete(c)}
+                      title="Hapus Kategori"
+                      loading={deletingId === c.id}
+                      disabled={deletingId !== null || updatingId !== null}
+                      className="p-2 text-[#B91C1C] hover:bg-[#FEF2F2] border border-[#FECACA] rounded-lg"
+                    >
+                      {deletingId === c.id ? null : <Trash2 className="w-4 h-4" />}
+                    </LoadingButton>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+
+          <div className="hidden md:block overflow-x-auto">
           <table className="min-w-full divide-y divide-[#E5E7EB] text-left text-sm">
             <thead className="bg-[#F9FAFB] text-[#71717A] font-semibold uppercase text-xs">
               <tr>
@@ -295,6 +386,7 @@ export const CategoryPage: React.FC = () => {
               )}
             </tbody>
           </table>
+          </div>
         </div>
       </div>
     </div>

@@ -4,9 +4,17 @@ import api from '../api/client';
 import { formatRupiah } from '../lib/utils';
 import { useAuth } from '../context/AuthContext';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Button } from '@/components/ui/button';
 import { SortableHeader } from '@/components/ui/sortable-header';
 import { useTableSort } from '@/hooks/useTableSort';
 import { LoadingButton } from '@/components/ui/loading-button';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import {
   Select,
   SelectContent,
@@ -26,6 +34,7 @@ import {
   Store,
   User,
   Calendar,
+  SlidersHorizontal,
 } from 'lucide-react';
 
 interface ShiftItem {
@@ -52,6 +61,7 @@ export const ShiftsPage: React.FC = () => {
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [selectedShift, setSelectedShift] = useState<any | null>(null);
   const [showDetailModal, setShowDetailModal] = useState(false);
   const [showReconcileModal, setShowReconcileModal] = useState(false);
@@ -184,63 +194,182 @@ export const ShiftsPage: React.FC = () => {
       </div>
 
       {/* Filter Toolbar */}
-      <div className="bg-white p-4 rounded-xl border border-[#E5E7EB] flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap items-center gap-3 w-full lg:w-auto">
-          <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2">
-            <span className="text-sm font-medium text-[#18181B]">Status:</span>
+      <div className="bg-white p-3 sm:p-4 rounded-xl border border-[#E5E7EB] flex items-center justify-between gap-3">
+        {/* Mobile Compact Filter Row */}
+        <div className="flex md:hidden items-center justify-between w-full gap-2">
+          <span className="text-xs text-[#71717A] tabular-nums">
+            Total shift: <strong className="text-[#18181B]">{shifts.length}</strong>
+          </span>
+          <button
+            type="button"
+            onClick={() => setMobileFiltersOpen(true)}
+            className="inline-flex items-center justify-center gap-1.5 h-10 px-3 border border-[#E5E7EB] rounded-xl text-xs font-semibold text-[#18181B] bg-white hover:bg-[#F9FAFB]"
+          >
+            <SlidersHorizontal className="w-4 h-4" />
+            <span>Filter Shift</span>
+            {(statusFilter || selectedStore || fromDate || toDate) && (
+              <span className="w-2 h-2 rounded-full bg-[#15803D]" />
+            )}
+          </button>
+        </div>
+
+        {/* Desktop/Tablet Inline Filters */}
+        <div className="hidden md:flex md:flex-wrap lg:flex-nowrap items-center justify-between gap-3 w-full">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-medium text-[#18181B]">Status:</span>
+              <Select
+                value={statusFilter || 'ALL'}
+                onValueChange={(val) => setStatusFilter(val === 'ALL' ? '' : val)}
+              >
+                <SelectTrigger aria-label="Filter status shift" className="w-44">
+                  <SelectValue placeholder="Semua Status" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL">Semua Status</SelectItem>
+                  <SelectItem value="OPEN">Shift Aktif (OPEN)</SelectItem>
+                  <SelectItem value="CLOSED">Shift Ditutup (CLOSED)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
             <Select
-              value={statusFilter || 'ALL'}
-              onValueChange={(val) => setStatusFilter(val === 'ALL' ? '' : val)}
+              value={selectedStore || 'ALL'}
+              onValueChange={(val) => setSelectedStore(val === 'ALL' ? '' : val)}
             >
-              <SelectTrigger aria-label="Filter status shift" className="w-full sm:w-48">
-                <SelectValue placeholder="Semua Status" />
+              <SelectTrigger aria-label="Filter cabang" className="w-44">
+                <SelectValue placeholder="Semua Cabang" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="ALL">Semua Status</SelectItem>
-                <SelectItem value="OPEN">Shift Aktif (OPEN)</SelectItem>
-                <SelectItem value="CLOSED">Shift Ditutup (CLOSED)</SelectItem>
+                <SelectItem value="ALL">Semua Cabang</SelectItem>
+                {stores.map((st) => (
+                  <SelectItem key={st.id} value={st.id}>
+                    {st.name}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
+            <input
+              type="date"
+              value={fromDate}
+              onChange={(e) => setFromDate(e.target.value)}
+              aria-label="Dari tanggal"
+              className="text-sm border border-[#E5E7EB] rounded-xl px-3 py-1.5 text-[#18181B] focus:outline-none focus:ring-2 focus:ring-[#18181B] tabular-nums"
+            />
+            <input
+              type="date"
+              value={toDate}
+              onChange={(e) => setToDate(e.target.value)}
+              aria-label="Sampai tanggal"
+              className="text-sm border border-[#E5E7EB] rounded-xl px-3 py-1.5 text-[#18181B] focus:outline-none focus:ring-2 focus:ring-[#18181B] tabular-nums"
+            />
           </div>
-          <Select
-            value={selectedStore || 'ALL'}
-            onValueChange={(val) => setSelectedStore(val === 'ALL' ? '' : val)}
-          >
-            <SelectTrigger aria-label="Filter cabang" className="w-full sm:w-48">
-              <SelectValue placeholder="Semua Cabang" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="ALL">Semua Cabang</SelectItem>
-              {stores.map((st) => (
-                <SelectItem key={st.id} value={st.id}>
-                  {st.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <input
-            type="date"
-            value={fromDate}
-            onChange={(e) => setFromDate(e.target.value)}
-            aria-label="Dari tanggal"
-            className="w-full sm:w-auto text-sm border border-[#E5E7EB] rounded-xl px-3 py-1.5 text-[#18181B] focus:outline-none focus:ring-2 focus:ring-[#18181B] tabular-nums"
-          />
-          <input
-            type="date"
-            value={toDate}
-            onChange={(e) => setToDate(e.target.value)}
-            aria-label="Sampai tanggal"
-            className="w-full sm:w-auto text-sm border border-[#E5E7EB] rounded-xl px-3 py-1.5 text-[#18181B] focus:outline-none focus:ring-2 focus:ring-[#18181B] tabular-nums"
-          />
-        </div>
-        <div className="text-xs text-[#71717A] tabular-nums">
-          Total shift terdaftar: <span className="font-semibold text-[#18181B]">{shifts.length}</span>
+          <div className="text-xs text-[#71717A] tabular-nums flex-shrink-0">
+            Total shift terdaftar: <span className="font-semibold text-[#18181B]">{shifts.length}</span>
+          </div>
         </div>
       </div>
 
-      {/* Shifts Table */}
+      {/* Shifts Mobile Cards & Desktop Table */}
       <div className="bg-white border border-[#E5E7EB] rounded-xl overflow-hidden">
-        <div className="overflow-x-auto">
+        {/* Mobile Card List */}
+        <div className="md:hidden divide-y divide-[#E5E7EB]">
+          {loading ? (
+            Array.from({ length: 4 }).map((_, idx) => (
+              <div key={idx} className="p-4 space-y-2.5">
+                <div className="flex justify-between">
+                  <Skeleton className="h-4 w-32" />
+                  <Skeleton className="h-5 w-16 rounded-full" />
+                </div>
+                <Skeleton className="h-3 w-40" />
+                <Skeleton className="h-8 w-full rounded-lg" />
+              </div>
+            ))
+          ) : sortedShifts.length === 0 ? (
+            <div className="px-4 py-10 text-center text-sm text-[#71717A]">
+              Belum ada riwayat shift yang tercatat.
+            </div>
+          ) : (
+            sortedShifts.map((s) => {
+              const isClosed = s.status === 'CLOSED';
+              const variance = s.variance;
+              return (
+                <div key={s.id} className="p-4 space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-semibold text-sm text-[#18181B] truncate">{s.cashier_name}</div>
+                      <div className="text-xs text-[#71717A] flex items-center gap-1 mt-0.5">
+                        <Store className="w-3 h-3 flex-shrink-0" />
+                        <span className="truncate">{s.store_name}</span>
+                      </div>
+                    </div>
+                    {isClosed ? (
+                      <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#F4F4F5] text-[#71717A] border border-[#E5E7EB] whitespace-nowrap">
+                        CLOSED
+                      </span>
+                    ) : (
+                      <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#F0FDF4] text-[#15803D] border border-[#BBF7D0] whitespace-nowrap">
+                        OPEN
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 text-xs bg-[#F9FAFB] p-2.5 rounded-xl border border-[#E5E7EB]">
+                    <div>
+                      <div className="text-[10px] text-[#71717A]">Modal Awal</div>
+                      <div className="font-semibold text-[#18181B] tabular-nums">{formatRupiah(s.start_cash)}</div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] text-[#71717A]">Catatan Sistem</div>
+                      <div className="font-semibold text-[#18181B] tabular-nums">{formatRupiah(s.expected_cash)}</div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] text-[#71717A]">Uang Fisik</div>
+                      <div className="font-semibold text-[#18181B] tabular-nums">{formatRupiah(s.actual_cash)}</div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      {!isClosed || variance === null ? (
+                        <span className="text-xs text-[#71717A] italic">Belum dihitung</span>
+                      ) : variance === 0 ? (
+                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#F0FDF4] text-[#15803D] border border-[#BBF7D0] tabular-nums whitespace-nowrap">
+                          Pas (Rp 0)
+                        </span>
+                      ) : variance < 0 ? (
+                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#FEF2F2] text-[#B91C1C] border border-[#FECACA] tabular-nums whitespace-nowrap">
+                          Kurang: {formatRupiah(variance)}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#FFFBEB] text-[#B45309] border border-[#FDE68A] tabular-nums whitespace-nowrap">
+                          Lebih: +{formatRupiah(variance)}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => viewShiftDetail(s)}
+                        className="px-3 py-1.5 text-xs font-semibold text-[#15803D] bg-[#F0FDF4] border border-[#BBF7D0] rounded-lg"
+                      >
+                        Rincian
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openReconcileModal(s)}
+                        className="px-3 py-1.5 text-xs font-semibold text-[#18181B] bg-[#F4F4F5] border border-[#E5E7EB] rounded-lg"
+                      >
+                        Hitung Fisik
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        <div className="hidden md:block overflow-x-auto">
           <table className="min-w-full divide-y divide-[#E5E7EB] text-left text-sm">
             <thead className="bg-[#F9FAFB] text-[#71717A] uppercase text-xs font-semibold">
               <tr>
@@ -503,7 +632,7 @@ export const ShiftsPage: React.FC = () => {
                   className="w-full px-3 py-2 border border-[#E5E7EB] rounded-xl text-[#18181B] focus:outline-none focus:ring-2 focus:ring-[#18181B] text-base tabular-nums"
                 />
                 <p className="text-[11px] text-[#71717A] mt-1">
-                  Server akan secara otomatis menghitung ekspektasi kas dan selisih (varians).
+                  Sistem akan otomatis menghitung selisih kas.
                 </p>
               </div>
 
@@ -528,6 +657,93 @@ export const ShiftsPage: React.FC = () => {
           </div>
         </div>
       )}
+
+      <Dialog open={mobileFiltersOpen} onOpenChange={setMobileFiltersOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Filter Shift</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold uppercase text-[#71717A]">Status</label>
+              <Select
+                value={statusFilter || 'ALL'}
+                onValueChange={(val) => setStatusFilter(val === 'ALL' ? '' : val)}
+              >
+                <SelectTrigger aria-label="Filter status shift">
+                  <SelectValue placeholder="Semua Status" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL">Semua Status</SelectItem>
+                  <SelectItem value="OPEN">Shift Aktif (OPEN)</SelectItem>
+                  <SelectItem value="CLOSED">Shift Ditutup (CLOSED)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold uppercase text-[#71717A]">Cabang</label>
+              <Select
+                value={selectedStore || 'ALL'}
+                onValueChange={(val) => setSelectedStore(val === 'ALL' ? '' : val)}
+              >
+                <SelectTrigger aria-label="Filter cabang">
+                  <SelectValue placeholder="Semua Cabang" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL">Semua Cabang</SelectItem>
+                  {stores.map((st) => (
+                    <SelectItem key={st.id} value={st.id}>
+                      {st.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold uppercase text-[#71717A]">Dari Tanggal</label>
+                <input
+                  type="date"
+                  value={fromDate}
+                  onChange={(e) => setFromDate(e.target.value)}
+                  className="w-full text-sm border border-[#E5E7EB] rounded-xl px-3 py-2 text-[#18181B]"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold uppercase text-[#71717A]">Sampai Tanggal</label>
+                <input
+                  type="date"
+                  value={toDate}
+                  onChange={(e) => setToDate(e.target.value)}
+                  className="w-full text-sm border border-[#E5E7EB] rounded-xl px-3 py-2 text-[#18181B]"
+                />
+              </div>
+            </div>
+          </div>
+          <DialogFooter className="pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setStatusFilter('');
+                setSelectedStore('');
+                setFromDate('');
+                setToDate('');
+                setMobileFiltersOpen(false);
+              }}
+            >
+              Reset
+            </Button>
+            <Button
+              type="button"
+              onClick={() => setMobileFiltersOpen(false)}
+              className="bg-[#18181B] text-white hover:bg-[#27272A]"
+            >
+              Terapkan
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

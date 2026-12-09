@@ -3,8 +3,16 @@ import { useQuery } from '@tanstack/react-query';
 import api from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Button } from '@/components/ui/button';
 import { SortableHeader } from '@/components/ui/sortable-header';
 import { useTableSort } from '@/hooks/useTableSort';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import {
   Select,
   SelectContent,
@@ -22,6 +30,7 @@ import {
   AlertCircle,
   ChevronDown,
   ChevronUp,
+  SlidersHorizontal,
 } from 'lucide-react';
 
 interface AuditLog {
@@ -41,6 +50,7 @@ export const AuditLogsPage: React.FC = () => {
   const [search, setSearch] = useState<string>('');
   const [actionFilter, setActionFilter] = useState<string>('');
   const [expandedRow, setExpandedRow] = useState<string | null>(null);
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
   const logsQuery = useQuery({
     queryKey: ['audit-logs', company?.id ?? null],
@@ -227,19 +237,29 @@ function formatActionLabel(action: string): string {
       )}
 
       {/* Filter & Search Bar */}
-      <div className="bg-white p-4 rounded-xl border border-[#E5E7EB] flex flex-col sm:flex-row items-center justify-between gap-4">
-        <div className="relative w-full sm:w-80">
+      <div className="bg-white p-3 sm:p-4 rounded-xl border border-[#E5E7EB] flex items-center justify-between gap-2 sm:gap-4">
+        <div className="relative flex-1 min-w-0 sm:max-w-sm">
           <Search className="w-4 h-4 text-[#71717A] absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
-            placeholder="Cari aksi, entitas, ID, atau aktor..."
+            placeholder="Cari aksi, entitas, aktor..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-9 pr-4 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B]"
+            className="w-full pl-9 pr-3 h-10 md:h-9 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B]"
           />
         </div>
 
-        <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 w-full sm:w-auto">
+        <button
+          type="button"
+          onClick={() => setMobileFiltersOpen(true)}
+          className="md:hidden inline-flex items-center justify-center gap-1.5 h-10 px-3 border border-[#E5E7EB] rounded-xl text-xs font-semibold text-[#18181B] bg-white hover:bg-[#F9FAFB] flex-shrink-0"
+        >
+          <SlidersHorizontal className="w-4 h-4" />
+          <span>Filter</span>
+          {actionFilter && <span className="w-2 h-2 rounded-full bg-[#15803D]" />}
+        </button>
+
+        <div className="hidden md:flex items-center gap-3">
           <span className="text-xs font-semibold text-[#71717A] uppercase tracking-wider">
             Filter Aksi:
           </span>
@@ -247,7 +267,7 @@ function formatActionLabel(action: string): string {
             value={actionFilter || 'ALL'}
             onValueChange={(val) => setActionFilter(val === 'ALL' ? '' : val)}
           >
-            <SelectTrigger aria-label="Filter aksi" className="w-full sm:w-48">
+            <SelectTrigger aria-label="Filter aksi" className="w-48">
               <SelectValue placeholder="Semua Aksi" />
             </SelectTrigger>
             <SelectContent>
@@ -262,9 +282,61 @@ function formatActionLabel(action: string): string {
         </div>
       </div>
 
-      {/* Audit Logs Table */}
+      {/* Audit Logs Mobile Cards & Desktop Table */}
       <div className="bg-white rounded-xl border border-[#E5E7EB] overflow-hidden">
-        <div className="overflow-x-auto">
+        {/* Mobile Card List */}
+        <div className="md:hidden divide-y divide-[#E5E7EB]">
+          {loading ? (
+            Array.from({ length: 4 }).map((_, idx) => (
+              <div key={idx} className="p-4 space-y-2.5">
+                <div className="flex justify-between">
+                  <Skeleton className="h-5 w-28 rounded-full" />
+                  <Skeleton className="h-3.5 w-28" />
+                </div>
+                <Skeleton className="h-4 w-40" />
+              </div>
+            ))
+          ) : sortedLogs.length === 0 ? (
+            <div className="py-10 px-4 text-center text-sm text-[#71717A]">
+              Tidak ada catatan audit yang cocok dengan filter.
+            </div>
+          ) : (
+            sortedLogs.map((log) => {
+              const isExpanded = expandedRow === log.id;
+              return (
+                <div key={log.id} className="p-4 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    {getActionBadge(log.action)}
+                    <span className="text-[11px] text-[#71717A] tabular-nums">
+                      {formatDateTime(log.created_at)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-[#18181B] truncate">
+                        {log.actor_name || log.actor_email || 'Sistem'}
+                      </p>
+                      <p className="text-[11px] text-[#71717A] font-mono truncate">
+                        {log.entity}
+                        {log.entity_id ? ` #${log.entity_id.substring(0, 8)}` : ''}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setExpandedRow(isExpanded ? null : log.id)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-[#15803D] bg-[#F0FDF4] border border-[#BBF7D0] rounded-lg flex-shrink-0"
+                    >
+                      {isExpanded ? 'Tutup' : 'Detail'}
+                    </button>
+                  </div>
+                  {isExpanded && <div className="pt-2">{renderDetails(log.details)}</div>}
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-sm text-[#18181B]">
             <thead className="bg-[#F9FAFB] text-xs uppercase font-semibold text-[#71717A] tracking-wider border-b border-[#E5E7EB]">
               <tr>
@@ -384,6 +456,52 @@ function formatActionLabel(action: string): string {
           </table>
         </div>
       </div>
+
+      <Dialog open={mobileFiltersOpen} onOpenChange={setMobileFiltersOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Filter Log Audit</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            <label className="text-xs font-semibold uppercase text-[#71717A]">Pilih Aksi</label>
+            <Select
+              value={actionFilter || 'ALL'}
+              onValueChange={(val) => setActionFilter(val === 'ALL' ? '' : val)}
+            >
+              <SelectTrigger aria-label="Filter aksi">
+                <SelectValue placeholder="Semua Aksi" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">Semua Aksi</SelectItem>
+                {uniqueActions.map((act) => (
+                  <SelectItem key={act} value={act}>
+                    {formatActionLabel(act)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <DialogFooter className="pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setActionFilter('');
+                setMobileFiltersOpen(false);
+              }}
+            >
+              Reset
+            </Button>
+            <Button
+              type="button"
+              onClick={() => setMobileFiltersOpen(false)}
+              className="bg-[#18181B] text-white hover:bg-[#27272A]"
+            >
+              Terapkan
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

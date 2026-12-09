@@ -497,7 +497,43 @@ export const ReportsPage: React.FC = () => {
             5 Produk Terlaris (Top Selling SKUs)
           </h2>
 
-          <div className="overflow-x-auto">
+          {/* Mobile Card List (Top SKUs) */}
+          <div className="md:hidden divide-y divide-[#E5E7EB]">
+            {loading && !data ? (
+              Array.from({ length: 4 }).map((_, idx) => (
+                <div key={idx} className="py-3 flex justify-between items-center">
+                  <div className="space-y-1.5">
+                    <Skeleton className="h-4 w-36" />
+                    <Skeleton className="h-3 w-24" />
+                  </div>
+                  <Skeleton className="h-4 w-24" />
+                </div>
+              ))
+            ) : !data?.topSellingProducts || data.topSellingProducts.length === 0 ? (
+              <p className="py-8 text-center text-sm text-[#71717A]">Belum ada penjualan pada periode ini.</p>
+            ) : (
+              sortedTopProducts.map((p, idx) => (
+                <div key={p.id} className="py-3 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="w-6 h-6 rounded-full bg-[#F4F4F5] text-[#18181B] flex items-center justify-center text-xs font-bold tabular-nums flex-shrink-0">
+                      {idx + 1}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-[#18181B] truncate">{p.product_name}</p>
+                      <p className="text-xs text-[#71717A] tabular-nums">
+                        {p.total_quantity} terjual &bull; {p.barcode || '-'}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="text-sm font-bold text-[#18181B] tabular-nums flex-shrink-0">
+                    {formatCurrency(p.total_revenue)}
+                  </span>
+                </div>
+              ))
+            )}
+          </div>
+
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left text-sm text-[#18181B]">
               <thead className="bg-[#F9FAFB] text-xs uppercase font-semibold text-[#71717A] tracking-wider">
                 <tr>
