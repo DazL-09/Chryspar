@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/auth/auth_errors.dart';
+import '../../core/theme/app_theme.dart';
 import '../providers/app_providers.dart';
 import '../widgets/auth_ui.dart';
 import 'email_verification_screen.dart';
@@ -80,9 +81,33 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
   @override
   Widget build(BuildContext context) {
     return AuthScaffold(
-      title: 'Daftar Akun Kasir',
-      subtitle: 'Buat akun kasir, verifikasi email, lalu pasangkan ke toko dengan kode dari Manager.',
+      title: 'Create Your\nAccount and\nSimplify Your Store.',
       onBack: () => Navigator.of(context).pop(),
+      sheetHeader: Column(
+        children: [
+          Text('Sign Up', style: AppTheme.hero.copyWith(fontSize: 22)),
+          const SizedBox(height: 4),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                'Sudah punya akun kasir? ',
+                style: AppTheme.meta.copyWith(color: AppTheme.inkMuted),
+              ),
+              GestureDetector(
+                onTap: _loading ? null : () => Navigator.of(context).pop(),
+                child: Text(
+                  'Masuk',
+                  style: AppTheme.label.copyWith(
+                    color: AppTheme.ink,
+                    decoration: TextDecoration.underline,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
       children: [
         if (_error != null) ...[
           AuthErrorBanner(message: _error!),

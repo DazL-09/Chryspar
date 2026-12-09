@@ -121,13 +121,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(SignInScreen), findsOneWidget);
-    expect(find.text('Masuk Akun Kasir'), findsOneWidget);
+    expect(find.text('Sign In'), findsOneWidget);
 
-    await tester.tap(find.text('Belum punya akun kasir? Daftar'));
+    await tester.tap(find.text('Daftar'));
     await tester.pumpAndSettle();
 
     expect(find.byType(SignUpScreen), findsOneWidget);
-    expect(find.text('Daftar Akun Kasir'), findsOneWidget);
+    expect(find.text('Sign Up'), findsOneWidget);
     expect(find.text('Nama Bisnis'), findsNothing);
   });
 
@@ -158,7 +158,9 @@ void main() {
     await tester.enterText(find.widgetWithText(TextField, 'Email'), 'budi@toko.id');
     await tester.enterText(find.widgetWithText(TextField, 'Password'), 'secret123');
     await tester.enterText(find.widgetWithText(TextField, 'Konfirmasi Password'), 'different123');
-    await tester.tap(find.widgetWithText(ElevatedButton, 'Daftar Kasir'));
+    final submitBtn = find.widgetWithText(ElevatedButton, 'Daftar Kasir');
+    await tester.ensureVisible(submitBtn);
+    await tester.tap(submitBtn);
     await tester.pump();
 
     expect(find.text('Konfirmasi password tidak cocok.'), findsOneWidget);
@@ -218,7 +220,7 @@ void main() {
 
     expect(find.text('PAIRING ULANG PERANGKAT'), findsNothing);
     expect(find.byIcon(Icons.qr_code_scanner_outlined), findsNothing);
-    expect(find.byIcon(Icons.person_outline), findsOneWidget);
+    expect(find.byIcon(Icons.account_circle_outlined), findsOneWidget);
     expect(find.text('ACCOUNT SETTING'), findsOneWidget);
 
     await tester.tap(find.text('ACCOUNT SETTING'));

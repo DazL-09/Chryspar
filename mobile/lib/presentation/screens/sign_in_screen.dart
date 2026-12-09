@@ -20,6 +20,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
   bool _loading = false;
+  bool _rememberMe = false;
   String? _error;
   String? _info;
 
@@ -184,9 +185,33 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   @override
   Widget build(BuildContext context) {
     return AuthScaffold(
-      title: 'Masuk Akun Kasir',
-      subtitle: 'Masuk dengan email atau Google sebelum memasangkan perangkat POS.',
+      title: 'Sign in to stay\non top of your\nstore and POS.',
       onBack: () => Navigator.of(context).pop(),
+      sheetHeader: Column(
+        children: [
+          Text('Sign In', style: AppTheme.hero.copyWith(fontSize: 22)),
+          const SizedBox(height: 4),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                'Belum punya akun kasir? ',
+                style: AppTheme.meta.copyWith(color: AppTheme.inkMuted),
+              ),
+              GestureDetector(
+                onTap: _loading ? null : _openSignUp,
+                child: Text(
+                  'Daftar',
+                  style: AppTheme.label.copyWith(
+                    color: AppTheme.ink,
+                    decoration: TextDecoration.underline,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
       children: [
         if (_error != null) ...[
           AuthErrorBanner(message: _error!),
@@ -213,34 +238,70 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
           enabled: !_loading,
           onSubmitted: (_) => _loading ? null : _submit(),
         ),
-        Align(
-          alignment: Alignment.centerRight,
-          child: TextButton(
-            onPressed: _loading ? null : _openForgotPassword,
-            child: Text(
-              'Lupa Password?',
-              style: AppTheme.label.copyWith(color: AppTheme.inkMuted),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            InkWell(
+              onTap: _loading ? null : () => setState(() => _rememberMe = !_rememberMe),
+              borderRadius: BorderRadius.circular(8),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      _rememberMe ? Icons.check_circle : Icons.radio_button_unchecked,
+                      size: 18,
+                      color: _rememberMe ? AppTheme.ink : AppTheme.inkMuted,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      'Remember Me',
+                      style: AppTheme.meta.copyWith(color: AppTheme.inkMuted),
+                    ),
+                  ],
+                ),
+              ),
             ),
-          ),
+            TextButton(
+              onPressed: _loading ? null : _openForgotPassword,
+              child: Text(
+                'Lupa Password?',
+                style: AppTheme.label.copyWith(color: AppTheme.ink),
+              ),
+            ),
+          ],
         ),
-        const SizedBox(height: 4),
-        AuthSubmitButton(label: 'Masuk', loading: _loading, onPressed: _submit),
         const SizedBox(height: 8),
+        AuthSubmitButton(label: 'Masuk', loading: _loading, onPressed: _submit),
+        const SizedBox(height: 16),
+        Row(
+          children: [
+            const Expanded(child: Divider(color: AppTheme.border)),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Text(
+                'Atau lanjut dengan',
+                style: AppTheme.meta.copyWith(color: AppTheme.inkMuted),
+              ),
+            ),
+            const Expanded(child: Divider(color: AppTheme.border)),
+          ],
+        ),
+        const SizedBox(height: 16),
         OutlinedButton.icon(
           onPressed: _loading ? null : _submitGoogle,
-          icon: const Icon(Icons.account_circle_outlined, size: 18),
-          label: const Text('Masuk dengan Google'),
+          style: OutlinedButton.styleFrom(
+            backgroundColor: Colors.white,
+            shape: const StadiumBorder(),
+            minimumSize: const Size.fromHeight(52),
+            side: const BorderSide(color: Color(0x66A1A1AA)),
+          ),
+          icon: const Icon(Icons.account_circle_outlined, size: 18, color: AppTheme.ink),
+          label: Text('Google', style: AppTheme.label.copyWith(color: AppTheme.ink)),
         ),
         const SizedBox(height: 16),
         const LegalConsentNotice(),
-        const SizedBox(height: 8),
-        TextButton(
-          onPressed: _loading ? null : _openSignUp,
-          child: Text(
-            'Belum punya akun kasir? Daftar',
-            style: AppTheme.label.copyWith(color: AppTheme.ink),
-          ),
-        ),
       ],
     );
   }

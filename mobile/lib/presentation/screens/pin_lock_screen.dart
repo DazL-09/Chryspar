@@ -342,7 +342,7 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
                         onPressed: _openAccountSettings,
                         tooltip: 'Account Setting',
                         icon: const Icon(
-                          Icons.person_outline,
+                          Icons.account_circle_outlined,
                           color: Colors.white,
                         ),
                       ),
