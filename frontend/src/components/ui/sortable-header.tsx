@@ -1,5 +1,4 @@
 import React from 'react';
-import { ChevronDown, ChevronUp } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 export type SortDirection = 'asc' | 'desc' | null;
@@ -32,19 +31,27 @@ export const SortableHeader: React.FC<SortableHeaderProps> = ({
       )}
     >
       <span>{label}</span>
-      <span className="inline-flex flex-col -space-y-1.5 flex-shrink-0" aria-hidden="true">
-        <ChevronUp
+      <span className="inline-flex flex-col items-center gap-[2px] flex-shrink-0" aria-hidden="true">
+        <svg
+          viewBox="0 0 10 6"
           className={cn(
-            'w-3 h-3 transition-colors',
-            direction === 'asc' ? 'text-[#18181B] stroke-[2.75]' : 'text-[#A1A1AA]/60'
+            'w-2.5 h-1.5 transition-colors',
+            direction === 'asc' ? 'text-[#18181B]' : 'text-[#A1A1AA]/60'
           )}
-        />
-        <ChevronDown
+          fill="currentColor"
+        >
+          <path d="M5 0L10 6H0L5 0Z" />
+        </svg>
+        <svg
+          viewBox="0 0 10 6"
           className={cn(
-            'w-3 h-3 transition-colors',
-            direction === 'desc' ? 'text-[#18181B] stroke-[2.75]' : 'text-[#A1A1AA]/60'
+            'w-2.5 h-1.5 transition-colors',
+            direction === 'desc' ? 'text-[#18181B]' : 'text-[#A1A1AA]/60'
           )}
-        />
+          fill="currentColor"
+        >
+          <path d="M5 6L0 0H10L5 6Z" />
+        </svg>
       </span>
     </button>
   );

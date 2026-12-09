@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Outlet, Navigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Sidebar } from './Sidebar';
@@ -7,6 +7,7 @@ import { GrainLoadingScreen } from './GrainLoadingScreen';
 
 export const Layout: React.FC = () => {
   const { isAuthenticated, isLoading } = useAuth();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   if (isLoading) {
     return <GrainLoadingScreen />;
@@ -18,10 +19,10 @@ export const Layout: React.FC = () => {
 
   return (
     <div className="flex min-h-screen bg-[#F9FAFB]">
-      <Sidebar />
-      <div className="flex-1 flex flex-col min-w-0">
-        <Navbar />
-        <main className="flex-1 px-6 py-6 md:px-8 w-full">
+      <Sidebar mobileOpen={mobileMenuOpen} onCloseMobile={() => setMobileMenuOpen(false)} />
+      <div className="flex-1 flex flex-col min-w-0 overflow-x-hidden">
+        <Navbar onOpenMobileMenu={() => setMobileMenuOpen(true)} />
+        <main className="flex-1 px-4 py-4 sm:px-6 sm:py-6 md:px-8 w-full">
           <Outlet />
         </main>
       </div>

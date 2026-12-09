@@ -60,7 +60,7 @@ export const DateRangePicker: React.FC<DateRangePickerProps> = ({ value, onChang
       </button>
 
       {open && (
-        <div className="absolute left-0 z-40 mt-2 rounded-xl border border-[#E5E7EB] bg-white shadow-lg">
+        <div className="absolute left-0 z-40 mt-2 max-w-[calc(100vw-2rem)] overflow-x-auto rounded-xl border border-[#E5E7EB] bg-white shadow-lg">
           <Calendar
             mode="range"
             selected={value.from ? { from: value.from, to: value.to } : undefined}

@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { PanelLeftClose, PanelLeftOpen, X } from 'lucide-react';
 import api from '@/api/client';
 import { useAuth } from '@/context/AuthContext';
 import { SIDEBAR_NAV_GROUPS } from '../config/navigation';
@@ -10,7 +10,12 @@ import { cn } from '@/lib/utils';
 
 const SIDEBAR_COLLAPSED_KEY = 'chryspar_sidebar_collapsed';
 
-export const Sidebar: React.FC = () => {
+interface SidebarProps {
+  mobileOpen?: boolean;
+  onCloseMobile?: () => void;
+}
+
+export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMobile }) => {
   const { company, store } = useAuth();
   const [collapsed, setCollapsed] = useState<boolean>(() => {
     try {
@@ -19,6 +24,15 @@ export const Sidebar: React.FC = () => {
       return false;
     }
   });
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onCloseMobile?.();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileOpen, onCloseMobile]);
 
   const { data: summary } = useQuery({
     queryKey: ['dashboard', 'summary', company?.id ?? null, store?.id ?? null],
@@ -54,43 +68,49 @@ export const Sidebar: React.FC = () => {
     return null;
   };
 
-  return (
-    <aside
-      className={cn(
-        'bg-[#18181B] text-[#F9FAFB] flex flex-col flex-shrink-0 min-h-screen border-r border-[#27272A] transition-all duration-200',
-        collapsed ? 'w-16' : 'w-64'
-      )}
-    >
-      {/* Brand Header + Collapse Toggle */}
+  const renderNavContent = (isCollapsed: boolean, isMobileDrawer: boolean) => (
+    <>
+      {/* Brand Header + Collapse/Close Toggle */}
       <div
         className={cn(
           'h-16 flex items-center border-b border-[#27272A]',
-          collapsed ? 'justify-center px-2' : 'justify-between px-4'
+          isCollapsed ? 'justify-center px-2' : 'justify-between px-4'
         )}
       >
-        {!collapsed && (
+        {!isCollapsed && (
           <img
             src="/chryspar-wordmark.webp"
             alt="Chryspar"
             className="h-7 w-auto object-contain pl-2"
           />
         )}
-        <button
-          type="button"
-          onClick={toggleCollapse}
-          title={collapsed ? 'Perluas sidebar' : 'Kecilkan sidebar'}
-          aria-label={collapsed ? 'Perluas sidebar' : 'Kecilkan sidebar'}
-          className="p-1.5 rounded-lg text-[#A1A1AA] hover:text-white hover:bg-[#27272A] transition-colors"
-        >
-          {collapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
-        </button>
+        {isMobileDrawer ? (
+          <button
+            type="button"
+            onClick={onCloseMobile}
+            aria-label="Tutup menu"
+            className="p-1.5 rounded-lg text-[#A1A1AA] hover:text-white hover:bg-[#27272A] transition-colors"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={toggleCollapse}
+            title={isCollapsed ? 'Perluas sidebar' : 'Kecilkan sidebar'}
+            aria-label={isCollapsed ? 'Perluas sidebar' : 'Kecilkan sidebar'}
+            className="p-1.5 rounded-lg text-[#A1A1AA] hover:text-white hover:bg-[#27272A] transition-colors"
+          >
+            {isCollapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
+          </button>
+        )}
       </div>
 
       {/* Categorized Navigation Groups */}
-      <nav className={cn('flex-1 py-4 space-y-5 overflow-y-auto', collapsed ? 'px-2' : 'px-3')}>
+      <nav className={cn('flex-1 py-4 space-y-5 overflow-y-auto', isCollapsed ? 'px-2' : 'px-3')}>
         {SIDEBAR_NAV_GROUPS.map((group) => (
           <div key={group.groupName} className="space-y-1">
-            {!collapsed && (
+            {!isCollapsed && (
               <div className="px-3 pb-1 text-[11px] font-semibold tracking-wider text-[#A1A1AA] uppercase">
                 {group.groupName}
               </div>
@@ -104,29 +124,32 @@ export const Sidebar: React.FC = () => {
                   key={item.href}
                   to={item.href}
                   end={item.href === '/'}
-                  title={collapsed ? item.name : undefined}
+                  title={isCollapsed ? item.name : undefined}
+                  onClick={() => {
+                    if (isMobileDrawer) onCloseMobile?.();
+                  }}
                   className={({ isActive }) =>
                     cn(
                       'relative flex items-center rounded-xl text-sm font-medium transition-colors',
-                      collapsed ? 'justify-center p-2.5' : 'justify-between px-3 py-2',
+                      isCollapsed ? 'justify-center p-2.5' : 'justify-between px-3 py-2',
                       isActive
                         ? 'bg-[#27272A] text-white'
                         : 'text-[#A1A1AA] hover:text-white hover:bg-[#27272A]/60'
                     )
                   }
                 >
-                  <div className={cn('flex items-center', collapsed && 'justify-center')}>
-                    <Icon className={cn('w-4 h-4 flex-shrink-0', !collapsed && 'mr-3')} />
-                    {!collapsed && <span>{item.name}</span>}
+                  <div className={cn('flex items-center', isCollapsed && 'justify-center')}>
+                    <Icon className={cn('w-4 h-4 flex-shrink-0', !isCollapsed && 'mr-3')} />
+                    {!isCollapsed && <span>{item.name}</span>}
                   </div>
 
-                  {liveBadge !== null && !collapsed && (
+                  {liveBadge !== null && !isCollapsed && (
                     <Badge className="ml-2 px-2 py-0 text-[10px] font-bold rounded-full tabular-nums bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]">
                       {liveBadge}
                     </Badge>
                   )}
 
-                  {liveBadge !== null && collapsed && (
+                  {liveBadge !== null && isCollapsed && (
                     <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#EF4444]" />
                   )}
                 </NavLink>
@@ -135,6 +158,34 @@ export const Sidebar: React.FC = () => {
           </div>
         ))}
       </nav>
-    </aside>
+    </>
+  );
+
+  return (
+    <>
+      {/* Tablet & Desktop Sidebar */}
+      <aside
+        className={cn(
+          'hidden md:flex bg-[#18181B] text-[#F9FAFB] flex-col flex-shrink-0 min-h-screen border-r border-[#27272A] transition-all duration-200',
+          collapsed ? 'w-16' : 'w-64'
+        )}
+      >
+        {renderNavContent(collapsed, false)}
+      </aside>
+
+      {/* Mobile Drawer Sidebar */}
+      {mobileOpen && (
+        <div className="fixed inset-0 z-50 md:hidden flex">
+          <div
+            className="fixed inset-0 bg-black/50 backdrop-blur-[1px]"
+            onClick={onCloseMobile}
+            aria-hidden="true"
+          />
+          <aside className="relative z-10 w-64 max-w-[80vw] bg-[#18181B] text-[#F9FAFB] flex flex-col min-h-screen border-r border-[#27272A] shadow-xl">
+            {renderNavContent(false, true)}
+          </aside>
+        </div>
+      )}
+    </>
   );
 };

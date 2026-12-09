@@ -1,7 +1,7 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { LogOut, Building2, Store as StoreIcon, Settings, ChevronDown, Check, Plus } from 'lucide-react';
+import { LogOut, Building2, Store as StoreIcon, Settings, ChevronDown, Check, Plus, Menu } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import {
   DropdownMenu,
@@ -20,29 +20,44 @@ function getInitials(name?: string): string {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
-export const Navbar: React.FC = () => {
+interface NavbarProps {
+  onOpenMobileMenu?: () => void;
+}
+
+export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu }) => {
   const { user, company, store, stores, selectStore, logout } = useAuth();
   const navigate = useNavigate();
 
   return (
-    <header className="h-16 bg-white border-b border-[#E5E7EB] px-6 flex items-center justify-between sticky top-0 z-20">
-      <div className="flex items-center space-x-3">
+    <header className="h-16 bg-white border-b border-[#E5E7EB] px-4 sm:px-6 flex items-center justify-between gap-2 sticky top-0 z-20">
+      <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+        {onOpenMobileMenu && (
+          <button
+            type="button"
+            onClick={onOpenMobileMenu}
+            aria-label="Buka menu navigasi"
+            className="md:hidden p-2 -ml-1 rounded-xl text-[#18181B] hover:bg-[#F4F4F5] transition-colors flex-shrink-0"
+          >
+            <Menu className="w-5 h-5" />
+          </button>
+        )}
+
         {/* Company & Store Tenant Badges */}
-        <Badge variant="success" className="px-3 py-1.5 rounded-full text-sm font-medium">
-          <Building2 className="w-4 h-4 mr-1.5 text-[#15803D]" />
-          <span className="font-semibold">{company?.name || 'Chryspar Business'}</span>
+        <Badge variant="success" className="hidden sm:inline-flex px-3 py-1.5 rounded-full text-sm font-medium max-w-[200px]">
+          <Building2 className="w-4 h-4 mr-1.5 text-[#15803D] flex-shrink-0" />
+          <span className="font-semibold truncate">{company?.name || 'Chryspar Business'}</span>
         </Badge>
 
-        <div className="hidden sm:block">
+        <div className="min-w-0">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button
                 type="button"
-                className="group inline-flex items-center px-3 py-1.5 rounded-full text-sm font-medium text-[#18181B] bg-[#F4F4F5] border border-[#E5E7EB] hover:bg-[#E5E7EB] transition-colors focus:outline-none focus:ring-2 focus:ring-[#18181B]/20"
+                className="group inline-flex items-center px-3 py-1.5 rounded-full text-xs sm:text-sm font-medium text-[#18181B] bg-[#F4F4F5] border border-[#E5E7EB] hover:bg-[#E5E7EB] transition-colors focus:outline-none focus:ring-2 focus:ring-[#18181B]/20 max-w-[160px] sm:max-w-[220px]"
               >
-                <StoreIcon className="w-4 h-4 mr-1.5 text-[#71717A]" />
-                <span>{store?.name || 'Toko Utama'}</span>
-                <ChevronDown className="w-3.5 h-3.5 ml-1.5 text-[#71717A] transition-transform group-data-[state=open]:rotate-180" />
+                <StoreIcon className="w-4 h-4 mr-1.5 text-[#71717A] flex-shrink-0" />
+                <span className="truncate">{store?.name || 'Toko Utama'}</span>
+                <ChevronDown className="w-3.5 h-3.5 ml-1.5 text-[#71717A] flex-shrink-0 transition-transform group-data-[state=open]:rotate-180" />
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="w-60">
