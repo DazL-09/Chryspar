@@ -21,63 +21,25 @@ class _PosCatalogScreenState extends ConsumerState<PosCatalogScreen> {
   static const int lowStockThreshold = 5;
 
   Future<void> _openBarcodeScanner(AppDatabase db) async {
-    bool handled = false;
-    await showDialog<void>(
+    final code = await showDialog<String>(
       context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: const Text('Scan Barcode Produk'),
-          content: SizedBox(
-            width: 320,
-            height: 280,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-              child: MobileScanner(
-                errorBuilder: (context, error, child) => Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Text(
-                      'Kamera tidak dapat diakses (${error.errorCode.name}). Pastikan izin kamera aktif.',
-                      textAlign: TextAlign.center,
-                      style: AppTheme.body.copyWith(color: AppTheme.danger),
-                    ),
-                  ),
-                ),
-                onDetect: (capture) async {
-                  if (handled) return;
-                  final barcodes = capture.barcodes;
-                  if (barcodes.isEmpty) return;
-                  final code = barcodes.first.rawValue?.trim();
-                  if (code == null || code.isEmpty) return;
-                  handled = true;
-                  Navigator.of(dialogContext).pop();
-
-                  final product = await db.findProductByBarcode(code);
-                  if (!mounted) return;
-                  if (product != null) {
-                    ref.read(cartProvider.notifier).addProduct(product);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Ditambahkan: ${product.name}')),
-                    );
-                  } else {
-                    setState(() => _searchQuery = code.toLowerCase());
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Barcode $code tidak ditemukan di katalog lokal')),
-                    );
-                  }
-                },
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('Tutup'),
-            ),
-          ],
-        );
-      },
+      builder: (_) => const _BarcodeScannerDialog(),
     );
+    if (code == null || !mounted) return;
+
+    final product = await db.findProductByBarcode(code);
+    if (!mounted) return;
+    if (product != null) {
+      ref.read(cartProvider.notifier).addProduct(product);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Ditambahkan: ${product.name}')),
+      );
+    } else {
+      setState(() => _searchQuery = code.toLowerCase());
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Barcode $code tidak ditemukan di katalog lokal')),
+      );
+    }
   }
 
   @override
@@ -340,6 +302,76 @@ class _ProductCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _BarcodeScannerDialog extends StatefulWidget {
+  const _BarcodeScannerDialog();
+
+  @override
+  State<_BarcodeScannerDialog> createState() => _BarcodeScannerDialogState();
+}
+
+class _BarcodeScannerDialogState extends State<_BarcodeScannerDialog> {
+  final MobileScannerController _controller = MobileScannerController();
+  bool _handled = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Scan Barcode Produk'),
+      content: SizedBox(
+        width: 320,
+        height: 280,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+          child: MobileScanner(
+            controller: _controller,
+            errorBuilder: (context, error, child) => Center(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'Kamera gagal (${error.errorCode.name}): ${error.errorDetails?.message ?? 'Periksa izin kamera.'}',
+                      textAlign: TextAlign.center,
+                      style: AppTheme.body.copyWith(color: AppTheme.danger),
+                    ),
+                    const SizedBox(height: 10),
+                    OutlinedButton(
+                      onPressed: () => _controller.start(),
+                      child: const Text('Coba Lagi'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            onDetect: (capture) {
+              if (_handled) return;
+              final barcodes = capture.barcodes;
+              if (barcodes.isEmpty) return;
+              final code = barcodes.first.rawValue?.trim();
+              if (code == null || code.isEmpty) return;
+              _handled = true;
+              Navigator.of(context).pop(code);
+            },
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Tutup'),
+        ),
+      ],
     );
   }
 }

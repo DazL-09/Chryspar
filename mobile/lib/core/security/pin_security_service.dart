@@ -25,7 +25,12 @@ class PinSecurityService {
   static const Duration lockoutDuration = Duration(minutes: 15);
 
   PinSecurityService({FlutterSecureStorage? storage, Map<String, String>? inMemory})
-      : _storage = inMemory != null ? null : (storage ?? const FlutterSecureStorage()),
+      : _storage = inMemory != null
+            ? null
+            : (storage ??
+                const FlutterSecureStorage(
+                  aOptions: AndroidOptions(resetOnError: true),
+                )),
         _inMemory = inMemory;
 
   Future<void> _write(String key, String value) async {
@@ -51,17 +56,14 @@ class PinSecurityService {
     }
   }
 
-  /// Save persistent device/store JWT token
   Future<void> saveDeviceToken(String token) async {
     await _write(_keyDeviceToken, token);
   }
 
-  /// Get persistent device/store JWT token
   Future<String?> getDeviceToken() async {
     return await _read(_keyDeviceToken);
   }
 
-  /// Get or generate a stable POS terminal fingerprint in secure storage
   Future<String> getOrCreateDeviceFingerprint() async {
     final existing = await _read(_keyDeviceFingerprint);
     if (existing != null && existing.isNotEmpty) {
@@ -72,22 +74,18 @@ class PinSecurityService {
     return generated;
   }
 
-  /// Save configured backend base URL
   Future<void> saveServerUrl(String url) async {
     await _write(_keyServerUrl, url);
   }
 
-  /// Get configured backend base URL
   Future<String?> getServerUrl() async {
     return await _read(_keyServerUrl);
   }
 
-  /// Save store info
   Future<void> saveStoreInfo(Map<String, dynamic> info) async {
     await _write(_keyStoreInfo, jsonEncode(info));
   }
 
-  /// Get store info
   Future<Map<String, dynamic>?> getStoreInfo() async {
     final raw = await _read(_keyStoreInfo);
     if (raw == null || raw.isEmpty) return null;
@@ -98,7 +96,6 @@ class PinSecurityService {
     }
   }
 
-  /// Persist operating mode: [modeSolo] (local-only) or [modeTeam] (paired to Web CMS).
   Future<void> saveAppMode(String mode) async {
     await _write(_keyAppMode, mode);
   }
@@ -107,12 +104,10 @@ class PinSecurityService {
     return await _read(_keyAppMode);
   }
 
-  /// Hash a 6-digit POS PIN with BCrypt for local offline verification.
   String hashPin(String pin) {
     return BCrypt.hashpw(pin, BCrypt.gensalt());
   }
 
-  /// Configure a 100% local-only Solo UMKM store and owner PIN (ADR-0004).
   Future<void> setupSoloStore({
     required String storeName,
     required String ownerName,
@@ -148,13 +143,11 @@ class PinSecurityService {
     await resetFailedAttempts();
   }
 
-  /// Save active cashiers list securely for offline verification (ADR-008)
   Future<void> saveCashiers(List<Map<String, dynamic>> cashiers) async {
     final encoded = jsonEncode(cashiers);
     await _write(_keyCashiers, encoded);
   }
 
-  /// Get active cached cashiers
   Future<List<Map<String, dynamic>>> getCashiers() async {
     final raw = await _read(_keyCashiers);
     if (raw == null || raw.isEmpty) return [];
@@ -166,18 +159,15 @@ class PinSecurityService {
     }
   }
 
-  /// Check if the terminal/account is banned (>2 cooldowns without Owner unlock)
   Future<bool> isBanned() async {
     return (await _read(_keyIsBanned)) == 'true';
   }
 
-  /// Get current cooldown count
   Future<int> getCooldownCount() async {
     final raw = await _read(_keyCooldownCount);
     return int.tryParse(raw ?? '0') ?? 0;
   }
 
-  /// Check if the terminal is currently locked out
   Future<bool> isLockedOut() async {
     if (await isBanned()) return true;
     final lockoutStr = await _read(_keyLockoutUntil);
@@ -188,14 +178,12 @@ class PinSecurityService {
     if (DateTime.now().isBefore(lockoutUntil)) {
       return true;
     } else {
-      // Cooldown expired: clear attempt/lockout timestamp but preserve cooldown_count
       await _delete(_keyFailedAttempts);
       await _delete(_keyLockoutUntil);
       return false;
     }
   }
 
-  /// Get remaining lockout duration
   Future<Duration> getRemainingLockout() async {
     final lockoutStr = await _read(_keyLockoutUntil);
     if (lockoutStr == null) return Duration.zero;
@@ -206,13 +194,11 @@ class PinSecurityService {
     return diff.isNegative ? Duration.zero : diff;
   }
 
-  /// Get failed attempt count
   Future<int> getFailedAttempts() async {
     final raw = await _read(_keyFailedAttempts);
     return int.tryParse(raw ?? '0') ?? 0;
   }
 
-  /// 3-strike escalation: 3 failures -> 15-min cooldown; >2 cooldowns -> banned
   Future<int> registerFailedAttempt() async {
     final current = await getFailedAttempts();
     final next = current + 1;
@@ -236,7 +222,6 @@ class PinSecurityService {
     return next;
   }
 
-  /// Reset failed attempts, cooldown count, and ban state upon successful PIN input or Owner unlock
   Future<void> resetFailedAttempts() async {
     await _delete(_keyFailedAttempts);
     await _delete(_keyLockoutUntil);
@@ -244,22 +229,15 @@ class PinSecurityService {
     await _delete(_keyIsBanned);
   }
 
-  /// Clear only the cached session token (Firebase ID token) on sign-out.
-  /// Terminal identity (fingerprint, store info, cashiers, server URL) survives,
-  /// so PIN lock keeps working and sync pauses until someone signs in again.
   Future<void> clearSessionToken() async {
     await _delete(_keyDeviceToken);
   }
 
-  /// Forget the tenant-bound caches when the terminal pairs to a different
-  /// business or outlet. The terminal's own identity — fingerprint, server URL
-  /// and session token — stays, because the new pairing reuses the same device.
   Future<void> clearTenantData() async {
     await _delete(_keyStoreInfo);
     await _delete(_keyCashiers);
   }
 
-  /// Clear everything cached for this terminal on tenant switch or deactivation
   Future<void> clearTerminalData() async {
     if (_inMemory != null) {
       _inMemory.clear();
@@ -268,9 +246,6 @@ class PinSecurityService {
     }
   }
 
-  /// Verify 6-digit PIN against cached offline cashier records (Argon2id primary, bcrypt fallback).
-  /// When [cashierId] is specified, verifies only against that selected Cashier profile.
-  /// Returns the matched Cashier profile if valid, or null if invalid.
   Future<Map<String, dynamic>?> verifyPinOffline(String pin, {String? cashierId}) async {
     if (await isBanned() || await isLockedOut()) {
       return null;
@@ -299,12 +274,10 @@ class PinSecurityService {
             return cashier;
           }
         } catch (_) {
-          // Ignore malformed hash format
         }
       }
     }
 
-    // No match -> record failure (5 attempts -> 15-minute cooldown)
     await registerFailedAttempt();
     return null;
   }

@@ -53,61 +53,7 @@ class _PairDeviceScreenState extends ConsumerState<PairDeviceScreen> {
   Future<void> _openQrScanner() async {
     final scanned = await showDialog<String>(
       context: context,
-      builder: (dialogContext) {
-        bool handled = false;
-        return Dialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTheme.radiusLg)),
-          child: SizedBox(
-            height: 360,
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
-                  child: Row(
-                    children: [
-                      Expanded(child: Text('Scan QR Pairing', style: AppTheme.sectionTitle)),
-                      IconButton(
-                        onPressed: () => Navigator.of(dialogContext).pop(),
-                        icon: const Icon(Icons.close),
-                      ),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: ClipRRect(
-                    borderRadius: const BorderRadius.vertical(bottom: Radius.circular(AppTheme.radiusLg)),
-                    child: MobileScanner(
-                      errorBuilder: (context, error, child) => Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Text(
-                            'Kamera tidak dapat diakses (${error.errorCode.name}). Pastikan izin kamera aktif atau masukkan kode 6-digit manual.',
-                            textAlign: TextAlign.center,
-                            style: AppTheme.body.copyWith(color: AppTheme.danger),
-                          ),
-                        ),
-                      ),
-                      onDetect: (capture) {
-                        if (handled) return;
-                        for (final barcode in capture.barcodes) {
-                          final raw = barcode.rawValue;
-                          if (raw == null) continue;
-                          final parsed = _extractCodeFromScan(raw);
-                          if (parsed != null) {
-                            handled = true;
-                            Navigator.of(dialogContext).pop(parsed);
-                            return;
-                          }
-                        }
-                      },
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
+      builder: (_) => _QrScannerDialog(extractCode: _extractCodeFromScan),
     );
 
     if (scanned != null && mounted) {
@@ -312,6 +258,93 @@ class _PairDeviceScreenState extends ConsumerState<PairDeviceScreen> {
         const SizedBox(height: 16),
         const LegalConsentNotice(),
       ],
+    );
+  }
+}
+
+class _QrScannerDialog extends StatefulWidget {
+  final String? Function(String) extractCode;
+
+  const _QrScannerDialog({required this.extractCode});
+
+  @override
+  State<_QrScannerDialog> createState() => _QrScannerDialogState();
+}
+
+class _QrScannerDialogState extends State<_QrScannerDialog> {
+  final MobileScannerController _controller = MobileScannerController();
+  bool _handled = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTheme.radiusLg)),
+      child: SizedBox(
+        height: 360,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
+              child: Row(
+                children: [
+                  Expanded(child: Text('Scan QR Pairing', style: AppTheme.sectionTitle)),
+                  IconButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: ClipRRect(
+                borderRadius: const BorderRadius.vertical(bottom: Radius.circular(AppTheme.radiusLg)),
+                child: MobileScanner(
+                  controller: _controller,
+                  errorBuilder: (context, error, child) => Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'Kamera gagal (${error.errorCode.name}): ${error.errorDetails?.message ?? 'Periksa izin kamera.'}',
+                            textAlign: TextAlign.center,
+                            style: AppTheme.body.copyWith(color: AppTheme.danger),
+                          ),
+                          const SizedBox(height: 10),
+                          OutlinedButton(
+                            onPressed: () => _controller.start(),
+                            child: const Text('Coba Lagi'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  onDetect: (capture) {
+                    if (_handled) return;
+                    for (final barcode in capture.barcodes) {
+                      final raw = barcode.rawValue;
+                      if (raw == null) continue;
+                      final parsed = widget.extractCode(raw);
+                      if (parsed != null) {
+                        _handled = true;
+                        Navigator.of(context).pop(parsed);
+                        return;
+                      }
+                    }
+                  },
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
