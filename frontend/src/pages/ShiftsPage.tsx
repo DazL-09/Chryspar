@@ -186,7 +186,6 @@ export const ShiftsPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-[#18181B] flex items-center gap-2">
@@ -207,9 +206,7 @@ export const ShiftsPage: React.FC = () => {
         </button>
       </div>
 
-      {/* Filter Toolbar */}
       <div className="bg-white p-3 sm:p-4 rounded-xl border border-[#E5E7EB] flex items-center justify-between gap-3">
-        {/* Mobile Compact Filter Row */}
         <div className="flex md:hidden items-center justify-between w-full gap-2">
           <span className="text-xs text-[#71717A] tabular-nums">
             Total shift: <strong className="text-[#18181B]">{shifts.length}</strong>
@@ -227,7 +224,6 @@ export const ShiftsPage: React.FC = () => {
           </button>
         </div>
 
-        {/* Desktop/Tablet Inline Filters */}
         <div className="hidden md:flex md:flex-wrap lg:flex-nowrap items-center justify-between gap-3 w-full">
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex items-center gap-2">
@@ -283,9 +279,7 @@ export const ShiftsPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Shifts Mobile Cards & Desktop Table */}
       <div className="bg-white border border-[#E5E7EB] rounded-xl overflow-hidden">
-        {/* Mobile Card List */}
         <div className="md:hidden divide-y divide-[#E5E7EB]">
           {loading ? (
             Array.from({ length: 4 }).map((_, idx) => (
@@ -373,7 +367,7 @@ export const ShiftsPage: React.FC = () => {
                         onClick={() => openReconcileModal(s)}
                         className="px-3 py-1.5 text-xs font-semibold text-[#18181B] bg-[#F4F4F5] border border-[#E5E7EB] rounded-lg"
                       >
-                        Hitung Fisik
+                        Rekonsiliasi Shift
                       </button>
                     </div>
                   </div>
@@ -505,7 +499,7 @@ export const ShiftsPage: React.FC = () => {
                           onClick={() => openReconcileModal(s)}
                           className="text-xs font-medium text-[#18181B] bg-[#F4F4F5] hover:bg-[#E5E7EB] px-2.5 py-1 rounded-xl"
                         >
-                          Hitung Fisik
+                          Rekonsiliasi Shift
                         </button>
                       </td>
                     </tr>
@@ -542,7 +536,6 @@ export const ShiftsPage: React.FC = () => {
         )}
       </div>
 
-      {/* Modal Detail Shift */}
       {showDetailModal && selectedShift && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-xl max-w-lg w-full p-6 border border-[#E5E7EB] animate-in fade-in zoom-in-95">
@@ -589,7 +582,6 @@ export const ShiftsPage: React.FC = () => {
                 </span>
               </div>
 
-              {/* Associated Orders */}
               <div className="pt-2">
                 <div className="text-xs font-semibold uppercase tracking-wider text-[#71717A] mb-2 tabular-nums">
                   Daftar Transaksi Kasir ({selectedShift.orders?.length || 0} pesanan):
@@ -624,7 +616,6 @@ export const ShiftsPage: React.FC = () => {
         </div>
       )}
 
-      {/* Modal Reconcile / Input Kas Fisik */}
       {showReconcileModal && selectedShift && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-xl max-w-md w-full p-6 border border-[#E5E7EB] animate-in fade-in zoom-in-95">

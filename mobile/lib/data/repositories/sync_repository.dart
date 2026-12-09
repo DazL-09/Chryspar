@@ -39,10 +39,8 @@ class SyncRepository {
   })  : dio = client ?? Dio(),
         baseUrl = baseUrl ?? ApiConstants.defaultBaseUrl;
 
-  /// Generate UUID v4 locally (ADR-006)
   String generateUUID() => _uuid.v4();
 
-  /// Upload optional QRIS payment proof to POST /api/v1/media/upload
   Future<String?> uploadQrisProof({
     required String token,
     String? deviceFingerprint,
@@ -77,7 +75,6 @@ class SyncRepository {
     }
   }
 
-  /// Enqueue and save a Shift locally (ADR-007)
   Future<void> saveAndEnqueueShift({
     required String shiftId,
     required String storeId,
@@ -89,7 +86,6 @@ class SyncRepository {
     required DateTime openedAt,
     DateTime? closedAt,
   }) async {
-    // 1. Save or update to Drift SQLite
     await database.into(database.localShifts).insertOnConflictUpdate(
           LocalShiftsCompanion.insert(
             id: shiftId,
@@ -105,7 +101,6 @@ class SyncRepository {
           ),
         );
 
-    // 2. Prepare payload matching POST /api/v1/sync/batch format
     final payloadMap = {
       'id': shiftId,
       'store_id': storeId,
@@ -117,7 +112,6 @@ class SyncRepository {
       'closed_at': closedAt?.toIso8601String(),
     };
 
-    // 3. Enqueue to SyncOutbox (ADR-006)
     await database.into(database.syncOutbox).insert(
           SyncOutboxCompanion.insert(
             recordId: shiftId,
@@ -128,7 +122,6 @@ class SyncRepository {
         );
   }
 
-  /// Enqueue and save an Order locally with atomic local stock deduction (ADR-004 & ADR-005)
   Future<void> saveAndEnqueueOrder({
     required String orderId,
     required String shiftId,
@@ -138,11 +131,11 @@ class SyncRepository {
     required BigInt paymentAmount,
     required BigInt changeAmount,
     String? qrisProofUrl,
+    String? customerName,
     required DateTime createdAt,
     required List<Map<String, dynamic>> items,
   }) async {
     await database.transaction(() async {
-      // 1. Save Order to Drift SQLite
       await database.into(database.localOrders).insert(
             LocalOrdersCompanion.insert(
               id: orderId,
@@ -153,12 +146,12 @@ class SyncRepository {
               paymentAmount: paymentAmount,
               changeAmount: Value(changeAmount),
               qrisProofUrl: Value(qrisProofUrl),
+              customerName: Value(customerName?.trim().isNotEmpty == true ? customerName!.trim() : null),
               createdAt: createdAt,
               isSynced: const Value(false),
             ),
           );
 
-      // 2. Save Order Items & deduct local stock (FR-POS-03)
       for (final it in items) {
         final itemId = it['id'] as String? ?? generateUUID();
         final qty = (it['quantity'] as num).toInt();
@@ -177,7 +170,6 @@ class SyncRepository {
         await database.deductLocalStock(productId, qty);
       }
 
-      // 3. Prepare payload matching POST /api/v1/sync/batch format
       final payloadMap = {
         'id': orderId,
         'client_order_uuid': orderId,
@@ -189,6 +181,8 @@ class SyncRepository {
         'change_amount': changeAmount.toInt(),
         if (qrisProofUrl != null && qrisProofUrl.isNotEmpty)
           'qris_proof_url': qrisProofUrl,
+        if (customerName != null && customerName.trim().isNotEmpty)
+          'customer_name': customerName.trim(),
         'created_at_client': createdAt.toIso8601String(),
         'items': items
             .map((i) => {
@@ -200,7 +194,6 @@ class SyncRepository {
             .toList(),
       };
 
-      // 4. Enqueue to SyncOutbox (ADR-006)
       await database.into(database.syncOutbox).insert(
             SyncOutboxCompanion.insert(
               recordId: orderId,
@@ -212,7 +205,6 @@ class SyncRepository {
     });
   }
 
-  /// Build ordered batch envelope: shifts(OPEN) -> orders -> shifts(CLOSED)
   Map<String, dynamic> buildOrderedBatchEnvelope(
     List<SyncOutboxData> chunk,
     Map<String, String> idToTypeOut,
@@ -244,7 +236,6 @@ class SyncRepository {
     };
   }
 
-  /// Sync a single chunk (<= 50 records) to POST /api/v1/sync/batch
   Future<SyncResult> syncChunk({
     required List<SyncOutboxData> chunk,
     required String token,
@@ -295,7 +286,6 @@ class SyncRepository {
     );
   }
 
-  /// Sync all pending outbox records in chunks of max 50 records (ADR-006)
   Future<SyncResult> syncPendingBatch({required String token}) async {
     final pendingList = await database.getPendingOutbox();
     if (pendingList.isEmpty) {
@@ -337,7 +327,6 @@ class SyncRepository {
     }
   }
 
-  /// Download and incrementally sync categories from server (?updated_since=)
   Future<int> refreshCategoriesFromServer({
     required String token,
     DateTime? updatedSince,
@@ -383,7 +372,6 @@ class SyncRepository {
     }
   }
 
-  /// Download and incrementally sync product catalog (+ categories) from server (?updated_since=)
   Future<int> refreshCatalogFromServer({
     required String token,
     required String storeId,
@@ -421,6 +409,7 @@ class SyncRepository {
             sellingPrice: priceBigInt,
             categoryName: item['category_name'],
             currentStock: stockInt,
+            imageUrl: item['image_url'] as String?,
             isActive: item['is_active'] ?? true,
           );
         }).toList();
@@ -437,7 +426,6 @@ class SyncRepository {
     }
   }
 
-  /// Incrementally sync real store stock from GET /api/v1/inventory/stock?store_id=&updated_since=
   Future<List<Map<String, dynamic>>> refreshInventoryStockFromServer({
     required String token,
     required String storeId,
@@ -481,7 +469,6 @@ class SyncRepository {
     }
   }
 
-  /// Submit Owner/Manager Stock Adjustment to POST /api/v1/inventory/adjustments
   Future<Map<String, dynamic>> submitStockAdjustment({
     required String token,
     required String storeId,

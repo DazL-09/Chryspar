@@ -20,7 +20,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? e]) : super(e ?? _openConnection());
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -34,6 +34,10 @@ class AppDatabase extends _$AppDatabase {
           if (from < 3) {
             await m.addColumn(localOrders, localOrders.qrisProofUrl);
           }
+          if (from < 4) {
+            await m.addColumn(localProducts, localProducts.imageUrl);
+            await m.addColumn(localOrders, localOrders.customerName);
+          }
         },
       );
 
@@ -45,23 +49,18 @@ class AppDatabase extends _$AppDatabase {
     });
   }
 
-  // --- Convenience Helpers ---
-
-  /// Insert or replace categories from server sync
   Future<void> upsertCategories(List<LocalCategory> categories) async {
     await batch((b) {
       b.insertAllOnConflictUpdate(localCategories, categories);
     });
   }
 
-  /// Insert or replace products from server sync
   Future<void> upsertProducts(List<LocalProduct> products) async {
     await batch((b) {
       b.insertAllOnConflictUpdate(localProducts, products);
     });
   }
 
-  /// Find active product by exact barcode for camera scanner
   Future<LocalProduct?> findProductByBarcode(String barcode) {
     return (select(localProducts)
           ..where((tbl) => tbl.barcode.equals(barcode) & tbl.isActive.equals(true))
@@ -69,7 +68,6 @@ class AppDatabase extends _$AppDatabase {
         .getSingleOrNull();
   }
 
-  /// Offline search by name or barcode, optionally filtered by categoryName
   Future<List<LocalProduct>> searchProducts({String query = '', String? categoryName}) {
     return (select(localProducts)
           ..where((tbl) {
@@ -88,7 +86,6 @@ class AppDatabase extends _$AppDatabase {
         .get();
   }
 
-  /// Get pending outbox records
   Future<List<SyncOutboxData>> getPendingOutbox() {
     return (select(syncOutbox)
           ..where((tbl) => tbl.status.equals('PENDING'))
@@ -96,24 +93,20 @@ class AppDatabase extends _$AppDatabase {
         .get();
   }
 
-  /// Delete outbox record after accepted/duplicate from server
   Future<int> removeOutboxRecord(String recordId) {
     return (delete(syncOutbox)..where((tbl) => tbl.recordId.equals(recordId))).go();
   }
 
-  /// Mark order as synced
   Future<void> markOrderSynced(String orderId) {
     return (update(localOrders)..where((tbl) => tbl.id.equals(orderId)))
         .write(const LocalOrdersCompanion(isSynced: Value(true)));
   }
 
-  /// Mark shift as synced
   Future<void> markShiftSynced(String shiftId) {
     return (update(localShifts)..where((tbl) => tbl.id.equals(shiftId)))
         .write(const LocalShiftsCompanion(isSynced: Value(true)));
   }
 
-  /// Deduct local product stock after offline checkout (FR-POS-03)
   Future<void> deductLocalStock(String productId, int quantity) async {
     await customUpdate(
       'UPDATE local_products SET current_stock = current_stock - ? WHERE id = ?',
@@ -122,7 +115,6 @@ class AppDatabase extends _$AppDatabase {
     );
   }
 
-  /// Get currently active open shift
   Future<LocalShift?> getActiveShift() {
     return (select(localShifts)
           ..where((tbl) => tbl.status.equals('OPEN'))
@@ -131,12 +123,10 @@ class AppDatabase extends _$AppDatabase {
         .getSingleOrNull();
   }
 
-  /// All local orders, newest first (Home and History dashboards).
   Stream<List<LocalOrder>> watchOrders() {
     return (select(localOrders)..orderBy([(tbl) => OrderingTerm.desc(tbl.createdAt)])).watch();
   }
 
-  /// Active products at or below [threshold] units.
   Stream<List<LocalProduct>> watchLowStock(int threshold) {
     return (select(localProducts)
           ..where((tbl) => tbl.isActive.equals(true) & tbl.currentStock.isSmallerOrEqualValue(threshold))
@@ -144,7 +134,6 @@ class AppDatabase extends _$AppDatabase {
         .watch();
   }
 
-  /// Clear local POS cache and sync outbox on logout or tenant switch
   Future<void> clearLocalSessionData() async {
     await transaction(() async {
       await delete(syncOutbox).go();
@@ -156,7 +145,6 @@ class AppDatabase extends _$AppDatabase {
     });
   }
 
-  /// Solo UMKM local category upsert (ADR-0004).
   Future<void> upsertLocalCategory({
     required String id,
     required String name,
@@ -170,7 +158,6 @@ class AppDatabase extends _$AppDatabase {
     );
   }
 
-  /// Solo UMKM local product create/update (ADR-0004).
   Future<void> upsertLocalProduct({
     required String id,
     required String name,
@@ -178,9 +165,11 @@ class AppDatabase extends _$AppDatabase {
     required int sellingPrice,
     String? categoryName,
     required int currentStock,
+    String? imageUrl,
   }) async {
     final trimmedBarcode = (barcode ?? '').trim();
     final trimmedCategory = (categoryName ?? '').trim();
+    final trimmedImage = (imageUrl ?? '').trim();
     await into(localProducts).insertOnConflictUpdate(
       LocalProductsCompanion.insert(
         id: id,
@@ -189,19 +178,18 @@ class AppDatabase extends _$AppDatabase {
         sellingPrice: BigInt.from(sellingPrice),
         categoryName: Value(trimmedCategory.isEmpty ? null : trimmedCategory),
         currentStock: Value(currentStock < 0 ? 0 : currentStock),
+        imageUrl: Value(trimmedImage.isEmpty ? null : trimmedImage),
         isActive: const Value(true),
       ),
     );
   }
 
-  /// Soft-delete a local product in Solo UMKM mode.
   Future<void> deactivateLocalProduct(String productId) async {
     await (update(localProducts)..where((t) => t.id.equals(productId))).write(
       const LocalProductsCompanion(isActive: Value(false)),
     );
   }
 
-  /// Adjust local stock atomically in Solo UMKM mode.
   Future<void> adjustLocalStock({
     required String productId,
     required int delta,

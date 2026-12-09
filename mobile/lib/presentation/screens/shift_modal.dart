@@ -5,7 +5,7 @@ import '../../core/utils/currency_formatter.dart';
 import '../providers/app_providers.dart';
 
 class ShiftModal extends ConsumerStatefulWidget {
-  final bool isOpening; // true for open shift, false for blind close shift
+  final bool isOpening; 
 
   const ShiftModal({super.key, required this.isOpening});
 
@@ -29,7 +29,6 @@ class _ShiftModalState extends ConsumerState<ShiftModal> {
     final syncRepo = ref.read(syncRepositoryProvider);
 
     if (widget.isOpening) {
-      // Open new shift
       final shiftId = syncRepo.generateUUID();
       final now = DateTime.now();
 
@@ -44,6 +43,10 @@ class _ShiftModalState extends ConsumerState<ShiftModal> {
       );
 
       await ref.read(activeShiftProvider.notifier).refreshActiveShift();
+      final isSolo = ref.read(terminalIdentityProvider).isSolo;
+      if (!isSolo) {
+        ref.read(syncWorkerProvider).flushOutbox();
+      }
 
       if (mounted) {
         Navigator.of(context).pop();
@@ -55,7 +58,6 @@ class _ShiftModalState extends ConsumerState<ShiftModal> {
         );
       }
     } else {
-      // Blind close active shift (ADR-007)
       if (activeShift == null) return;
 
       final now = DateTime.now();
@@ -72,13 +74,21 @@ class _ShiftModalState extends ConsumerState<ShiftModal> {
       );
 
       await ref.read(activeShiftProvider.notifier).refreshActiveShift();
+      final isSolo = ref.read(terminalIdentityProvider).isSolo;
+      if (!isSolo) {
+        ref.read(syncWorkerProvider).flushOutbox();
+      }
 
       if (mounted) {
         Navigator.of(context).pop();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             backgroundColor: AppTheme.primaryEmerald,
-            content: Text('Shift berhasil ditutup dengan kas fisik ${CurrencyFormatter.format(_amount)} (Blind Count). Menunggu sinkronisasi rekonsiliasi.'),
+            content: Text(
+              isSolo
+                  ? 'Shift berhasil ditutup dengan kas fisik ${CurrencyFormatter.format(_amount)}.'
+                  : 'Shift berhasil ditutup dengan kas fisik ${CurrencyFormatter.format(_amount)} (Blind Count). Mengirim ke Web CMS...',
+            ),
           ),
         );
       }
@@ -122,7 +132,6 @@ class _ShiftModalState extends ConsumerState<ShiftModal> {
             const SizedBox(height: 12),
 
             if (!widget.isOpening) ...[
-              // ADR-007 Blind Count explanation alert
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
@@ -169,7 +178,6 @@ class _ShiftModalState extends ConsumerState<ShiftModal> {
             ),
             const SizedBox(height: 12),
 
-            // Quick money pills
             Wrap(
               spacing: 8,
               runSpacing: 8,

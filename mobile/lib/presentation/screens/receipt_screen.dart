@@ -7,7 +7,6 @@ import '../../services/receipt_service.dart';
 import '../providers/app_providers.dart';
 import '../widgets/app_ui.dart';
 
-/// Digital receipt shown right after checkout, with the existing print/share PDF.
 class ReceiptScreen extends ConsumerWidget {
   const ReceiptScreen({super.key, required this.receipt});
 
@@ -57,6 +56,10 @@ class ReceiptScreen extends ConsumerWidget {
                         const Divider(),
                         const SizedBox(height: 10),
                         _kv('Cashier', receipt.cashierName),
+                        if ((receipt.customerName ?? '').isNotEmpty) ...[
+                          const SizedBox(height: 6),
+                          _kv('Customer', receipt.customerName!),
+                        ],
                         const SizedBox(height: 6),
                         _kv('Payment', receipt.paymentMethod),
                         const SizedBox(height: 10),
@@ -162,7 +165,6 @@ class ReceiptScreen extends ConsumerWidget {
   }
 }
 
-/// Decorative barcode derived from the invoice number (the PDF carries the real one).
 class _Barcode extends StatelessWidget {
   const _Barcode({required this.value});
 

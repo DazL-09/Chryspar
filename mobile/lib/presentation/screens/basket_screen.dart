@@ -7,7 +7,6 @@ import '../widgets/app_ui.dart';
 import 'checkout_dialog.dart';
 import 'shift_modal.dart';
 
-/// Basket page from the Figma flow: items, payment method, totals, checkout.
 class BasketScreen extends ConsumerStatefulWidget {
   const BasketScreen({super.key});
 
@@ -17,6 +16,7 @@ class BasketScreen extends ConsumerStatefulWidget {
 
 class _BasketScreenState extends ConsumerState<BasketScreen> {
   String _paymentMethod = 'CASH';
+  String? _customerName;
 
   Future<void> _checkout() async {
     final activeShift = ref.read(activeShiftProvider);
@@ -30,8 +30,42 @@ class _BasketScreenState extends ConsumerState<BasketScreen> {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      builder: (_) => CheckoutDialog(paymentMethod: _paymentMethod),
+      builder: (_) => CheckoutDialog(
+        paymentMethod: _paymentMethod,
+        customerName: _customerName,
+      ),
     );
+  }
+
+  Future<void> _editCustomerName() async {
+    final ctrl = TextEditingController(text: _customerName ?? '');
+    final result = await showDialog<String>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        title: const Text('Nama Pelanggan'),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          decoration: const InputDecoration(
+            labelText: 'Nama Pelanggan (Opsional)',
+            hintText: 'Contoh: Budi / Meja 4',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(ctrl.text.trim()),
+            child: const Text('Simpan'),
+          ),
+        ],
+      ),
+    );
+    if (result != null && mounted) {
+      setState(() => _customerName = result.isEmpty ? null : result);
+    }
   }
 
   Future<void> _pickPaymentMethod() async {
@@ -114,12 +148,11 @@ class _BasketScreenState extends ConsumerState<BasketScreen> {
                 children: [
                   _SheetRow(
                     icon: Icons.person_outline,
-                    label: 'Select Customer Name',
-                    onTap: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Data pelanggan belum tersimpan di transaksi lokal.')),
-                      );
-                    },
+                    label: _customerName ?? 'Select Customer Name',
+                    trailing: _customerName != null
+                        ? StatusPill(label: _customerName!, tone: PillTone.success)
+                        : null,
+                    onTap: _editCustomerName,
                   ),
                   const SizedBox(height: 8),
                   _SheetRow(
@@ -200,7 +233,7 @@ class _BasketRow extends ConsumerWidget {
       decoration: AppTheme.card(),
       child: Row(
         children: [
-          const ProductThumb(size: 64),
+          ProductThumb(size: 64, imageUrl: item.product.imageUrl),
           const SizedBox(width: 12),
           Expanded(
             child: Column(

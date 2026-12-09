@@ -1,12 +1,13 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:uuid/uuid.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/local/database.dart';
 import '../providers/app_providers.dart';
 import '../widgets/app_ui.dart';
 
-/// Stock list with low-stock highlighting; Solo UMKM mode also supports local product & stock CRUD.
 class InventoryScreen extends ConsumerStatefulWidget {
   const InventoryScreen({super.key});
 
@@ -28,6 +29,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
     final stockCtrl = TextEditingController(
       text: existing != null ? '${existing.currentStock}' : '0',
     );
+    String? imagePath = existing?.imageUrl;
     String? errorMsg;
 
     await showModalBottomSheet(
@@ -97,6 +99,33 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                       ),
                     ],
                   ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      ProductThumb(size: 56, imageUrl: imagePath),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () async {
+                            final picked = await ImagePicker().pickImage(
+                              source: ImageSource.gallery,
+                              imageQuality: 80,
+                            );
+                            if (picked != null) {
+                              setSheetState(() => imagePath = picked.path);
+                            }
+                          },
+                          icon: const Icon(Icons.photo_library_outlined, size: 18),
+                          label: Text(imagePath == null ? 'Pilih Foto Produk' : 'Ganti Foto'),
+                        ),
+                      ),
+                      if (imagePath != null)
+                        IconButton(
+                          onPressed: () => setSheetState(() => imagePath = null),
+                          icon: const Icon(Icons.close, color: AppTheme.danger),
+                        ),
+                    ],
+                  ),
                   const SizedBox(height: 16),
                   ElevatedButton(
                     onPressed: () async {
@@ -121,6 +150,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                         sellingPrice: price,
                         categoryName: catName,
                         currentStock: stock,
+                        imageUrl: imagePath,
                       );
                       if (sheetCtx.mounted) Navigator.of(sheetCtx).pop();
                     },
@@ -315,7 +345,11 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                             ),
                             child: Row(
                               children: [
-                                ProductThumb(size: 56, lowStock: low),
+                                ProductThumb(
+                                  size: 56,
+                                  lowStock: low,
+                                  imageUrl: product.imageUrl,
+                                ),
                                 const SizedBox(width: 12),
                                 Expanded(
                                   child: Column(

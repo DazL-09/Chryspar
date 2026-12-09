@@ -2,18 +2,22 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../services/receipt_service.dart';
 import '../providers/app_providers.dart';
 import 'receipt_screen.dart';
 
-/// Payment sheet opened from [BasketScreen]. Keeps the original checkout
-/// payload: order + outbox enqueue, then stock deduction happens server-side.
 class CheckoutDialog extends ConsumerStatefulWidget {
-  const CheckoutDialog({super.key, this.paymentMethod = 'CASH'});
+  const CheckoutDialog({
+    super.key,
+    this.paymentMethod = 'CASH',
+    this.customerName,
+  });
 
   final String paymentMethod;
+  final String? customerName;
 
   @override
   ConsumerState<CheckoutDialog> createState() => _CheckoutDialogState();
@@ -25,7 +29,30 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
   final TextEditingController _cashController = TextEditingController();
   final TextEditingController _qrisProofController = TextEditingController();
   String? _uploadedQrisProofUrl;
+  String? _localQrisPhotoPath;
   bool _uploadingQrisProof = false;
+
+  Future<void> _captureQrisPhoto() async {
+    try {
+      final picked = await ImagePicker().pickImage(
+        source: ImageSource.camera,
+        imageQuality: 80,
+      );
+      if (picked == null || !mounted) return;
+      setState(() {
+        _localQrisPhotoPath = picked.path;
+        _qrisProofController.text = picked.path;
+      });
+      if (!ref.read(terminalIdentityProvider).isSolo) {
+        await _uploadQrisProofFromPath();
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal membuka kamera: $e')),
+      );
+    }
+  }
 
   @override
   void initState() {
@@ -155,6 +182,7 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
     final receiptData = ReceiptData(
       storeName: ref.read(terminalIdentityProvider).outletLabel,
       cashierName: cashier.name ?? 'Kasir',
+      customerName: widget.customerName,
       invoiceNumber: invoiceNumber,
       createdAt: now,
       paymentMethod: _paymentMethod,
@@ -180,7 +208,6 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
                 : null))
         : null;
 
-    // Enqueue order to local SQLite and sync_outbox (ADR-004, ADR-005, ADR-006)
     await syncRepo.saveAndEnqueueOrder(
       orderId: orderId,
       shiftId: activeShift.id,
@@ -190,9 +217,14 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
       paymentAmount: BigInt.from(paymentAmount),
       changeAmount: BigInt.from(change),
       qrisProofUrl: qrisProof,
+      customerName: widget.customerName,
       createdAt: now,
       items: itemsPayload,
     );
+
+    if (!ref.read(terminalIdentityProvider).isSolo) {
+      ref.read(syncWorkerProvider).flushOutbox();
+    }
 
     ref.read(cartProvider.notifier).clear();
 
@@ -323,6 +355,49 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
                   ),
                 ),
                 const SizedBox(height: 12),
+                if (_localQrisPhotoPath != null && File(_localQrisPhotoPath!).existsSync()) ...[
+                  Stack(
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                        child: Image.file(
+                          File(_localQrisPhotoPath!),
+                          height: 120,
+                          width: double.infinity,
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+                      Positioned(
+                        top: 6,
+                        right: 6,
+                        child: CircleAvatar(
+                          radius: 14,
+                          backgroundColor: Colors.black54,
+                          child: IconButton(
+                            padding: EdgeInsets.zero,
+                            icon: const Icon(Icons.close, size: 16, color: Colors.white),
+                            onPressed: () => setState(() {
+                              _localQrisPhotoPath = null;
+                              _uploadedQrisProofUrl = null;
+                              _qrisProofController.clear();
+                            }),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                OutlinedButton.icon(
+                  onPressed: _uploadingQrisProof ? null : _captureQrisPhoto,
+                  icon: const Icon(Icons.camera_alt_outlined, size: 18),
+                  label: Text(
+                    _uploadingQrisProof
+                        ? 'Mengunggah Foto...'
+                        : (_localQrisPhotoPath == null ? 'Foto Bukti Pembayaran (Kamera)' : 'Ambil Ulang Foto'),
+                  ),
+                ),
+                const SizedBox(height: 8),
                 Row(
                   children: [
                     Expanded(
@@ -337,6 +412,7 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
                     const SizedBox(width: 8),
                     OutlinedButton(
                       onPressed: _uploadingQrisProof ? null : _uploadQrisProofFromPath,
+                      style: OutlinedButton.styleFrom(minimumSize: const Size(84, 52)),
                       child: Text(_uploadingQrisProof ? '...' : 'Unggah'),
                     ),
                   ],

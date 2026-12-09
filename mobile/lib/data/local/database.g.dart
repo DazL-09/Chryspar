@@ -331,6 +331,17 @@ class $LocalProductsTable extends LocalProducts
     requiredDuringInsert: false,
     defaultValue: const Constant(0),
   );
+  static const VerificationMeta _imageUrlMeta = const VerificationMeta(
+    'imageUrl',
+  );
+  @override
+  late final GeneratedColumn<String> imageUrl = GeneratedColumn<String>(
+    'image_url',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _isActiveMeta = const VerificationMeta(
     'isActive',
   );
@@ -354,6 +365,7 @@ class $LocalProductsTable extends LocalProducts
     sellingPrice,
     categoryName,
     currentStock,
+    imageUrl,
     isActive,
   ];
   @override
@@ -416,6 +428,12 @@ class $LocalProductsTable extends LocalProducts
         ),
       );
     }
+    if (data.containsKey('image_url')) {
+      context.handle(
+        _imageUrlMeta,
+        imageUrl.isAcceptableOrUnknown(data['image_url']!, _imageUrlMeta),
+      );
+    }
     if (data.containsKey('is_active')) {
       context.handle(
         _isActiveMeta,
@@ -455,6 +473,10 @@ class $LocalProductsTable extends LocalProducts
         DriftSqlType.int,
         data['${effectivePrefix}current_stock'],
       )!,
+      imageUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}image_url'],
+      ),
       isActive: attachedDatabase.typeMapping.read(
         DriftSqlType.bool,
         data['${effectivePrefix}is_active'],
@@ -475,6 +497,7 @@ class LocalProduct extends DataClass implements Insertable<LocalProduct> {
   final BigInt sellingPrice;
   final String? categoryName;
   final int currentStock;
+  final String? imageUrl;
   final bool isActive;
   const LocalProduct({
     required this.id,
@@ -483,6 +506,7 @@ class LocalProduct extends DataClass implements Insertable<LocalProduct> {
     required this.sellingPrice,
     this.categoryName,
     required this.currentStock,
+    this.imageUrl,
     required this.isActive,
   });
   @override
@@ -498,6 +522,9 @@ class LocalProduct extends DataClass implements Insertable<LocalProduct> {
       map['category_name'] = Variable<String>(categoryName);
     }
     map['current_stock'] = Variable<int>(currentStock);
+    if (!nullToAbsent || imageUrl != null) {
+      map['image_url'] = Variable<String>(imageUrl);
+    }
     map['is_active'] = Variable<bool>(isActive);
     return map;
   }
@@ -514,6 +541,9 @@ class LocalProduct extends DataClass implements Insertable<LocalProduct> {
           ? const Value.absent()
           : Value(categoryName),
       currentStock: Value(currentStock),
+      imageUrl: imageUrl == null && nullToAbsent
+          ? const Value.absent()
+          : Value(imageUrl),
       isActive: Value(isActive),
     );
   }
@@ -530,6 +560,7 @@ class LocalProduct extends DataClass implements Insertable<LocalProduct> {
       sellingPrice: serializer.fromJson<BigInt>(json['sellingPrice']),
       categoryName: serializer.fromJson<String?>(json['categoryName']),
       currentStock: serializer.fromJson<int>(json['currentStock']),
+      imageUrl: serializer.fromJson<String?>(json['imageUrl']),
       isActive: serializer.fromJson<bool>(json['isActive']),
     );
   }
@@ -543,6 +574,7 @@ class LocalProduct extends DataClass implements Insertable<LocalProduct> {
       'sellingPrice': serializer.toJson<BigInt>(sellingPrice),
       'categoryName': serializer.toJson<String?>(categoryName),
       'currentStock': serializer.toJson<int>(currentStock),
+      'imageUrl': serializer.toJson<String?>(imageUrl),
       'isActive': serializer.toJson<bool>(isActive),
     };
   }
@@ -554,6 +586,7 @@ class LocalProduct extends DataClass implements Insertable<LocalProduct> {
     BigInt? sellingPrice,
     Value<String?> categoryName = const Value.absent(),
     int? currentStock,
+    Value<String?> imageUrl = const Value.absent(),
     bool? isActive,
   }) => LocalProduct(
     id: id ?? this.id,
@@ -562,6 +595,7 @@ class LocalProduct extends DataClass implements Insertable<LocalProduct> {
     sellingPrice: sellingPrice ?? this.sellingPrice,
     categoryName: categoryName.present ? categoryName.value : this.categoryName,
     currentStock: currentStock ?? this.currentStock,
+    imageUrl: imageUrl.present ? imageUrl.value : this.imageUrl,
     isActive: isActive ?? this.isActive,
   );
   LocalProduct copyWithCompanion(LocalProductsCompanion data) {
@@ -578,6 +612,7 @@ class LocalProduct extends DataClass implements Insertable<LocalProduct> {
       currentStock: data.currentStock.present
           ? data.currentStock.value
           : this.currentStock,
+      imageUrl: data.imageUrl.present ? data.imageUrl.value : this.imageUrl,
       isActive: data.isActive.present ? data.isActive.value : this.isActive,
     );
   }
@@ -591,6 +626,7 @@ class LocalProduct extends DataClass implements Insertable<LocalProduct> {
           ..write('sellingPrice: $sellingPrice, ')
           ..write('categoryName: $categoryName, ')
           ..write('currentStock: $currentStock, ')
+          ..write('imageUrl: $imageUrl, ')
           ..write('isActive: $isActive')
           ..write(')'))
         .toString();
@@ -604,6 +640,7 @@ class LocalProduct extends DataClass implements Insertable<LocalProduct> {
     sellingPrice,
     categoryName,
     currentStock,
+    imageUrl,
     isActive,
   );
   @override
@@ -616,6 +653,7 @@ class LocalProduct extends DataClass implements Insertable<LocalProduct> {
           other.sellingPrice == this.sellingPrice &&
           other.categoryName == this.categoryName &&
           other.currentStock == this.currentStock &&
+          other.imageUrl == this.imageUrl &&
           other.isActive == this.isActive);
 }
 
@@ -626,6 +664,7 @@ class LocalProductsCompanion extends UpdateCompanion<LocalProduct> {
   final Value<BigInt> sellingPrice;
   final Value<String?> categoryName;
   final Value<int> currentStock;
+  final Value<String?> imageUrl;
   final Value<bool> isActive;
   final Value<int> rowid;
   const LocalProductsCompanion({
@@ -635,6 +674,7 @@ class LocalProductsCompanion extends UpdateCompanion<LocalProduct> {
     this.sellingPrice = const Value.absent(),
     this.categoryName = const Value.absent(),
     this.currentStock = const Value.absent(),
+    this.imageUrl = const Value.absent(),
     this.isActive = const Value.absent(),
     this.rowid = const Value.absent(),
   });
@@ -645,6 +685,7 @@ class LocalProductsCompanion extends UpdateCompanion<LocalProduct> {
     required BigInt sellingPrice,
     this.categoryName = const Value.absent(),
     this.currentStock = const Value.absent(),
+    this.imageUrl = const Value.absent(),
     this.isActive = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
@@ -657,6 +698,7 @@ class LocalProductsCompanion extends UpdateCompanion<LocalProduct> {
     Expression<BigInt>? sellingPrice,
     Expression<String>? categoryName,
     Expression<int>? currentStock,
+    Expression<String>? imageUrl,
     Expression<bool>? isActive,
     Expression<int>? rowid,
   }) {
@@ -667,6 +709,7 @@ class LocalProductsCompanion extends UpdateCompanion<LocalProduct> {
       if (sellingPrice != null) 'selling_price': sellingPrice,
       if (categoryName != null) 'category_name': categoryName,
       if (currentStock != null) 'current_stock': currentStock,
+      if (imageUrl != null) 'image_url': imageUrl,
       if (isActive != null) 'is_active': isActive,
       if (rowid != null) 'rowid': rowid,
     });
@@ -679,6 +722,7 @@ class LocalProductsCompanion extends UpdateCompanion<LocalProduct> {
     Value<BigInt>? sellingPrice,
     Value<String?>? categoryName,
     Value<int>? currentStock,
+    Value<String?>? imageUrl,
     Value<bool>? isActive,
     Value<int>? rowid,
   }) {
@@ -689,6 +733,7 @@ class LocalProductsCompanion extends UpdateCompanion<LocalProduct> {
       sellingPrice: sellingPrice ?? this.sellingPrice,
       categoryName: categoryName ?? this.categoryName,
       currentStock: currentStock ?? this.currentStock,
+      imageUrl: imageUrl ?? this.imageUrl,
       isActive: isActive ?? this.isActive,
       rowid: rowid ?? this.rowid,
     );
@@ -715,6 +760,9 @@ class LocalProductsCompanion extends UpdateCompanion<LocalProduct> {
     if (currentStock.present) {
       map['current_stock'] = Variable<int>(currentStock.value);
     }
+    if (imageUrl.present) {
+      map['image_url'] = Variable<String>(imageUrl.value);
+    }
     if (isActive.present) {
       map['is_active'] = Variable<bool>(isActive.value);
     }
@@ -733,6 +781,7 @@ class LocalProductsCompanion extends UpdateCompanion<LocalProduct> {
           ..write('sellingPrice: $sellingPrice, ')
           ..write('categoryName: $categoryName, ')
           ..write('currentStock: $currentStock, ')
+          ..write('imageUrl: $imageUrl, ')
           ..write('isActive: $isActive, ')
           ..write('rowid: $rowid')
           ..write(')'))
@@ -1444,6 +1493,17 @@ class $LocalOrdersTable extends LocalOrders
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _customerNameMeta = const VerificationMeta(
+    'customerName',
+  );
+  @override
+  late final GeneratedColumn<String> customerName = GeneratedColumn<String>(
+    'customer_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -1480,6 +1540,7 @@ class $LocalOrdersTable extends LocalOrders
     paymentAmount,
     changeAmount,
     qrisProofUrl,
+    customerName,
     createdAt,
     isSynced,
   ];
@@ -1570,6 +1631,15 @@ class $LocalOrdersTable extends LocalOrders
         ),
       );
     }
+    if (data.containsKey('customer_name')) {
+      context.handle(
+        _customerNameMeta,
+        customerName.isAcceptableOrUnknown(
+          data['customer_name']!,
+          _customerNameMeta,
+        ),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -1625,6 +1695,10 @@ class $LocalOrdersTable extends LocalOrders
         DriftSqlType.string,
         data['${effectivePrefix}qris_proof_url'],
       ),
+      customerName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}customer_name'],
+      ),
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -1651,6 +1725,7 @@ class LocalOrder extends DataClass implements Insertable<LocalOrder> {
   final BigInt paymentAmount;
   final BigInt? changeAmount;
   final String? qrisProofUrl;
+  final String? customerName;
   final DateTime createdAt;
   final bool isSynced;
   const LocalOrder({
@@ -1662,6 +1737,7 @@ class LocalOrder extends DataClass implements Insertable<LocalOrder> {
     required this.paymentAmount,
     this.changeAmount,
     this.qrisProofUrl,
+    this.customerName,
     required this.createdAt,
     required this.isSynced,
   });
@@ -1679,6 +1755,9 @@ class LocalOrder extends DataClass implements Insertable<LocalOrder> {
     }
     if (!nullToAbsent || qrisProofUrl != null) {
       map['qris_proof_url'] = Variable<String>(qrisProofUrl);
+    }
+    if (!nullToAbsent || customerName != null) {
+      map['customer_name'] = Variable<String>(customerName);
     }
     map['created_at'] = Variable<DateTime>(createdAt);
     map['is_synced'] = Variable<bool>(isSynced);
@@ -1699,6 +1778,9 @@ class LocalOrder extends DataClass implements Insertable<LocalOrder> {
       qrisProofUrl: qrisProofUrl == null && nullToAbsent
           ? const Value.absent()
           : Value(qrisProofUrl),
+      customerName: customerName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(customerName),
       createdAt: Value(createdAt),
       isSynced: Value(isSynced),
     );
@@ -1718,6 +1800,7 @@ class LocalOrder extends DataClass implements Insertable<LocalOrder> {
       paymentAmount: serializer.fromJson<BigInt>(json['paymentAmount']),
       changeAmount: serializer.fromJson<BigInt?>(json['changeAmount']),
       qrisProofUrl: serializer.fromJson<String?>(json['qrisProofUrl']),
+      customerName: serializer.fromJson<String?>(json['customerName']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       isSynced: serializer.fromJson<bool>(json['isSynced']),
     );
@@ -1734,6 +1817,7 @@ class LocalOrder extends DataClass implements Insertable<LocalOrder> {
       'paymentAmount': serializer.toJson<BigInt>(paymentAmount),
       'changeAmount': serializer.toJson<BigInt?>(changeAmount),
       'qrisProofUrl': serializer.toJson<String?>(qrisProofUrl),
+      'customerName': serializer.toJson<String?>(customerName),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'isSynced': serializer.toJson<bool>(isSynced),
     };
@@ -1748,6 +1832,7 @@ class LocalOrder extends DataClass implements Insertable<LocalOrder> {
     BigInt? paymentAmount,
     Value<BigInt?> changeAmount = const Value.absent(),
     Value<String?> qrisProofUrl = const Value.absent(),
+    Value<String?> customerName = const Value.absent(),
     DateTime? createdAt,
     bool? isSynced,
   }) => LocalOrder(
@@ -1759,6 +1844,7 @@ class LocalOrder extends DataClass implements Insertable<LocalOrder> {
     paymentAmount: paymentAmount ?? this.paymentAmount,
     changeAmount: changeAmount.present ? changeAmount.value : this.changeAmount,
     qrisProofUrl: qrisProofUrl.present ? qrisProofUrl.value : this.qrisProofUrl,
+    customerName: customerName.present ? customerName.value : this.customerName,
     createdAt: createdAt ?? this.createdAt,
     isSynced: isSynced ?? this.isSynced,
   );
@@ -1784,6 +1870,9 @@ class LocalOrder extends DataClass implements Insertable<LocalOrder> {
       qrisProofUrl: data.qrisProofUrl.present
           ? data.qrisProofUrl.value
           : this.qrisProofUrl,
+      customerName: data.customerName.present
+          ? data.customerName.value
+          : this.customerName,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       isSynced: data.isSynced.present ? data.isSynced.value : this.isSynced,
     );
@@ -1800,6 +1889,7 @@ class LocalOrder extends DataClass implements Insertable<LocalOrder> {
           ..write('paymentAmount: $paymentAmount, ')
           ..write('changeAmount: $changeAmount, ')
           ..write('qrisProofUrl: $qrisProofUrl, ')
+          ..write('customerName: $customerName, ')
           ..write('createdAt: $createdAt, ')
           ..write('isSynced: $isSynced')
           ..write(')'))
@@ -1816,6 +1906,7 @@ class LocalOrder extends DataClass implements Insertable<LocalOrder> {
     paymentAmount,
     changeAmount,
     qrisProofUrl,
+    customerName,
     createdAt,
     isSynced,
   );
@@ -1831,6 +1922,7 @@ class LocalOrder extends DataClass implements Insertable<LocalOrder> {
           other.paymentAmount == this.paymentAmount &&
           other.changeAmount == this.changeAmount &&
           other.qrisProofUrl == this.qrisProofUrl &&
+          other.customerName == this.customerName &&
           other.createdAt == this.createdAt &&
           other.isSynced == this.isSynced);
 }
@@ -1844,6 +1936,7 @@ class LocalOrdersCompanion extends UpdateCompanion<LocalOrder> {
   final Value<BigInt> paymentAmount;
   final Value<BigInt?> changeAmount;
   final Value<String?> qrisProofUrl;
+  final Value<String?> customerName;
   final Value<DateTime> createdAt;
   final Value<bool> isSynced;
   final Value<int> rowid;
@@ -1856,6 +1949,7 @@ class LocalOrdersCompanion extends UpdateCompanion<LocalOrder> {
     this.paymentAmount = const Value.absent(),
     this.changeAmount = const Value.absent(),
     this.qrisProofUrl = const Value.absent(),
+    this.customerName = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.isSynced = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -1869,6 +1963,7 @@ class LocalOrdersCompanion extends UpdateCompanion<LocalOrder> {
     required BigInt paymentAmount,
     this.changeAmount = const Value.absent(),
     this.qrisProofUrl = const Value.absent(),
+    this.customerName = const Value.absent(),
     required DateTime createdAt,
     this.isSynced = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -1888,6 +1983,7 @@ class LocalOrdersCompanion extends UpdateCompanion<LocalOrder> {
     Expression<BigInt>? paymentAmount,
     Expression<BigInt>? changeAmount,
     Expression<String>? qrisProofUrl,
+    Expression<String>? customerName,
     Expression<DateTime>? createdAt,
     Expression<bool>? isSynced,
     Expression<int>? rowid,
@@ -1901,6 +1997,7 @@ class LocalOrdersCompanion extends UpdateCompanion<LocalOrder> {
       if (paymentAmount != null) 'payment_amount': paymentAmount,
       if (changeAmount != null) 'change_amount': changeAmount,
       if (qrisProofUrl != null) 'qris_proof_url': qrisProofUrl,
+      if (customerName != null) 'customer_name': customerName,
       if (createdAt != null) 'created_at': createdAt,
       if (isSynced != null) 'is_synced': isSynced,
       if (rowid != null) 'rowid': rowid,
@@ -1916,6 +2013,7 @@ class LocalOrdersCompanion extends UpdateCompanion<LocalOrder> {
     Value<BigInt>? paymentAmount,
     Value<BigInt?>? changeAmount,
     Value<String?>? qrisProofUrl,
+    Value<String?>? customerName,
     Value<DateTime>? createdAt,
     Value<bool>? isSynced,
     Value<int>? rowid,
@@ -1929,6 +2027,7 @@ class LocalOrdersCompanion extends UpdateCompanion<LocalOrder> {
       paymentAmount: paymentAmount ?? this.paymentAmount,
       changeAmount: changeAmount ?? this.changeAmount,
       qrisProofUrl: qrisProofUrl ?? this.qrisProofUrl,
+      customerName: customerName ?? this.customerName,
       createdAt: createdAt ?? this.createdAt,
       isSynced: isSynced ?? this.isSynced,
       rowid: rowid ?? this.rowid,
@@ -1962,6 +2061,9 @@ class LocalOrdersCompanion extends UpdateCompanion<LocalOrder> {
     if (qrisProofUrl.present) {
       map['qris_proof_url'] = Variable<String>(qrisProofUrl.value);
     }
+    if (customerName.present) {
+      map['customer_name'] = Variable<String>(customerName.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -1985,6 +2087,7 @@ class LocalOrdersCompanion extends UpdateCompanion<LocalOrder> {
           ..write('paymentAmount: $paymentAmount, ')
           ..write('changeAmount: $changeAmount, ')
           ..write('qrisProofUrl: $qrisProofUrl, ')
+          ..write('customerName: $customerName, ')
           ..write('createdAt: $createdAt, ')
           ..write('isSynced: $isSynced, ')
           ..write('rowid: $rowid')
@@ -3130,6 +3233,7 @@ typedef $$LocalProductsTableCreateCompanionBuilder =
       required BigInt sellingPrice,
       Value<String?> categoryName,
       Value<int> currentStock,
+      Value<String?> imageUrl,
       Value<bool> isActive,
       Value<int> rowid,
     });
@@ -3141,6 +3245,7 @@ typedef $$LocalProductsTableUpdateCompanionBuilder =
       Value<BigInt> sellingPrice,
       Value<String?> categoryName,
       Value<int> currentStock,
+      Value<String?> imageUrl,
       Value<bool> isActive,
       Value<int> rowid,
     });
@@ -3181,6 +3286,11 @@ class $$LocalProductsTableFilterComposer
 
   ColumnFilters<int> get currentStock => $composableBuilder(
     column: $table.currentStock,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get imageUrl => $composableBuilder(
+    column: $table.imageUrl,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -3229,6 +3339,11 @@ class $$LocalProductsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get imageUrl => $composableBuilder(
+    column: $table.imageUrl,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<bool> get isActive => $composableBuilder(
     column: $table.isActive,
     builder: (column) => ColumnOrderings(column),
@@ -3267,6 +3382,9 @@ class $$LocalProductsTableAnnotationComposer
     column: $table.currentStock,
     builder: (column) => column,
   );
+
+  GeneratedColumn<String> get imageUrl =>
+      $composableBuilder(column: $table.imageUrl, builder: (column) => column);
 
   GeneratedColumn<bool> get isActive =>
       $composableBuilder(column: $table.isActive, builder: (column) => column);
@@ -3309,6 +3427,7 @@ class $$LocalProductsTableTableManager
                 Value<BigInt> sellingPrice = const Value.absent(),
                 Value<String?> categoryName = const Value.absent(),
                 Value<int> currentStock = const Value.absent(),
+                Value<String?> imageUrl = const Value.absent(),
                 Value<bool> isActive = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => LocalProductsCompanion(
@@ -3318,6 +3437,7 @@ class $$LocalProductsTableTableManager
                 sellingPrice: sellingPrice,
                 categoryName: categoryName,
                 currentStock: currentStock,
+                imageUrl: imageUrl,
                 isActive: isActive,
                 rowid: rowid,
               ),
@@ -3329,6 +3449,7 @@ class $$LocalProductsTableTableManager
                 required BigInt sellingPrice,
                 Value<String?> categoryName = const Value.absent(),
                 Value<int> currentStock = const Value.absent(),
+                Value<String?> imageUrl = const Value.absent(),
                 Value<bool> isActive = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => LocalProductsCompanion.insert(
@@ -3338,6 +3459,7 @@ class $$LocalProductsTableTableManager
                 sellingPrice: sellingPrice,
                 categoryName: categoryName,
                 currentStock: currentStock,
+                imageUrl: imageUrl,
                 isActive: isActive,
                 rowid: rowid,
               ),
@@ -3693,6 +3815,7 @@ typedef $$LocalOrdersTableCreateCompanionBuilder =
       required BigInt paymentAmount,
       Value<BigInt?> changeAmount,
       Value<String?> qrisProofUrl,
+      Value<String?> customerName,
       required DateTime createdAt,
       Value<bool> isSynced,
       Value<int> rowid,
@@ -3707,6 +3830,7 @@ typedef $$LocalOrdersTableUpdateCompanionBuilder =
       Value<BigInt> paymentAmount,
       Value<BigInt?> changeAmount,
       Value<String?> qrisProofUrl,
+      Value<String?> customerName,
       Value<DateTime> createdAt,
       Value<bool> isSynced,
       Value<int> rowid,
@@ -3783,6 +3907,11 @@ class $$LocalOrdersTableFilterComposer
 
   ColumnFilters<String> get qrisProofUrl => $composableBuilder(
     column: $table.qrisProofUrl,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get customerName => $composableBuilder(
+    column: $table.customerName,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -3871,6 +4000,11 @@ class $$LocalOrdersTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get customerName => $composableBuilder(
+    column: $table.customerName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -3924,6 +4058,11 @@ class $$LocalOrdersTableAnnotationComposer
 
   GeneratedColumn<String> get qrisProofUrl => $composableBuilder(
     column: $table.qrisProofUrl,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get customerName => $composableBuilder(
+    column: $table.customerName,
     builder: (column) => column,
   );
 
@@ -3995,6 +4134,7 @@ class $$LocalOrdersTableTableManager
                 Value<BigInt> paymentAmount = const Value.absent(),
                 Value<BigInt?> changeAmount = const Value.absent(),
                 Value<String?> qrisProofUrl = const Value.absent(),
+                Value<String?> customerName = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<bool> isSynced = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -4007,6 +4147,7 @@ class $$LocalOrdersTableTableManager
                 paymentAmount: paymentAmount,
                 changeAmount: changeAmount,
                 qrisProofUrl: qrisProofUrl,
+                customerName: customerName,
                 createdAt: createdAt,
                 isSynced: isSynced,
                 rowid: rowid,
@@ -4021,6 +4162,7 @@ class $$LocalOrdersTableTableManager
                 required BigInt paymentAmount,
                 Value<BigInt?> changeAmount = const Value.absent(),
                 Value<String?> qrisProofUrl = const Value.absent(),
+                Value<String?> customerName = const Value.absent(),
                 required DateTime createdAt,
                 Value<bool> isSynced = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -4033,6 +4175,7 @@ class $$LocalOrdersTableTableManager
                 paymentAmount: paymentAmount,
                 changeAmount: changeAmount,
                 qrisProofUrl: qrisProofUrl,
+                customerName: customerName,
                 createdAt: createdAt,
                 isSynced: isSynced,
                 rowid: rowid,

@@ -1,9 +1,7 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
 
-/// Small shared pieces of the Figma Hi-Fi language used by more than two screens.
-
-/// White header: back chevron, centred title, optional text action on the right.
 class ScreenHeader extends StatelessWidget {
   const ScreenHeader({
     super.key,
@@ -63,8 +61,6 @@ class ScreenHeader extends StatelessWidget {
   }
 }
 
-/// Ink header block with rounded bottom corners, used by Home, History,
-/// Inventory, More and Account.
 class DarkHeader extends StatelessWidget {
   const DarkHeader({
     super.key,
@@ -136,7 +132,6 @@ class DarkHeader extends StatelessWidget {
   }
 }
 
-/// Dark stat card that sits inside [DarkHeader].
 class DarkStat extends StatelessWidget {
   const DarkStat({super.key, required this.label, required this.value, this.valueColor});
 
@@ -170,7 +165,6 @@ class DarkStat extends StatelessWidget {
   }
 }
 
-/// Single-select horizontal filter row. Selected chip is an ink pill.
 class PillTabs extends StatelessWidget {
   const PillTabs({
     super.key,
@@ -221,7 +215,6 @@ class PillTabs extends StatelessWidget {
 
 enum PillTone { success, warn, danger, neutral }
 
-/// Outlined status pill: Synced / Queued / Void / 3 Queued.
 class StatusPill extends StatelessWidget {
   const StatusPill({super.key, required this.label, this.tone = PillTone.neutral});
 
@@ -248,7 +241,6 @@ class StatusPill extends StatelessWidget {
   }
 }
 
-/// Section title with an optional trailing link ("View all").
 class SectionTitleRow extends StatelessWidget {
   const SectionTitleRow({super.key, required this.title, this.actionLabel, this.onAction});
 
@@ -277,33 +269,77 @@ class SectionTitleRow extends StatelessWidget {
   }
 }
 
-/// Product media placeholder. The local schema has no image column yet.
 class ProductThumb extends StatelessWidget {
-  const ProductThumb({super.key, this.size = 64, this.lowStock = false});
+  const ProductThumb({
+    super.key,
+    this.size = 64,
+    this.lowStock = false,
+    this.imageUrl,
+  });
 
   final double size;
   final bool lowStock;
+  final String? imageUrl;
 
   @override
   Widget build(BuildContext context) {
+    final trimmed = (imageUrl ?? '').trim();
+    final iconSize = size.isFinite ? size * 0.32 : 28.0;
+    final imgWidth = size.isFinite ? size : double.infinity;
+    final imgHeight = size.isFinite ? size : double.infinity;
+    Widget child = Icon(
+      Icons.local_cafe_outlined,
+      size: iconSize,
+      color: AppTheme.inkSubtle,
+    );
+
+    if (trimmed.isNotEmpty) {
+      if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+        child = Image.network(
+          trimmed,
+          width: imgWidth,
+          height: imgHeight,
+          fit: BoxFit.cover,
+          errorBuilder: (_, _, _) => Icon(
+            Icons.local_cafe_outlined,
+            size: iconSize,
+            color: AppTheme.inkSubtle,
+          ),
+        );
+      } else {
+        final file = File(trimmed);
+        if (file.existsSync()) {
+          child = Image.file(
+            file,
+            width: imgWidth,
+            height: imgHeight,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => Icon(
+              Icons.local_cafe_outlined,
+              size: iconSize,
+              color: AppTheme.inkSubtle,
+            ),
+          );
+        }
+      }
+    }
+
     return Container(
-      width: size,
-      height: size,
+      width: size.isFinite ? size : null,
+      height: size.isFinite ? size : null,
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: AppTheme.fill,
         borderRadius: BorderRadius.circular(AppTheme.radiusSm),
-        border: Border.all(color: lowStock ? AppTheme.warn.withValues(alpha: 0.35) : AppTheme.border),
+        border: Border.all(
+          color: lowStock ? AppTheme.warn.withValues(alpha: 0.35) : AppTheme.border,
+        ),
       ),
-      child: Icon(
-        Icons.local_cafe_outlined,
-        size: size * 0.32,
-        color: AppTheme.inkSubtle,
-      ),
+      child: child,
     );
   }
 }
 
-/// Bordered container with a full-width content slot, used by list rows.
 class ListCard extends StatelessWidget {
   const ListCard({super.key, required this.children, this.padding = EdgeInsets.zero});
 
@@ -328,7 +364,6 @@ class ListCard extends StatelessWidget {
   }
 }
 
-/// Centred empty / loading message.
 class EmptyState extends StatelessWidget {
   const EmptyState({super.key, required this.message, this.icon = Icons.inbox_outlined});
 

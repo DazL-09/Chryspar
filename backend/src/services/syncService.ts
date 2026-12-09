@@ -23,6 +23,7 @@ export interface BatchSyncOrder {
   payment_amount?: number;
   change_amount?: number;
   qris_proof_url?: string | null;
+  customer_name?: string | null;
   created_at_client?: string;
   created_at?: string;
   items: BatchSyncItem[];
@@ -55,12 +56,6 @@ export interface BatchSyncResponse {
   rejected: Array<{ id: string; reason: string }>;
 }
 
-/**
- * ADR-003: Strictly resolve and enforce store context.
- * If user JWT has storeId claim, it strictly overrides client input.
- * If user has no storeId claim (e.g. multi-Store Owner), verify that
- * client-supplied store_id belongs to user's company_id before use.
- */
 async function resolveStoreContext(
   client: PoolClient,
   companyId: string,
@@ -83,9 +78,6 @@ async function resolveStoreContext(
   return defaultStoreId;
 }
 
-/**
- * Handles individual shift record within a savepoint.
- */
 async function processShiftRecord(
   client: PoolClient,
   user: AuthPayload,
@@ -100,10 +92,9 @@ async function processShiftRecord(
   const companyId = user.companyId;
   const storeId = await resolveStoreContext(client, companyId, user.storeId, s.store_id, defaultStoreId);
   const startCash = Math.max(0, Math.round(Number(s.start_cash ?? s.initial_cash ?? 0)));
-  const userId = user.userId; // ADR-003: strictly overwrite with verified JWT userId
+  const userId = user.userId; 
   const openedAt = s.opened_at || new Date().toISOString();
 
-  // Check existing shift
   const existingShift = await client.query(
     'SELECT id, company_id, status, actual_cash FROM cash_shifts WHERE id = $1',
     [s.id]
@@ -131,7 +122,6 @@ async function processShiftRecord(
     return { status: resultStatus, id: s.id, needsReconciliation: false };
   }
 
-  // phase === 'CLOSE'
   const actualCash =
     s.actual_cash !== undefined && s.actual_cash !== null
       ? Math.round(Number(s.actual_cash))
@@ -186,9 +176,6 @@ async function processShiftRecord(
   return { status: resultStatus, id: s.id, needsReconciliation };
 }
 
-/**
- * Handles individual order record within a savepoint.
- */
 export function validateOrderPricing(
   items: any[],
   catalogPrices: Map<string, number>,
@@ -276,6 +263,7 @@ async function processOrderRecord(
 
   const paymentMethod = o.payment_method || 'CASH';
   const qrisProofUrl = o.qris_proof_url ? String(o.qris_proof_url).trim() : null;
+  const customerName = o.customer_name ? String(o.customer_name).trim() || null : null;
   const createdAt = o.created_at_client || o.created_at || new Date().toISOString();
 
   const productIds = Array.from(
@@ -305,34 +293,68 @@ async function processOrderRecord(
   const pricing = validateOrderPricing(o.items, catalogPrices, o.total_amount, o.payment_amount);
   const { totalAmount, paymentAmount, changeAmount, normalizedItems } = pricing;
 
-  // ADR-006: Atomic Insert with ON CONFLICT (id) DO NOTHING
-  const insertRes = await client.query(
-    `INSERT INTO orders (
-       id, company_id, store_id, cashier_id, shift_id, device_id, invoice_number,
-       total_amount, total_cogs, payment_method, payment_amount, change_amount,
-       qris_proof_url, status, needs_review, created_at
-     )
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 0, $9, $10, $11, $12, 'COMPLETED', false, $13)
-     ON CONFLICT (id) DO NOTHING
-     RETURNING id`,
-    [
-      orderId,
-      companyId,
-      storeId,
-      user.userId, // ADR-003: strictly overwrite with verified JWT userId
-      o.shift_id || null,
-      deviceId,
-      invoiceNumber,
-      totalAmount,
-      paymentMethod,
-      paymentAmount,
-      changeAmount,
-      qrisProofUrl,
-      createdAt,
-    ]
-  );
+  let insertRes;
+  try {
+    insertRes = await client.query(
+      `INSERT INTO orders (
+         id, company_id, store_id, cashier_id, shift_id, device_id, invoice_number,
+         total_amount, total_cogs, payment_method, payment_amount, change_amount,
+         qris_proof_url, customer_name, status, needs_review, created_at
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 0, $9, $10, $11, $12, $13, 'COMPLETED', false, $14)
+       ON CONFLICT (id) DO NOTHING
+       RETURNING id`,
+      [
+        orderId,
+        companyId,
+        storeId,
+        user.userId,
+        o.shift_id || null,
+        deviceId,
+        invoiceNumber,
+        totalAmount,
+        paymentMethod,
+        paymentAmount,
+        changeAmount,
+        qrisProofUrl,
+        customerName,
+        createdAt,
+      ]
+    );
+  } catch (colErr: any) {
+    if (colErr?.code === '42703') {
+      await client.query('ALTER TABLE orders ADD COLUMN IF NOT EXISTS customer_name VARCHAR(255)');
+      insertRes = await client.query(
+        `INSERT INTO orders (
+           id, company_id, store_id, cashier_id, shift_id, device_id, invoice_number,
+           total_amount, total_cogs, payment_method, payment_amount, change_amount,
+           qris_proof_url, customer_name, status, needs_review, created_at
+         )
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 0, $9, $10, $11, $12, $13, 'COMPLETED', false, $14)
+         ON CONFLICT (id) DO NOTHING
+         RETURNING id`,
+        [
+          orderId,
+          companyId,
+          storeId,
+          user.userId,
+          o.shift_id || null,
+          deviceId,
+          invoiceNumber,
+          totalAmount,
+          paymentMethod,
+          paymentAmount,
+          changeAmount,
+          qrisProofUrl,
+          customerName,
+          createdAt,
+        ]
+      );
+    } else {
+      throw colErr;
+    }
+  }
 
-  // If conflicting row, check Company ownership and treat as duplicate
   if (insertRes.rows.length === 0) {
     const existing = await client.query('SELECT company_id FROM orders WHERE id = $1', [orderId]);
     if (existing.rows.length > 0 && existing.rows[0].company_id === companyId) {
@@ -345,18 +367,15 @@ async function processOrderRecord(
   let orderTotalCogs = 0;
   let requiresReview = false;
 
-  // Process order items & inventory ledger
   for (const item of normalizedItems) {
     const qty = item.quantity;
 
-    // ADR-005: Snapshot Moving Average Cost
     const unitCostSnapshot = await getMovingAverageCost(item.product_id, storeId, client);
     const unitPrice = item.unitPrice;
     const subtotal = item.subtotal;
     const itemCogs = qty * unitCostSnapshot;
     orderTotalCogs += itemCogs;
 
-    // Insert order_items
     await client.query(
       `INSERT INTO order_items (
          order_id, product_id, quantity, unit_price, subtotal, unit_cost_snapshot, created_at
@@ -365,7 +384,6 @@ async function processOrderRecord(
       [orderId, item.product_id, qty, unitPrice, subtotal, unitCostSnapshot, createdAt]
     );
 
-    // ADR-004: Append-Only inventory ledger (SALE with negative quantity)
     await recordLedgerMutation(
       {
         companyId,
@@ -380,14 +398,12 @@ async function processOrderRecord(
       client
     );
 
-    // ADR-004: Deteksi Stok Negatif Agregasi (Non-blocking sale, flag needs_review)
     const isNegative = await hasNegativeStock(item.product_id, storeId, client);
     if (isNegative) {
       requiresReview = true;
     }
   }
 
-  // Update Order with final total_cogs and needs_review flag
   await client.query(
     `UPDATE orders
      SET total_cogs = $1,
@@ -418,7 +434,6 @@ export async function processBatchSync(
   try {
     await client.query('BEGIN');
 
-    // Default store fallback
     let defaultStoreId = user.storeId || '';
     if (!defaultStoreId) {
       const storeRes = await client.query(
@@ -438,7 +453,6 @@ export async function processBatchSync(
     const closedShifts = shifts.filter((s) => isClosedShift(s));
     const openShiftIds = new Set(openShifts.map((s) => s.id).filter(Boolean));
 
-    // 1. Process SHIFTS (OPEN) first (and pre-open any CLOSED-only shifts so orders.shift_id FK never fails)
     for (let i = 0; i < openShifts.length; i++) {
       const s = openShifts[i];
       const savepoint = `sp_shift_open_${i}`;
@@ -461,7 +475,6 @@ export async function processBatchSync(
       }
     }
 
-    // Ensure shifts that only appear as CLOSED in this batch exist as OPEN before orders run
     for (let i = 0; i < closedShifts.length; i++) {
       const s = closedShifts[i];
       if (!s.id || openShiftIds.has(s.id)) continue;
@@ -482,7 +495,6 @@ export async function processBatchSync(
       }
     }
 
-    // 2. Process ORDERS second
     const orders = Array.isArray(payload.orders) ? payload.orders : [];
     for (let i = 0; i < orders.length; i++) {
       const o = orders[i];
@@ -507,7 +519,6 @@ export async function processBatchSync(
       }
     }
 
-    // 3. Process SHIFTS (CLOSED) last, then recalculate expected_cash & variance
     for (let i = 0; i < closedShifts.length; i++) {
       const s = closedShifts[i];
       if (s.id && rejectedShiftIds.has(s.id)) continue;
@@ -537,7 +548,6 @@ export async function processBatchSync(
       }
     }
 
-    // 4. Recalculate shifts affected by batch Orders
     for (const shiftId of shiftsToReconcile) {
       try {
         const checkShift = await client.query(

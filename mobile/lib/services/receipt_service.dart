@@ -25,6 +25,7 @@ class ReceiptLineItem {
 class ReceiptData {
   final String storeName;
   final String cashierName;
+  final String? customerName;
   final String invoiceNumber;
   final DateTime createdAt;
   final String paymentMethod;
@@ -36,6 +37,7 @@ class ReceiptData {
   const ReceiptData({
     required this.storeName,
     required this.cashierName,
+    this.customerName,
     required this.invoiceNumber,
     required this.createdAt,
     required this.paymentMethod,
@@ -46,9 +48,7 @@ class ReceiptData {
   });
 }
 
-/// Digital receipt generator & share service (FR-POS-04).
 class ReceiptService {
-  /// Generate 80mm thermal-friendly PDF receipt bytes.
   Future<Uint8List> generateReceiptPdf(ReceiptData receipt) async {
     final doc = pw.Document();
     final dateStr = DateFormat('dd/MM/yyyy HH:mm').format(receipt.createdAt);
@@ -78,6 +78,8 @@ class ReceiptService {
               pw.Text('No: ${receipt.invoiceNumber}', style: const pw.TextStyle(fontSize: 8)),
               pw.Text('Tgl: $dateStr', style: const pw.TextStyle(fontSize: 8)),
               pw.Text('Kasir: ${receipt.cashierName}', style: const pw.TextStyle(fontSize: 8)),
+              if ((receipt.customerName ?? '').isNotEmpty)
+                pw.Text('Pelanggan: ${receipt.customerName}', style: const pw.TextStyle(fontSize: 8)),
               pw.Divider(thickness: 0.5),
               ...receipt.items.map(
                 (item) => pw.Padding(
@@ -143,7 +145,6 @@ class ReceiptService {
     );
   }
 
-  /// Open system print/preview dialog via printing package.
   Future<void> printReceipt(ReceiptData receipt) async {
     final pdfBytes = await generateReceiptPdf(receipt);
     await Printing.layoutPdf(
@@ -152,7 +153,6 @@ class ReceiptService {
     );
   }
 
-  /// Save PDF to temp file and share via WhatsApp / system share sheet.
   Future<void> shareReceiptPdf(ReceiptData receipt) async {
     final pdfBytes = await generateReceiptPdf(receipt);
     final tempDir = await getTemporaryDirectory();

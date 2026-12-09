@@ -169,10 +169,20 @@ class _PosCatalogScreenState extends ConsumerState<PosCatalogScreen> {
                 itemCount: products.length,
                 itemBuilder: (context, index) {
                   final product = products[index];
+                  final cartItems = ref.watch(cartProvider);
+                  final cartQty = cartItems[product.id]?.quantity ?? 0;
+                  final inCart = cartQty > 0;
                   return _ProductCard(
                     product: product,
                     lowStock: product.currentStock <= lowStockThreshold,
-                    onAdd: () => ref.read(cartProvider.notifier).addProduct(product),
+                    inCart: inCart,
+                    onToggleCart: () {
+                      if (inCart) {
+                        ref.read(cartProvider.notifier).updateQuantity(product.id, cartQty - 1);
+                      } else {
+                        ref.read(cartProvider.notifier).addProduct(product);
+                      }
+                    },
                   );
                 },
               );
@@ -207,11 +217,17 @@ class _PosCatalogScreenState extends ConsumerState<PosCatalogScreen> {
 }
 
 class _ProductCard extends StatelessWidget {
-  const _ProductCard({required this.product, required this.lowStock, required this.onAdd});
+  const _ProductCard({
+    required this.product,
+    required this.lowStock,
+    required this.inCart,
+    required this.onToggleCart,
+  });
 
   final LocalProduct product;
   final bool lowStock;
-  final VoidCallback onAdd;
+  final bool inCart;
+  final VoidCallback onToggleCart;
 
   @override
   Widget build(BuildContext context) {
@@ -219,7 +235,9 @@ class _ProductCard extends StatelessWidget {
       decoration: AppTheme.card(
         color: lowStock ? AppTheme.warnSoft : AppTheme.surface,
         radius: AppTheme.radiusMd,
-        borderColor: lowStock ? AppTheme.warn : AppTheme.border,
+        borderColor: inCart
+            ? AppTheme.success
+            : (lowStock ? AppTheme.warn : AppTheme.border),
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -236,12 +254,10 @@ class _ProductCard extends StatelessWidget {
                     child: Stack(
                       children: [
                         Positioned.fill(
-                          child: Container(
-                            decoration: BoxDecoration(
-                              color: AppTheme.fill,
-                              borderRadius: BorderRadius.circular(AppTheme.radiusSm),
-                            ),
-                            child: const Icon(Icons.local_cafe_outlined, color: AppTheme.inkSubtle, size: 28),
+                          child: ProductThumb(
+                            size: double.infinity,
+                            lowStock: lowStock,
+                            imageUrl: product.imageUrl,
                           ),
                         ),
                         Positioned(
@@ -289,12 +305,19 @@ class _ProductCard extends StatelessWidget {
                   ),
                 ),
                 GestureDetector(
-                  onTap: onAdd,
+                  onTap: onToggleCart,
                   child: Container(
                     width: 36,
                     height: 36,
-                    decoration: const BoxDecoration(color: AppTheme.ink, shape: BoxShape.circle),
-                    child: const Icon(Icons.add, color: Colors.white, size: 20),
+                    decoration: BoxDecoration(
+                      color: inCart ? AppTheme.success : AppTheme.ink,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      inCart ? Icons.remove : Icons.add,
+                      color: Colors.white,
+                      size: 20,
+                    ),
                   ),
                 ),
               ],

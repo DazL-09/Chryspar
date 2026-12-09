@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 import '../data/local/database.dart';
 
-/// Export and restore local Solo UMKM data as portable JSON (ADR-0004).
 class JsonBackupService {
   static const int currentVersion = 1;
 
@@ -35,6 +34,7 @@ class JsonBackupService {
                 'selling_price': p.sellingPrice.toInt(),
                 'category_name': p.categoryName,
                 'current_stock': p.currentStock,
+                'image_url': p.imageUrl,
                 'is_active': p.isActive,
               })
           .toList(),
@@ -61,6 +61,7 @@ class JsonBackupService {
                 'payment_amount': o.paymentAmount.toInt(),
                 'change_amount': o.changeAmount?.toInt(),
                 'qris_proof_url': o.qrisProofUrl,
+                'customer_name': o.customerName,
                 'created_at': o.createdAt.toIso8601String(),
               })
           .toList(),
@@ -80,8 +81,6 @@ class JsonBackupService {
     return const JsonEncoder.withIndent('  ').convert(payload);
   }
 
-  /// Validates and restores backup JSON into [db] inside a single transaction.
-  /// Returns counts of restored records.
   Future<Map<String, int>> importFromJson(
     AppDatabase db,
     String rawJson,
@@ -136,6 +135,7 @@ class JsonBackupService {
                 sellingPrice: BigInt.from((p['selling_price'] as num).toInt()),
                 categoryName: Value(p['category_name'] as String?),
                 currentStock: Value((p['current_stock'] as num?)?.toInt() ?? 0),
+                imageUrl: Value(p['image_url'] as String?),
                 isActive: Value(p['is_active'] as bool? ?? true),
               ),
             );
@@ -181,6 +181,7 @@ class JsonBackupService {
                       : null,
                 ),
                 qrisProofUrl: Value(o['qris_proof_url'] as String?),
+                customerName: Value(o['customer_name'] as String?),
                 createdAt: DateTime.parse(o['created_at'] as String),
                 isSynced: const Value(false),
               ),
