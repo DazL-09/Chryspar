@@ -128,7 +128,7 @@ export const LoginPage: React.FC = () => {
         <div className="flex justify-center gap-2 md:justify-start">
           <Link to="/" className="flex items-center gap-2 font-medium">
             <img
-              src="/chryspar-wordmark.png"
+              src="/chryspar-wordmark.webp"
               alt="Chryspar"
               className="h-7 w-auto object-contain brightness-0"
             />
@@ -322,7 +322,7 @@ export const LoginPage: React.FC = () => {
         onMouseLeave={() => setZoomOrigin('50% 50%')}
       >
         <img
-          src="/login-showcase.png"
+          src="/login-showcase.webp"
           alt="Chryspar POS"
           style={{ transformOrigin: zoomOrigin }}
           className="max-h-[92vh] max-w-full w-auto h-auto object-contain transition-transform duration-300 ease-out group-hover:scale-[1.85]"

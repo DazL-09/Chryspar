@@ -70,7 +70,7 @@ export const Sidebar: React.FC = () => {
       >
         {!collapsed && (
           <img
-            src="/chryspar-wordmark.png"
+            src="/chryspar-wordmark.webp"
             alt="Chryspar"
             className="h-7 w-auto object-contain pl-2"
           />

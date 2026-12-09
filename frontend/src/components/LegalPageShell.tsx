@@ -26,7 +26,7 @@ export const LegalPageShell: React.FC<LegalPageShellProps> = ({
         <div className="max-w-2xl mx-auto px-6 py-5 flex flex-wrap items-center justify-between gap-4">
           <Link to="/login" className="inline-flex items-center">
             <img
-              src="/chryspar-wordmark.png"
+              src="/chryspar-wordmark.webp"
               alt="Chryspar"
               className="h-7 w-auto object-contain brightness-0"
             />

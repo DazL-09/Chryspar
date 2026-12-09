@@ -53,7 +53,7 @@ export const RegisterPage: React.FC = () => {
         <div className="flex justify-center">
           {!logoError ? (
             <img
-              src="/logo.png"
+              src="/logo.webp"
               alt="Chryspar"
               onError={() => setLogoError(true)}
               className="w-14 h-14 rounded-xl object-contain border border-[#27272A]"
