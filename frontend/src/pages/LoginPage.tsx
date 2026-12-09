@@ -43,6 +43,7 @@ export const LoginPage: React.FC = () => {
   const [resetSuccess, setResetSuccess] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [resetLoading, setResetLoading] = useState(false);
+  const [zoomOrigin, setZoomOrigin] = useState('50% 50%');
 
   const { user, mfaRequired, needsOnboarding, loginWithEmail, loginWithGoogle, completeOnboarding } = useAuth();
   const navigate = useNavigate();
@@ -197,7 +198,11 @@ export const LoginPage: React.FC = () => {
                       placeholder="Toko Utama"
                     />
                   </div>
-                  <LoadingButton type="submit" loading={loading} className="w-full">
+                  <LoadingButton
+                    type="submit"
+                    loading={loading}
+                    className="w-full h-10 px-4 py-2 rounded-xl text-sm font-medium bg-[#18181B] text-white hover:bg-[#27272A] transition-colors"
+                  >
                     Simpan &amp; Lanjut ke MFA
                   </LoadingButton>
                 </form>
@@ -252,7 +257,7 @@ export const LoginPage: React.FC = () => {
                     <LoadingButton
                       type="submit"
                       loading={loading}
-                      className="w-full bg-[#18181B] text-white hover:bg-[#27272A] font-semibold"
+                      className="w-full h-10 px-4 py-2 rounded-xl text-sm font-medium bg-[#18181B] text-white hover:bg-[#27272A] transition-colors"
                     >
                       Masuk
                     </LoadingButton>
@@ -306,11 +311,21 @@ export const LoginPage: React.FC = () => {
         </div>
       </div>
 
-      <div className="relative hidden bg-[#F5F5F5] lg:flex lg:items-center lg:justify-center border-l border-[#E5E7EB] p-6 overflow-hidden group">
+      <div
+        className="relative hidden bg-[#F5F5F5] lg:flex lg:items-center lg:justify-center border-l border-[#E5E7EB] p-6 overflow-hidden group cursor-zoom-in"
+        onMouseMove={(e) => {
+          const rect = e.currentTarget.getBoundingClientRect();
+          const x = ((e.clientX - rect.left) / rect.width) * 100;
+          const y = ((e.clientY - rect.top) / rect.height) * 100;
+          setZoomOrigin(`${x.toFixed(1)}% ${y.toFixed(1)}%`);
+        }}
+        onMouseLeave={() => setZoomOrigin('50% 50%')}
+      >
         <img
           src="/login-showcase.png"
           alt="Chryspar POS"
-          className="max-h-[92vh] max-w-full w-auto h-auto object-contain transition-transform duration-500 ease-out group-hover:scale-105"
+          style={{ transformOrigin: zoomOrigin }}
+          className="max-h-[92vh] max-w-full w-auto h-auto object-contain transition-transform duration-300 ease-out group-hover:scale-[1.85]"
         />
       </div>
     </div>
