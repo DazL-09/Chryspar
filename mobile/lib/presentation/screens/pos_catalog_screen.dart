@@ -7,8 +7,6 @@ import '../../data/local/database.dart';
 import '../providers/app_providers.dart';
 import '../widgets/app_ui.dart';
 
-/// Sale catalog: search, barcode scan, category pills and the 2-column grid.
-/// Reached from the shell's centre FAB.
 class PosCatalogScreen extends ConsumerStatefulWidget {
   const PosCatalogScreen({super.key});
 
@@ -20,7 +18,6 @@ class _PosCatalogScreenState extends ConsumerState<PosCatalogScreen> {
   String _searchQuery = '';
   String? _selectedCategoryName;
 
-  /// Figma marks 3 units as low stock. Keep the threshold in one place.
   static const int lowStockThreshold = 5;
 
   Future<void> _openBarcodeScanner(AppDatabase db) async {
@@ -36,6 +33,16 @@ class _PosCatalogScreenState extends ConsumerState<PosCatalogScreen> {
             child: ClipRRect(
               borderRadius: BorderRadius.circular(AppTheme.radiusMd),
               child: MobileScanner(
+                errorBuilder: (context, error, child) => Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Text(
+                      'Kamera tidak dapat diakses (${error.errorCode.name}). Pastikan izin kamera aktif.',
+                      textAlign: TextAlign.center,
+                      style: AppTheme.body.copyWith(color: AppTheme.danger),
+                    ),
+                  ),
+                ),
                 onDetect: (capture) async {
                   if (handled) return;
                   final barcodes = capture.barcodes;

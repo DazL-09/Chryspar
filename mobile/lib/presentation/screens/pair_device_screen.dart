@@ -77,6 +77,16 @@ class _PairDeviceScreenState extends ConsumerState<PairDeviceScreen> {
                   child: ClipRRect(
                     borderRadius: const BorderRadius.vertical(bottom: Radius.circular(AppTheme.radiusLg)),
                     child: MobileScanner(
+                      errorBuilder: (context, error, child) => Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Text(
+                            'Kamera tidak dapat diakses (${error.errorCode.name}). Pastikan izin kamera aktif atau masukkan kode 6-digit manual.',
+                            textAlign: TextAlign.center,
+                            style: AppTheme.body.copyWith(color: AppTheme.danger),
+                          ),
+                        ),
+                      ),
                       onDetect: (capture) {
                         if (handled) return;
                         for (final barcode in capture.barcodes) {
