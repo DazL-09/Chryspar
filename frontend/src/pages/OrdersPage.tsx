@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import api from '../api/client';
+import { resolveMediaUrl } from '../lib/media';
 import { cachedGet } from '../api/cache';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
@@ -275,12 +276,12 @@ export const OrdersPage: React.FC = () => {
                           {o.qris_proof_url && (
                             <button
                               type="button"
-                              onClick={() => setQrisPreviewUrl(o.qris_proof_url!)}
+                              onClick={() => setQrisPreviewUrl(resolveMediaUrl(o.qris_proof_url) ?? null)}
                               title="Lihat Bukti QRIS"
                               className="group relative rounded border border-slate-200 overflow-hidden hover:ring-2 hover:ring-emerald-500 transition"
                             >
                               <img
-                                src={o.qris_proof_url}
+                                src={resolveMediaUrl(o.qris_proof_url)}
                                 alt={`Bukti QRIS ${o.invoice_number}`}
                                 className="w-7 h-7 object-cover"
                               />
@@ -417,11 +418,11 @@ export const OrdersPage: React.FC = () => {
                   </div>
                   <button
                     type="button"
-                    onClick={() => setQrisPreviewUrl(selectedOrder.qris_proof_url)}
+                    onClick={() => setQrisPreviewUrl(resolveMediaUrl(selectedOrder.qris_proof_url) ?? null)}
                     className="block rounded-lg overflow-hidden border border-slate-200 hover:ring-2 hover:ring-emerald-500 transition"
                   >
                     <img
-                      src={selectedOrder.qris_proof_url}
+                      src={resolveMediaUrl(selectedOrder.qris_proof_url)}
                       alt={`Bukti QRIS ${selectedOrder.invoice_number}`}
                       className="max-h-40 w-auto object-contain bg-slate-50"
                     />
@@ -530,7 +531,7 @@ export const OrdersPage: React.FC = () => {
             </div>
             <div className="py-4 flex justify-center bg-slate-50 rounded-lg mt-3">
               <img
-                src={qrisPreviewUrl}
+                src={resolveMediaUrl(qrisPreviewUrl)}
                 alt="Bukti Pembayaran QRIS"
                 className="max-h-[70vh] w-auto object-contain rounded"
               />

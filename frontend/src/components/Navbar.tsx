@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { LogOut, Building2, Store as StoreIcon, Settings, ChevronDown } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
+import { resolveMediaUrl } from '@/lib/media';
 
 function getInitials(name?: string): string {
   if (!name) return 'U';
@@ -64,7 +65,7 @@ export const Navbar: React.FC = () => {
           </div>
           {user?.avatar_url ? (
             <img
-              src={user.avatar_url}
+              src={resolveMediaUrl(user.avatar_url)}
               alt={user.name}
               className="w-9 h-9 rounded-full object-cover border border-[#E5E7EB]"
             />

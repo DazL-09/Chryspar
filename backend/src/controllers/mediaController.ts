@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
-import { MediaValidationError, uploadMedia } from '../services/mediaService';
+import { MediaStorageError, MediaValidationError, uploadMedia } from '../services/mediaService';
+import { toAbsoluteMediaUrl } from '../utils/mediaUrl';
 
 export async function uploadMediaHandler(req: Request, res: Response): Promise<void> {
   const companyId = req.user!.companyId;
@@ -16,11 +17,19 @@ export async function uploadMediaHandler(req: Request, res: Response): Promise<v
 
     res.status(201).json({
       success: true,
-      data: result,
+      data: {
+        ...result,
+        image_url: toAbsoluteMediaUrl(req, result.image_url),
+      },
     });
   } catch (error: any) {
     if (error instanceof MediaValidationError) {
       res.status(400).json({ success: false, message: error.message });
+      return;
+    }
+    if (error instanceof MediaStorageError) {
+      console.error('[MediaController.uploadMediaHandler] Storage error:', error.message);
+      res.status(503).json({ success: false, message: error.message });
       return;
     }
     console.error('[MediaController.uploadMediaHandler] Error:', error);

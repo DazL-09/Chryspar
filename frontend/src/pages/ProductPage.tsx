@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import api from '../api/client';
 import { cachedGet } from '../api/cache';
+import { resolveMediaUrl } from '../lib/media';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   Package,
@@ -401,7 +402,7 @@ export const ProductPage: React.FC = () => {
                         <div className="flex items-center space-x-3">
                           {p.image_url ? (
                             <img
-                              src={p.image_url}
+                              src={resolveMediaUrl(p.image_url)}
                               alt={p.name}
                               className="w-10 h-10 rounded-xl object-cover border border-[#E5E7EB] flex-shrink-0"
                             />
@@ -598,7 +599,7 @@ export const ProductPage: React.FC = () => {
                 <div className="flex items-center space-x-3">
                   {form.image_url && (
                     <img
-                      src={form.image_url}
+                      src={resolveMediaUrl(form.image_url)}
                       alt="Preview"
                       className="w-12 h-12 rounded-xl object-cover border border-[#E5E7EB] flex-shrink-0"
                     />
@@ -726,7 +727,7 @@ export const ProductPage: React.FC = () => {
                 <div className="flex items-center space-x-3">
                   {form.image_url && (
                     <img
-                      src={form.image_url}
+                      src={resolveMediaUrl(form.image_url)}
                       alt="Preview"
                       className="w-12 h-12 rounded-xl object-cover border border-[#E5E7EB] flex-shrink-0"
                     />

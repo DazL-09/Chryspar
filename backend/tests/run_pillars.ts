@@ -11,6 +11,7 @@ import { runCatalogSyncTests } from './catalog_sync.test';
 import { runDevicePinLockoutTests } from './device_pin_lockout.test';
 import { runDeviceAutoRegisterTests } from './device_autoregister.test';
 import { runMediaUploadTests } from './media_upload.test';
+import { runMediaServiceUnitTests } from './media_service_unit.test';
 import { request } from './test_helper';
 
 async function main() {
@@ -20,6 +21,9 @@ async function main() {
   const startTime = Date.now();
 
   try {
+    // Media uploader service-level regression test (no DB/server required)
+    await runMediaServiceUnitTests();
+
     // 0. Schema, Constraints & Supabase RLS Foundation (T-DB-01, T-DB-02, T-DB-03)
     await runSchemaRlsTests();
 

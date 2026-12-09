@@ -21,6 +21,21 @@ export class MediaValidationError extends Error {
   }
 }
 
+/** Storage is reachable in principle but the deploy/env/bucket is misconfigured. */
+export class MediaStorageError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'MediaStorageError';
+  }
+}
+
+const STORAGE_NOT_CONFIGURED_MESSAGE =
+  'Penyimpanan gambar belum dikonfigurasi. Set SUPABASE_URL dan SUPABASE_SERVICE_ROLE_KEY pada environment server, lalu redeploy.';
+
+function runsOnServerless(): boolean {
+  return Boolean(process.env.VERCEL);
+}
+
 export interface UploadMediaInput {
   companyId: string;
   folder: string;
@@ -88,17 +103,32 @@ export async function uploadMedia(input: UploadMediaInput): Promise<UploadMediaR
 
     if (!uploadResp.ok) {
       const errText = await uploadResp.text();
-      throw new Error(`Supabase Storage upload failed (${uploadResp.status}): ${errText}`);
+      console.error('[MediaService] Supabase Storage upload failed:', uploadResp.status, errText);
+      throw new MediaStorageError(
+        'Gagal mengunggah gambar ke penyimpanan. Periksa konfigurasi Supabase Storage (bucket dan policy).'
+      );
     }
 
     const publicUrl = `${baseUrl}/storage/v1/object/public/${bucket}/${objectPath}`;
     return { image_url: publicUrl, bucket, path: objectPath };
   }
 
-  // Local fallback when Supabase Storage is not configured (dev/test)
+  // Local fallback when Supabase Storage is not configured (dev/test).
+  // Serverless filesystems (Vercel) are read-only/ephemeral, so never pretend it worked.
+  if (runsOnServerless()) {
+    throw new MediaStorageError(STORAGE_NOT_CONFIGURED_MESSAGE);
+  }
+
   const dir = path.resolve(process.cwd(), 'uploads', validFolder, companyId);
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, objectName), buffer);
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, objectName), buffer);
+  } catch (error: any) {
+    console.error('[MediaService] Local upload write failed:', error);
+    throw new MediaStorageError(
+      'Gagal menyimpan gambar di server. Periksa izin tulis folder uploads atau konfigurasi Supabase Storage.'
+    );
+  }
 
   return {
     image_url: `/uploads/${validFolder}/${companyId}/${objectName}`,

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AlertCircle, CheckCircle, ShieldAlert, Trash2, UserCog, Building2, Save, Upload } from 'lucide-react';
 import api from '../api/client';
+import { resolveMediaUrl } from '../lib/media';
 import { useAuth } from '../context/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -199,7 +200,7 @@ export const AccountSettingsPage: React.FC = () => {
               <div className="flex flex-col sm:flex-row sm:items-center gap-3">
                 {avatarUrl ? (
                   <img
-                    src={avatarUrl}
+                    src={resolveMediaUrl(avatarUrl)}
                     alt={name || 'Avatar'}
                     className="w-12 h-12 rounded-full object-cover border border-gray-200 flex-shrink-0"
                   />

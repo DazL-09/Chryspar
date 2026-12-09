@@ -1,7 +1,8 @@
 import { Request, Response } from 'express';
 import { pool } from '../config/db';
 import { applyMovingAverageRestock, recordStockAdjustment } from '../services/inventoryService';
-import { MediaValidationError, uploadMedia } from '../services/mediaService';
+import { MediaStorageError, MediaValidationError, uploadMedia } from '../services/mediaService';
+import { toAbsoluteMediaUrl } from '../utils/mediaUrl';
 
 export async function getProducts(req: Request, res: Response): Promise<void> {
   const companyId = req.user!.companyId;
@@ -540,11 +541,19 @@ export async function uploadProductImage(req: Request, res: Response): Promise<v
 
     res.status(201).json({
       success: true,
-      data: result,
+      data: {
+        ...result,
+        image_url: toAbsoluteMediaUrl(req, result.image_url),
+      },
     });
   } catch (error: any) {
     if (error instanceof MediaValidationError) {
       res.status(400).json({ success: false, message: error.message });
+      return;
+    }
+    if (error instanceof MediaStorageError) {
+      console.error('[ProductController.uploadProductImage] Storage error:', error.message);
+      res.status(503).json({ success: false, message: error.message });
       return;
     }
     console.error('[ProductController.uploadProductImage] Error:', error);
