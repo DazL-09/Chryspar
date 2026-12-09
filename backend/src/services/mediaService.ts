@@ -29,8 +29,8 @@ export class MediaStorageError extends Error {
   }
 }
 
-const STORAGE_NOT_CONFIGURED_MESSAGE =
-  'Penyimpanan gambar belum dikonfigurasi. Set SUPABASE_URL dan SUPABASE_SERVICE_ROLE_KEY pada environment server, lalu redeploy.';
+const GENERIC_STORAGE_ERROR_MESSAGE = 'Layanan penyimpanan media sedang tidak tersedia.';
+const DEFAULT_SIGNED_URL_EXPIRES_IN_SECONDS = 60 * 60 * 24 * 7;
 
 function runsOnServerless(): boolean {
   return Boolean(process.env.VERCEL);
@@ -42,6 +42,7 @@ export interface UploadMediaInput {
   fileName?: string;
   contentType?: string;
   dataBase64: unknown;
+  expiresIn?: number;
 }
 
 export interface UploadMediaResult {
@@ -52,6 +53,65 @@ export interface UploadMediaResult {
 
 function resolveBucket(folder: MediaFolder): 'product-images' | 'receipts' {
   return folder === 'qris-proofs' ? 'receipts' : 'product-images';
+}
+
+async function createSignedStorageUrl(
+  baseUrl: string,
+  serviceRoleKey: string,
+  bucket: string,
+  objectPath: string,
+  expiresIn: number
+): Promise<string> {
+  const signUrl = `${baseUrl}/storage/v1/object/sign/${bucket}/${objectPath}`;
+  let signResp: globalThis.Response;
+  try {
+    signResp = await fetch(signUrl, {
+      method: 'POST',
+      headers: {
+        apikey: serviceRoleKey,
+        Authorization: `Bearer ${serviceRoleKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ expiresIn }),
+    });
+  } catch (err: any) {
+    const detail = err?.cause?.code || err?.code || err?.message || 'network_error';
+    console.error('[MediaService] Supabase Storage sign network error:', detail, err);
+    throw new MediaStorageError(GENERIC_STORAGE_ERROR_MESSAGE);
+  }
+
+  if (!signResp.ok) {
+    const errText = await signResp.text().catch(() => '');
+    console.error('[MediaService] Supabase Storage sign failed:', signResp.status, errText);
+    throw new MediaStorageError(GENERIC_STORAGE_ERROR_MESSAGE);
+  }
+
+  let signedData: any;
+  try {
+    signedData = await signResp.json();
+  } catch (err: any) {
+    console.error('[MediaService] Supabase Storage sign invalid JSON:', err);
+    throw new MediaStorageError(GENERIC_STORAGE_ERROR_MESSAGE);
+  }
+
+  const rawSignedUrl = typeof signedData?.signedURL === 'string'
+    ? signedData.signedURL
+    : typeof signedData?.signedUrl === 'string'
+      ? signedData.signedUrl
+      : '';
+
+  if (!rawSignedUrl) {
+    console.error('[MediaService] Supabase Storage sign missing signedURL:', signedData);
+    throw new MediaStorageError(GENERIC_STORAGE_ERROR_MESSAGE);
+  }
+
+  if (/^https?:\/\//i.test(rawSignedUrl)) {
+    return rawSignedUrl;
+  }
+  if (rawSignedUrl.startsWith('/storage/v1/')) {
+    return `${baseUrl}${rawSignedUrl}`;
+  }
+  return `${baseUrl}/storage/v1${rawSignedUrl.startsWith('/') ? '' : '/'}${rawSignedUrl}`;
 }
 
 /**
@@ -93,9 +153,8 @@ export async function uploadMedia(input: UploadMediaInput): Promise<UploadMediaR
 
   if (supabaseUrl && supabaseServiceRoleKey) {
     if (!/^https?:\/\//i.test(supabaseUrl)) {
-      throw new MediaStorageError(
-        'SUPABASE_URL harus berupa URL HTTPS (contoh: https://xxx.supabase.co), bukan connection string postgresql://.'
-      );
+      console.error('[MediaService] Invalid SUPABASE_URL scheme (expected http/https)');
+      throw new MediaStorageError(GENERIC_STORAGE_ERROR_MESSAGE);
     }
     const baseUrl = supabaseUrl.replace(/\/$/, '');
     const uploadUrl = `${baseUrl}/storage/v1/object/${bucket}/${objectPath}`;
@@ -114,17 +173,28 @@ export async function uploadMedia(input: UploadMediaInput): Promise<UploadMediaR
     } catch (err: any) {
       const detail = err?.cause?.code || err?.code || err?.message || 'network_error';
       console.error('[MediaService] Supabase Storage network error:', detail, err);
-      throw new MediaStorageError(
-        `Gagal menghubungi Supabase Storage (${detail}). Periksa SUPABASE_URL dan Redeploy Vercel.`
-      );
+      throw new MediaStorageError(GENERIC_STORAGE_ERROR_MESSAGE);
     }
 
     if (!uploadResp.ok) {
       const errText = await uploadResp.text().catch(() => '');
       console.error('[MediaService] Supabase Storage upload failed:', uploadResp.status, errText);
-      throw new MediaStorageError(
-        `Gagal mengunggah gambar ke penyimpanan (${uploadResp.status}). Periksa konfigurasi Supabase Storage (bucket dan policy).`
+      throw new MediaStorageError(GENERIC_STORAGE_ERROR_MESSAGE);
+    }
+
+    if (bucket === 'receipts') {
+      const expiresIn =
+        typeof input.expiresIn === 'number' && input.expiresIn > 0
+          ? input.expiresIn
+          : DEFAULT_SIGNED_URL_EXPIRES_IN_SECONDS;
+      const signedUrl = await createSignedStorageUrl(
+        baseUrl,
+        supabaseServiceRoleKey,
+        bucket,
+        objectPath,
+        expiresIn
       );
+      return { image_url: signedUrl, bucket, path: objectPath };
     }
 
     const publicUrl = `${baseUrl}/storage/v1/object/public/${bucket}/${objectPath}`;
@@ -134,7 +204,8 @@ export async function uploadMedia(input: UploadMediaInput): Promise<UploadMediaR
   // Local fallback when Supabase Storage is not configured (dev/test).
   // Serverless filesystems (Vercel) are read-only/ephemeral, so never pretend it worked.
   if (runsOnServerless()) {
-    throw new MediaStorageError(STORAGE_NOT_CONFIGURED_MESSAGE);
+    console.error('[MediaService] Storage not configured on serverless runtime (missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY)');
+    throw new MediaStorageError(GENERIC_STORAGE_ERROR_MESSAGE);
   }
 
   const dir = path.resolve(process.cwd(), 'uploads', validFolder, companyId);
@@ -143,9 +214,7 @@ export async function uploadMedia(input: UploadMediaInput): Promise<UploadMediaR
     fs.writeFileSync(path.join(dir, objectName), buffer);
   } catch (error: any) {
     console.error('[MediaService] Local upload write failed:', error);
-    throw new MediaStorageError(
-      'Gagal menyimpan gambar di server. Periksa izin tulis folder uploads atau konfigurasi Supabase Storage.'
-    );
+    throw new MediaStorageError(GENERIC_STORAGE_ERROR_MESSAGE);
   }
 
   return {

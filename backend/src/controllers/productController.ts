@@ -2,7 +2,10 @@ import { Request, Response } from 'express';
 import { pool } from '../config/db';
 import { applyMovingAverageRestock, recordStockAdjustment } from '../services/inventoryService';
 import { MediaStorageError, MediaValidationError, uploadMedia } from '../services/mediaService';
+import { resolveStoreForCompany } from '../services/storeService';
 import { toAbsoluteMediaUrl } from '../utils/mediaUrl';
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const PRODUCT_SORTS: Record<string, string> = {
   name_asc: 'p.name ASC',
@@ -23,7 +26,8 @@ function isValidDateParam(value: string): boolean {
 
 export async function getProducts(req: Request, res: Response): Promise<void> {
   const companyId = req.user!.companyId;
-  const storeId = (req.query.store_id as string) || req.user!.storeId;
+  const requestedStoreId = typeof req.query.store_id === 'string' ? req.query.store_id.trim() : '';
+  let storeId = req.user!.storeId;
   const search = ((req.query.search as string) || '').trim().toLowerCase();
   const categoryId = (req.query.category_id as string) || '';
   const updatedSince = (req.query.updated_since as string | undefined)?.trim();
@@ -57,6 +61,19 @@ export async function getProducts(req: Request, res: Response): Promise<void> {
   }
 
   try {
+    if (requestedStoreId) {
+      if (!UUID_REGEX.test(requestedStoreId)) {
+        res.status(403).json({ success: false, message: 'Akses ke toko ditolak atau toko tidak ditemukan' });
+        return;
+      }
+      const { storeId: resolvedStoreId, forbidden } = await resolveStoreForCompany(companyId, requestedStoreId);
+      if (forbidden || !resolvedStoreId) {
+        res.status(403).json({ success: false, message: 'Akses ke toko ditolak atau toko tidak ditemukan' });
+        return;
+      }
+      storeId = resolvedStoreId;
+    }
+
     const params: any[] = [companyId];
     let paramIndex = 2;
 
@@ -638,7 +655,7 @@ export async function uploadProductImage(req: Request, res: Response): Promise<v
     }
     if (error instanceof MediaStorageError) {
       console.error('[ProductController.uploadProductImage] Storage error:', error.message);
-      res.status(503).json({ success: false, message: error.message });
+      res.status(503).json({ success: false, message: 'Layanan penyimpanan media sedang tidak tersedia.' });
       return;
     }
     console.error('[ProductController.uploadProductImage] Error:', error);

@@ -85,7 +85,7 @@ async function main() {
     await runReportsAndAuditTests(tokenA, storeAId, tokenB, storeBId);
 
     // 7. Unified Media Upload & QRIS Proof Tests
-    await runMediaUploadTests(tokenA, storeAId, prodAId);
+    await runMediaUploadTests(tokenA, storeAId, prodAId, storeBId);
 
     const duration = ((Date.now() - startTime) / 1000).toFixed(2);
     console.log('\n======================================================================');
