@@ -13,7 +13,13 @@ import { resolveMediaUrl } from '../lib/media';
 import { useAuth } from '../context/AuthContext';
 import { Skeleton } from '@/components/ui/skeleton';
 import { LoadingButton } from '@/components/ui/loading-button';
-import { Select } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { DateRangePicker, type DateRange } from '@/components/ui/date-range-picker';
 import {
   Package,
@@ -576,48 +582,60 @@ export const ProductPage: React.FC = () => {
 
           <div className="w-full md:w-44">
             <Select
-              value={filters.category}
-              onChange={(e) => setFilters({ category: e.target.value || null, page: 1 })}
-              aria-label="Filter kategori"
+              value={filters.category || 'ALL'}
+              onValueChange={(val) => setFilters({ category: val === 'ALL' ? null : val, page: 1 })}
             >
-              <option value="">Semua Kategori</option>
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
+              <SelectTrigger aria-label="Filter kategori">
+                <SelectValue placeholder="Semua Kategori" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">Semua Kategori</SelectItem>
+                {categories.map((c) => (
+                  <SelectItem key={c.id} value={c.id}>
+                    {c.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
             </Select>
           </div>
 
           <div className="w-full md:w-40">
             <Select
               value={filters.stock}
-              onChange={(e) =>
-                setFilters({ stock: e.target.value as (typeof STOCK_FILTERS)[number], page: 1 })
+              onValueChange={(val) =>
+                setFilters({ stock: val as (typeof STOCK_FILTERS)[number], page: 1 })
               }
-              aria-label="Filter stok"
             >
-              <option value="all">Semua Stok</option>
-              <option value="low">Stok Rendah</option>
-              <option value="out">Stok Habis</option>
+              <SelectTrigger aria-label="Filter stok">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Semua Stok</SelectItem>
+                <SelectItem value="low">Stok Rendah</SelectItem>
+                <SelectItem value="out">Stok Habis</SelectItem>
+              </SelectContent>
             </Select>
           </div>
 
           <div className="w-full md:w-44">
             <Select
               value={filters.sort}
-              onChange={(e) =>
-                setFilters({ sort: e.target.value as (typeof SORT_OPTIONS)[number], page: 1 })
+              onValueChange={(val) =>
+                setFilters({ sort: val as (typeof SORT_OPTIONS)[number], page: 1 })
               }
-              aria-label="Urutkan produk"
             >
-              <option value="name_asc">Nama (A–Z)</option>
-              <option value="name_desc">Nama (Z–A)</option>
-              <option value="price_asc">Harga Terendah</option>
-              <option value="price_desc">Harga Tertinggi</option>
-              <option value="stock_asc">Stok Terendah</option>
-              <option value="stock_desc">Stok Tertinggi</option>
-              <option value="created_desc">Terbaru</option>
+              <SelectTrigger aria-label="Urutkan produk">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="name_asc">Nama (A–Z)</SelectItem>
+                <SelectItem value="name_desc">Nama (Z–A)</SelectItem>
+                <SelectItem value="price_asc">Harga Terendah</SelectItem>
+                <SelectItem value="price_desc">Harga Tertinggi</SelectItem>
+                <SelectItem value="stock_asc">Stok Terendah</SelectItem>
+                <SelectItem value="stock_desc">Stok Tertinggi</SelectItem>
+                <SelectItem value="created_desc">Terbaru</SelectItem>
+              </SelectContent>
             </Select>
           </div>
 
@@ -797,18 +815,22 @@ export const ProductPage: React.FC = () => {
                 </div>
                 <div>
                   <label className="block text-xs font-semibold uppercase text-[#18181B]">Kategori</label>
-                  <select
-                    value={form.category_id}
-                    onChange={(e) => setForm({ ...form, category_id: e.target.value })}
-                    className="mt-1 block w-full px-3 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B] bg-white"
+                  <Select
+                    value={form.category_id || 'NONE'}
+                    onValueChange={(val) => setForm({ ...form, category_id: val === 'NONE' ? '' : val })}
                   >
-                    <option value="">Pilih Kategori...</option>
-                    {categories.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
+                    <SelectTrigger className="mt-1">
+                      <SelectValue placeholder="Pilih Kategori..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="NONE">Pilih Kategori...</SelectItem>
+                      {categories.map((c) => (
+                        <SelectItem key={c.id} value={c.id}>
+                          {c.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
               </div>
 
@@ -959,18 +981,22 @@ export const ProductPage: React.FC = () => {
                 </div>
                 <div>
                   <label className="block text-xs font-semibold uppercase text-[#18181B]">Kategori</label>
-                  <select
-                    value={form.category_id}
-                    onChange={(e) => setForm({ ...form, category_id: e.target.value })}
-                    className="mt-1 block w-full px-3 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B] bg-white"
+                  <Select
+                    value={form.category_id || 'NONE'}
+                    onValueChange={(val) => setForm({ ...form, category_id: val === 'NONE' ? '' : val })}
                   >
-                    <option value="">Pilih Kategori...</option>
-                    {categories.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
+                    <SelectTrigger className="mt-1">
+                      <SelectValue placeholder="Pilih Kategori..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="NONE">Pilih Kategori...</SelectItem>
+                      {categories.map((c) => (
+                        <SelectItem key={c.id} value={c.id}>
+                          {c.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
               </div>
 

@@ -4,6 +4,13 @@ import { cachedGet } from '../api/cache';
 import { Skeleton } from '@/components/ui/skeleton';
 import { LoadingButton } from '@/components/ui/loading-button';
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
   Clock,
   RefreshCw,
   Coins,
@@ -171,26 +178,36 @@ export const ShiftsPage: React.FC = () => {
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center space-x-2">
             <span className="text-sm font-medium text-[#18181B]">Status:</span>
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="text-sm border border-[#E5E7EB] rounded-xl px-3 py-1.5 bg-white text-[#18181B] focus:outline-none focus:ring-2 focus:ring-[#18181B]"
+            <Select
+              value={statusFilter || 'ALL'}
+              onValueChange={(val) => setStatusFilter(val === 'ALL' ? '' : val)}
             >
-              <option value="">Semua Status</option>
-              <option value="OPEN">Shift Aktif (OPEN)</option>
-              <option value="CLOSED">Shift Ditutup (CLOSED)</option>
-            </select>
+              <SelectTrigger aria-label="Filter status shift" className="w-48">
+                <SelectValue placeholder="Semua Status" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">Semua Status</SelectItem>
+                <SelectItem value="OPEN">Shift Aktif (OPEN)</SelectItem>
+                <SelectItem value="CLOSED">Shift Ditutup (CLOSED)</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
-          <select
-            value={selectedStore}
-            onChange={(e) => setSelectedStore(e.target.value)}
-            className="text-sm border border-[#E5E7EB] rounded-xl px-3 py-1.5 bg-white text-[#18181B] focus:outline-none focus:ring-2 focus:ring-[#18181B]"
+          <Select
+            value={selectedStore || 'ALL'}
+            onValueChange={(val) => setSelectedStore(val === 'ALL' ? '' : val)}
           >
-            <option value="">Semua Cabang</option>
-            {stores.map((st) => (
-              <option key={st.id} value={st.id}>{st.name}</option>
-            ))}
-          </select>
+            <SelectTrigger aria-label="Filter cabang" className="w-48">
+              <SelectValue placeholder="Semua Cabang" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="ALL">Semua Cabang</SelectItem>
+              {stores.map((st) => (
+                <SelectItem key={st.id} value={st.id}>
+                  {st.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
           <input
             type="date"
             value={fromDate}

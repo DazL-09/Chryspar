@@ -3,6 +3,13 @@ import api from '../api/client';
 import { cachedGet } from '../api/cache';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
   AlertTriangle,
   RefreshCw,
   CheckCircle,
@@ -366,15 +373,19 @@ export const NeedsReviewPage: React.FC = () => {
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Metode Penyelesaian
                 </label>
-                <select
+                <Select
                   value={resolutionAction}
-                  onChange={(e) => setResolutionAction(e.target.value as any)}
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
+                  onValueChange={(val) => setResolutionAction(val as any)}
                 >
-                  <option value="ADJUSTMENT">Penyesuaian Stok Opname (ADJUSTMENT)</option>
-                  <option value="RESTOCK">Restock Barang Masuk (RESTOCK)</option>
-                  <option value="ACKNOWLEDGE">Tandai Selesai Tanpa Mutasi Stok</option>
-                </select>
+                  <SelectTrigger aria-label="Metode penyelesaian">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="ADJUSTMENT">Penyesuaian Stok Opname (ADJUSTMENT)</SelectItem>
+                    <SelectItem value="RESTOCK">Restock Barang Masuk (RESTOCK)</SelectItem>
+                    <SelectItem value="ACKNOWLEDGE">Tandai Selesai Tanpa Mutasi Stok</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
 
               {resolutionAction !== 'ACKNOWLEDGE' && (
