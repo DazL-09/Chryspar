@@ -4,7 +4,10 @@ import { sendPasswordResetEmail } from 'firebase/auth';
 import { useAuth } from '../context/AuthContext';
 import { auth, isFirebaseConfigured } from '../config/firebase';
 import { TotpMfaPanel } from '../components/TotpMfaPanel';
-import { Lock, Mail, ArrowRight, AlertCircle, CheckCircle2, ShieldCheck, Building2, Store } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { LoadingButton } from '@/components/ui/loading-button';
+import { AlertCircle, CheckCircle2 } from 'lucide-react';
 
 const FIREBASE_ERROR_MESSAGES: Record<string, string> = {
   'auth/invalid-credential':
@@ -40,7 +43,6 @@ export const LoginPage: React.FC = () => {
   const [resetSuccess, setResetSuccess] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [resetLoading, setResetLoading] = useState(false);
-  const [logoError, setLogoError] = useState(false);
 
   const { user, mfaRequired, needsOnboarding, loginWithEmail, loginWithGoogle, completeOnboarding } = useAuth();
   const navigate = useNavigate();
@@ -120,194 +122,192 @@ export const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#18181B] flex flex-col justify-center py-12 sm:px-6 lg:px-8">
-      <div className="sm:mx-auto sm:w-full sm:max-w-md">
-        <div className="flex justify-center">
-          {!logoError ? (
+    <div className="grid min-h-svh lg:grid-cols-2 bg-white text-[#18181B]">
+      <div className="flex flex-col gap-4 p-6 md:p-10">
+        <div className="flex justify-center gap-2 md:justify-start">
+          <Link to="/" className="flex items-center gap-2 font-medium">
             <img
-              src="/logo.png"
+              src="/chryspar-wordmark.png"
               alt="Chryspar"
-              onError={() => setLogoError(true)}
-              className="w-14 h-14 rounded-xl object-contain border border-[#27272A]"
+              className="h-7 w-auto object-contain brightness-0"
             />
-          ) : (
-            <div className="w-14 h-14 rounded-xl bg-[#15803D] flex items-center justify-center text-white font-bold text-2xl">
-              C
-            </div>
-          )}
+          </Link>
         </div>
-        <h2 className="mt-4 text-center text-3xl font-bold tracking-tight text-white">
-          Chryspar Back-Office
-        </h2>
-        <p className="mt-2 text-center text-sm text-[#A1A1AA]">
-          Masuk ke portal manajemen kasir dan inventaris toko Anda
-        </p>
-      </div>
 
-      <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
-        <div className="bg-white py-8 px-6 rounded-xl sm:px-10 border border-[#E5E7EB]">
-          {error && (
-            <div className="mb-5 p-3.5 rounded-xl bg-[#FEF2F2] border border-[#FECACA] flex items-start space-x-3 text-[#B91C1C] text-sm">
-              <AlertCircle className="w-5 h-5 flex-shrink-0 mt-0.5" />
-              <span>{error}</span>
-            </div>
-          )}
-
-          {resetSuccess && (
-            <div className="mb-5 p-3.5 rounded-xl bg-[#F0FDF4] border border-[#BBF7D0] flex items-start space-x-3 text-[#15803D] text-sm">
-              <CheckCircle2 className="w-5 h-5 flex-shrink-0 mt-0.5" />
-              <span>{resetSuccess}</span>
-            </div>
-          )}
-
-          {needsOnboarding ? (
-            <form className="space-y-4" onSubmit={handleCompleteOnboarding}>
-              <div className="p-3 rounded-xl bg-[#F0FDF4] border border-[#BBF7D0] text-xs text-[#15803D]">
-                Akun Google Anda terautentikasi. Lengkapi identitas bisnis untuk menyelesaikan onboarding.
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-[#18181B]">Nama Perusahaan *</label>
-                <div className="mt-1 relative rounded-xl">
-                  <Building2 className="h-4 w-4 absolute left-3 top-3 text-[#71717A]" />
-                  <input
-                    type="text"
-                    required
-                    value={companyName}
-                    onChange={(e) => setCompanyName(e.target.value)}
-                    placeholder="Kopi Nusantara Group"
-                    className="block w-full pl-9 pr-3 py-2 border border-[#E5E7EB] rounded-xl text-sm text-[#18181B] focus:outline-none focus:ring-2 focus:ring-[#18181B]"
-                  />
+        <div className="flex flex-1 items-center justify-center">
+          <div className={`w-full ${mfaRequired ? 'max-w-sm' : 'max-w-xs'}`}>
+            <div className="flex flex-col gap-6">
+              {!needsOnboarding && !mfaRequired && (
+                <div className="flex flex-col items-center gap-2 text-center">
+                  <h1 className="text-2xl font-bold tracking-tight text-[#18181B]">
+                    Masuk ke akun Anda
+                  </h1>
+                  <p className="text-balance text-sm text-[#71717A]">
+                    Masukkan email dan password Anda untuk masuk
+                  </p>
                 </div>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-[#18181B]">Nama Gerai Utama</label>
-                <div className="mt-1 relative rounded-xl">
-                  <Store className="h-4 w-4 absolute left-3 top-3 text-[#71717A]" />
-                  <input
-                    type="text"
-                    value={storeName}
-                    onChange={(e) => setStoreName(e.target.value)}
-                    placeholder="Toko Utama"
-                    className="block w-full pl-9 pr-3 py-2 border border-[#E5E7EB] rounded-xl text-sm text-[#18181B] focus:outline-none focus:ring-2 focus:ring-[#18181B]"
-                  />
+              )}
+
+              {error && (
+                <div className="p-3 rounded-lg bg-[#FEF2F2] border border-[#FECACA] flex items-start gap-2.5 text-[#B91C1C] text-xs">
+                  <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
+                  <span>{error}</span>
                 </div>
-              </div>
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full py-2.5 px-4 rounded-xl text-sm font-semibold text-white bg-[#18181B] hover:bg-[#27272A] disabled:opacity-50 transition-colors"
-              >
-                {loading ? 'Menyimpan...' : 'Simpan & Lanjut ke MFA'}
-              </button>
-            </form>
-          ) : mfaRequired ? (
-            <TotpMfaPanel
-              mfaAlreadyEnabled={Boolean(user?.mfa_enabled)}
-              onVerified={() => navigate('/')}
-            />
-          ) : (
-            <>
-              <form className="space-y-5" onSubmit={handleSubmit}>
-                <div>
-                  <label className="block text-sm font-medium text-[#18181B]">Email Pemilik / Manager</label>
-                  <div className="mt-1.5 relative rounded-xl">
-                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#71717A]">
-                      <Mail className="h-5 w-5" />
-                    </div>
-                    <input
-                      type="email"
+              )}
+
+              {resetSuccess && (
+                <div className="p-3 rounded-lg bg-[#F0FDF4] border border-[#BBF7D0] flex items-start gap-2.5 text-[#15803D] text-xs">
+                  <CheckCircle2 className="w-4 h-4 flex-shrink-0 mt-0.5" />
+                  <span>{resetSuccess}</span>
+                </div>
+              )}
+
+              {needsOnboarding ? (
+                <form className="grid gap-5" onSubmit={handleCompleteOnboarding}>
+                  <div className="flex flex-col items-center gap-1.5 text-center">
+                    <h1 className="text-2xl font-bold tracking-tight text-[#18181B]">
+                      Lengkapi profil usaha
+                    </h1>
+                    <p className="text-sm text-[#71717A]">
+                      Akun Google Anda terautentikasi. Isi identitas bisnis Anda.
+                    </p>
+                  </div>
+                  <div className="grid gap-2">
+                    <label htmlFor="companyName" className="text-sm font-medium text-[#18181B]">
+                      Nama Perusahaan *
+                    </label>
+                    <Input
+                      id="companyName"
+                      type="text"
                       required
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="owner@tokoanda.com"
-                      className="block w-full pl-10 pr-3 py-2.5 border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B] text-sm text-[#18181B]"
+                      value={companyName}
+                      onChange={(e) => setCompanyName(e.target.value)}
+                      placeholder="Kopi Nusantara Group"
                     />
                   </div>
-                </div>
-
-                <div>
-                  <div className="flex items-center justify-between">
-                    <label className="block text-sm font-medium text-[#18181B]">Password</label>
-                    {isFirebaseConfigured && (
-                      <button
-                        type="button"
-                        onClick={handleForgotPassword}
-                        disabled={resetLoading || loading}
-                        className="text-xs font-medium text-[#15803D] hover:underline disabled:opacity-50"
-                      >
-                        {resetLoading ? 'Mengirim...' : 'Lupa password?'}
-                      </button>
-                    )}
-                  </div>
-                  <div className="mt-1.5 relative rounded-xl">
-                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#71717A]">
-                      <Lock className="h-5 w-5" />
-                    </div>
-                    <input
-                      type="password"
-                      required
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="••••••••"
-                      className="block w-full pl-10 pr-3 py-2.5 border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B] text-sm text-[#18181B]"
+                  <div className="grid gap-2">
+                    <label htmlFor="storeName" className="text-sm font-medium text-[#18181B]">
+                      Nama Gerai Utama
+                    </label>
+                    <Input
+                      id="storeName"
+                      type="text"
+                      value={storeName}
+                      onChange={(e) => setStoreName(e.target.value)}
+                      placeholder="Toko Utama"
                     />
                   </div>
+                  <LoadingButton type="submit" loading={loading} className="w-full">
+                    Simpan &amp; Lanjut ke MFA
+                  </LoadingButton>
+                </form>
+              ) : mfaRequired ? (
+                <TotpMfaPanel
+                  mfaAlreadyEnabled={Boolean(user?.mfa_enabled)}
+                  onVerified={() => navigate('/')}
+                />
+              ) : (
+                <div className="grid gap-6">
+                  <form className="grid gap-5" onSubmit={handleSubmit}>
+                    <div className="grid gap-2">
+                      <label htmlFor="email" className="text-sm font-medium text-[#18181B]">
+                        Email
+                      </label>
+                      <Input
+                        id="email"
+                        type="email"
+                        required
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="owner@tokoanda.com"
+                      />
+                    </div>
+
+                    <div className="grid gap-2">
+                      <div className="flex items-center">
+                        <label htmlFor="password" className="text-sm font-medium text-[#18181B]">
+                          Password
+                        </label>
+                        {isFirebaseConfigured && (
+                          <button
+                            type="button"
+                            onClick={handleForgotPassword}
+                            disabled={resetLoading || loading}
+                            className="ml-auto text-sm text-[#52525B] underline-offset-4 hover:text-[#18181B] hover:underline disabled:opacity-50"
+                          >
+                            {resetLoading ? 'Mengirim...' : 'Lupa password?'}
+                          </button>
+                        )}
+                      </div>
+                      <Input
+                        id="password"
+                        type="password"
+                        required
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="••••••••"
+                      />
+                    </div>
+
+                    <LoadingButton type="submit" loading={loading} className="w-full">
+                      Masuk
+                    </LoadingButton>
+                  </form>
+
+                  <div className="relative text-center text-sm after:absolute after:inset-0 after:top-1/2 after:z-0 after:flex after:items-center after:border-t after:border-[#E5E7EB]">
+                    <span className="relative z-10 bg-white px-2 text-[#71717A]">
+                      Atau lanjutkan dengan
+                    </span>
+                  </div>
+
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={handleGoogleLogin}
+                    disabled={loading}
+                    className="w-full"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" className="w-4 h-4 mr-2">
+                      <path
+                        d="M12.48 10.92v3.28h7.84c-.24 1.84-.853 3.187-1.787 4.133-1.147 1.147-2.933 2.4-6.053 2.4-4.827 0-8.6-3.893-8.6-8.72s3.773-8.72 8.6-8.72c2.6 0 4.507 1.027 5.907 2.347l2.307-2.307C18.747 1.44 16.133 0 12.48 0 5.867 0 .307 5.387.307 12s5.56 12 12.173 12c3.573 0 6.267-1.173 8.373-3.36 2.16-2.16 2.84-5.213 2.84-7.667 0-.76-.053-1.467-.173-2.053H12.48z"
+                        fill="currentColor"
+                      />
+                    </svg>
+                    Masuk dengan Google
+                  </Button>
                 </div>
+              )}
 
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="w-full flex justify-center items-center py-2.5 px-4 border border-transparent rounded-xl text-sm font-semibold text-white bg-[#18181B] hover:bg-[#27272A] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#18181B] disabled:opacity-50 transition-colors"
-                >
-                  {loading ? (
-                    <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                  ) : (
-                    <>
-                      <span>Masuk ke Dashboard</span>
-                      <ArrowRight className="ml-2 w-4 h-4" />
-                    </>
-                  )}
-                </button>
-              </form>
-
-              <div className="mt-4">
-                <button
-                  type="button"
-                  onClick={handleGoogleLogin}
-                  disabled={loading}
-                  className="w-full flex justify-center items-center py-2.5 px-4 border border-[#E5E7EB] rounded-xl text-sm font-semibold text-[#18181B] bg-white hover:bg-[#F9FAFB] disabled:opacity-50 transition-colors"
-                >
-                  <span>Masuk dengan Google</span>
-                </button>
+              <div className="text-center text-sm text-[#71717A] space-y-3">
+                <p>
+                  Belum punya akun?{' '}
+                  <Link to="/register" className="text-[#18181B] underline underline-offset-4 font-medium">
+                    Daftar
+                  </Link>
+                </p>
+                <p className="text-xs leading-relaxed">
+                  Dengan melanjutkan, Anda menyetujui{' '}
+                  <Link to="/terms" className="underline underline-offset-4 hover:text-[#18181B]">
+                    Syarat &amp; Ketentuan
+                  </Link>{' '}
+                  dan{' '}
+                  <Link to="/privacy" className="underline underline-offset-4 hover:text-[#18181B]">
+                    Kebijakan Privasi
+                  </Link>
+                  .
+                </p>
               </div>
-            </>
-          )}
-
-          <div className="mt-6 pt-5 border-t border-[#E5E7EB] text-center space-y-3">
-            <p className="text-xs text-[#71717A] leading-relaxed">
-              Dengan melanjutkan, Anda menyetujui{' '}
-              <Link to="/terms" className="font-medium text-[#15803D] hover:underline">
-                Syarat &amp; Ketentuan
-              </Link>{' '}
-              dan{' '}
-              <Link to="/privacy" className="font-medium text-[#15803D] hover:underline">
-                Kebijakan Privasi
-              </Link>{' '}
-              Chryspar.
-            </p>
-            <p className="text-sm text-[#71717A]">
-              Belum memiliki akun bisnis?{' '}
-              <Link to="/register" className="font-semibold text-[#15803D] hover:underline">
-                Daftar sekarang
-              </Link>
-            </p>
+            </div>
           </div>
         </div>
+      </div>
 
-        <div className="mt-6 flex items-center justify-center space-x-2 text-xs text-[#A1A1AA]">
-          <ShieldCheck className="w-4 h-4 text-[#4ADE80]" />
-          <span>Autentikasi terenkripsi &amp; verifikasi dua langkah</span>
-        </div>
+      <div className="relative hidden bg-[#F4F4F5] lg:flex lg:items-center lg:justify-center border-l border-[#E5E7EB]">
+        <img
+          src="/logo.png"
+          alt="Chryspar"
+          className="w-48 h-48 object-contain dark:brightness-[0.2] dark:grayscale"
+        />
       </div>
     </div>
   );
