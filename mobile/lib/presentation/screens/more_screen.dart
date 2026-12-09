@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/auth/roles.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/local/database.dart';
 import '../providers/app_providers.dart';
@@ -21,7 +22,7 @@ class MoreScreen extends ConsumerWidget {
     final cashier = ref.watch(cashierProvider);
     final identity = ref.watch(terminalIdentityProvider);
     final db = ref.watch(databaseProvider);
-    final isManager = ['OWNER', 'MANAGER'].contains((cashier.role ?? '').toUpperCase());
+    final isManager = isManagerRole(cashier.role);
 
     return StreamBuilder<List<SyncOutboxData>>(
       stream: (db.select(db.syncOutbox)..where((tbl) => tbl.status.equals('PENDING'))).watch(),
@@ -129,12 +130,12 @@ class MoreScreen extends ConsumerWidget {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 20),
-                    Text('Back-Office', style: AppTheme.sectionTitle),
-                    const SizedBox(height: 10),
-                    ListCard(
-                      children: [
-                        if (isManager)
+                    if (isManager) ...[
+                      const SizedBox(height: 20),
+                      Text('Back-Office', style: AppTheme.sectionTitle),
+                      const SizedBox(height: 10),
+                      ListCard(
+                        children: [
                           _MenuRow(
                             icon: Icons.bar_chart_outlined,
                             label: 'Owner Dashboard',
@@ -142,20 +143,28 @@ class MoreScreen extends ConsumerWidget {
                               MaterialPageRoute(builder: (_) => const OwnerAnalyticsScreen()),
                             ),
                           ),
-                        _MenuRow(
-                          icon: Icons.qr_code_scanner_outlined,
-                          label: 'Pasang Ulang Perangkat',
-                          onTap: () => Navigator.of(context).push(
-                            MaterialPageRoute(builder: (_) => const PairDeviceScreen()),
+                          _MenuRow(
+                            icon: Icons.qr_code_scanner_outlined,
+                            label: 'Pasang Ulang Perangkat',
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute(builder: (_) => const PairDeviceScreen()),
+                            ),
                           ),
-                        ),
-                        _MenuRow(
-                          icon: Icons.devices_other_outlined,
-                          label: 'Perangkat & Outlet',
-                          onTap: () => Navigator.of(context).push(
-                            MaterialPageRoute(builder: (_) => const DeviceScreen()),
+                          _MenuRow(
+                            icon: Icons.devices_other_outlined,
+                            label: 'Perangkat & Outlet',
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute(builder: (_) => const DeviceScreen()),
+                            ),
                           ),
-                        ),
+                        ],
+                      ),
+                    ],
+                    const SizedBox(height: 20),
+                    Text('Sesi', style: AppTheme.sectionTitle),
+                    const SizedBox(height: 10),
+                    ListCard(
+                      children: [
                         _MenuRow(
                           icon: Icons.lock_outline,
                           label: 'Lock Screen',

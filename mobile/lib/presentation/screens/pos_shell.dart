@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/auth/roles.dart';
 import '../../core/theme/app_theme.dart';
 import '../providers/app_providers.dart';
 import 'basket_screen.dart';
@@ -7,9 +8,11 @@ import 'history_screen.dart';
 import 'home_dashboard_screen.dart';
 import 'inventory_screen.dart';
 import 'more_screen.dart';
+import 'owner_analytics_screen.dart';
 import 'pos_catalog_screen.dart';
 
 /// Portrait POS shell: Home / History / Inventory / More with a docked basket FAB.
+/// Owners and managers get an extra Back-Office destination before More.
 class PosShell extends ConsumerStatefulWidget {
   const PosShell({super.key});
 
@@ -18,13 +21,12 @@ class PosShell extends ConsumerStatefulWidget {
 }
 
 class _PosShellState extends ConsumerState<PosShell> {
-  static const int _catalogIndex = 4;
   int _index = 0;
 
-  void _openBasket() {
+  void _openBasket(int catalogIndex) {
     final cart = ref.read(cartProvider);
     if (cart.isEmpty) {
-      setState(() => _index = _catalogIndex);
+      setState(() => _index = catalogIndex);
       return;
     }
     Navigator.of(context).push(
@@ -35,6 +37,9 @@ class _PosShellState extends ConsumerState<PosShell> {
   @override
   Widget build(BuildContext context) {
     final cartCount = ref.watch(cartProvider).length;
+    final isManager = isManagerRole(ref.watch(cashierProvider).role);
+    final catalogIndex = isManager ? 5 : 4;
+    final moreIndex = isManager ? 4 : 3;
     final pages = [
       HomeDashboardScreen(
         onOpenInventory: () => setState(() => _index = 2),
@@ -42,6 +47,7 @@ class _PosShellState extends ConsumerState<PosShell> {
       ),
       const HistoryScreen(),
       const InventoryScreen(),
+      if (isManager) const OwnerAnalyticsScreen(),
       const MoreScreen(),
       const PosCatalogScreen(),
     ];
@@ -72,7 +78,14 @@ class _PosShellState extends ConsumerState<PosShell> {
                       _NavItem(icon: Icons.receipt_long_outlined, label: 'History', selected: _index == 1, onTap: () => setState(() => _index = 1)),
                       const SizedBox(width: 76),
                       _NavItem(icon: Icons.inventory_2_outlined, label: 'Inventory', selected: _index == 2, onTap: () => setState(() => _index = 2)),
-                      _NavItem(icon: Icons.more_horiz, label: 'More', selected: _index == 3, onTap: () => setState(() => _index = 3)),
+                      if (isManager)
+                        _NavItem(
+                          icon: Icons.bar_chart_outlined,
+                          label: 'Reports',
+                          selected: _index == 3,
+                          onTap: () => setState(() => _index = 3),
+                        ),
+                      _NavItem(icon: Icons.more_horiz, label: 'More', selected: _index == moreIndex, onTap: () => setState(() => _index = moreIndex)),
                     ],
                   ),
                 ),
@@ -80,7 +93,7 @@ class _PosShellState extends ConsumerState<PosShell> {
               Positioned(
                 top: -14,
                 child: GestureDetector(
-                  onTap: _openBasket,
+                  onTap: () => _openBasket(catalogIndex),
                   child: Stack(
                     clipBehavior: Clip.none,
                     children: [

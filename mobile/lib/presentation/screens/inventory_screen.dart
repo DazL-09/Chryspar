@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/auth/roles.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/local/database.dart';
 import '../providers/app_providers.dart';
@@ -139,8 +140,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
   Widget build(BuildContext context) {
     final db = ref.watch(databaseProvider);
     final outletLabel = ref.watch(terminalIdentityProvider).outletLabel;
-    final cashierRole = (ref.watch(cashierProvider).role ?? 'CASHIER').toUpperCase();
-    final isManager = cashierRole == 'OWNER' || cashierRole == 'MANAGER';
+    final isManager = isManagerRole(ref.watch(cashierProvider).role);
 
     return StreamBuilder<List<LocalProduct>>(
       stream: (db.select(db.localProducts)..where((tbl) => tbl.isActive.equals(true))).watch(),
