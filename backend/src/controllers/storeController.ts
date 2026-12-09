@@ -54,6 +54,43 @@ export async function createStore(req: Request, res: Response): Promise<void> {
   }
 }
 
+export async function updateStore(req: Request, res: Response): Promise<void> {
+  const companyId = req.user!.companyId;
+  const { storeId } = req.params;
+  const { name, address, phone } = req.body;
+
+  if (!name || String(name).trim() === '') {
+    res.status(400).json({ success: false, message: 'Nama toko/outlet wajib diisi' });
+    return;
+  }
+
+  try {
+    const result = await pool.query(
+      `UPDATE stores
+       SET name = $1,
+           address = $2,
+           phone = $3
+       WHERE id = $4 AND company_id = $5
+       RETURNING id, name, address, phone, is_default, created_at`,
+      [String(name).trim(), address ? String(address).trim() : null, phone ? String(phone).trim() : null, storeId, companyId]
+    );
+
+    if (result.rows.length === 0) {
+      res.status(404).json({ success: false, message: 'Cabang toko tidak ditemukan' });
+      return;
+    }
+
+    res.json({
+      success: true,
+      message: 'Data cabang toko berhasil diperbarui',
+      data: result.rows[0],
+    });
+  } catch (error: any) {
+    console.error('[StoreController.updateStore] Error:', error);
+    res.status(500).json({ success: false, message: 'Terjadi kesalahan internal server.' });
+  }
+}
+
 /**
  * GET /api/v1/stores/:storeId/staff
  * Returns active Store Cashiers with Argon2id pin_hash for offline POS quick-switch.
