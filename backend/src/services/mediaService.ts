@@ -92,6 +92,11 @@ export async function uploadMedia(input: UploadMediaInput): Promise<UploadMediaR
   const supabaseServiceRoleKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || config.supabaseServiceRoleKey || '').trim();
 
   if (supabaseUrl && supabaseServiceRoleKey) {
+    if (!/^https?:\/\//i.test(supabaseUrl)) {
+      throw new MediaStorageError(
+        'SUPABASE_URL harus berupa URL HTTPS (contoh: https://xxx.supabase.co), bukan connection string postgresql://.'
+      );
+    }
     const baseUrl = supabaseUrl.replace(/\/$/, '');
     const uploadUrl = `${baseUrl}/storage/v1/object/${bucket}/${objectPath}`;
     let uploadResp: globalThis.Response;
@@ -104,12 +109,13 @@ export async function uploadMedia(input: UploadMediaInput): Promise<UploadMediaR
           'Content-Type': mime,
           'x-upsert': 'true',
         },
-        body: buffer,
+        body: new Uint8Array(buffer),
       });
     } catch (err: any) {
-      console.error('[MediaService] Supabase Storage network error:', err);
+      const detail = err?.cause?.code || err?.code || err?.message || 'network_error';
+      console.error('[MediaService] Supabase Storage network error:', detail, err);
       throw new MediaStorageError(
-        'Gagal menghubungi Supabase Storage. Periksa koneksi dan konfigurasi SUPABASE_URL.'
+        `Gagal menghubungi Supabase Storage (${detail}). Periksa SUPABASE_URL dan Redeploy Vercel.`
       );
     }
 
