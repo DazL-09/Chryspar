@@ -44,7 +44,7 @@ interface DashboardData {
 }
 
 export const DashboardPage: React.FC = () => {
-  const { company, store } = useAuth();
+  const { store } = useAuth();
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -96,9 +96,6 @@ export const DashboardPage: React.FC = () => {
       {/* Banner */}
       <div className="bg-[#18181B] rounded-xl border border-[#27272A] p-6 text-white flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div>
-          <Badge className="mb-2 bg-[#27272A] text-[#4ADE80] border-[#3F3F46]">
-            Tenant: {company?.name}
-          </Badge>
           <h1 className="text-2xl font-bold tracking-tight">Ringkasan Operasional</h1>
           <p className="text-[#A1A1AA] text-sm mt-1">
             Gerai aktif: {store?.name || 'Toko Utama'}
