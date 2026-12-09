@@ -108,11 +108,23 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Atur PIN Pertama Kali (Kasir Baru)'), findsOneWidget);
-    expect(find.text('TAMBAH / DAFTAR KASIR'), findsOneWidget);
     await tester.tap(find.text('Atur PIN Pertama Kali (Kasir Baru)'));
     await tester.pumpAndSettle();
 
     expect(find.byType(SetupPinScreen), findsOneWidget);
+    expect(find.text('Buat PIN 6-Digit'), findsOneWidget);
+
+    for (final d in ['1', '2', '3', '4', '5', '6']) {
+      await tester.tap(find.text(d));
+    }
+    await tester.pumpAndSettle();
+    expect(find.text('Konfirmasi PIN 6-Digit'), findsOneWidget);
+
+    for (final d in ['1', '1', '1', '1', '1', '1']) {
+      await tester.tap(find.text(d));
+    }
+    await tester.pumpAndSettle();
+    expect(find.text('Konfirmasi PIN tidak cocok. Ulangi konfirmasi PIN.'), findsOneWidget);
   });
 
   testWidgets('[T-AUTH-UI-10] SetupModeScreen Team option opens Cashier SignInScreen and SignUpScreen', (tester) async {
@@ -191,10 +203,11 @@ void main() {
     expect(find.text('Format email tidak valid.'), findsOneWidget);
   });
 
-  testWidgets('[T-AUTH-UI-15] PinLockScreen shows Account Setting instead of Pairing Ulang Perangkat', (tester) async {
+  testWidgets('[T-AUTH-UI-15] PinLockScreen top-left Account icon opens AccountScreen with Tambah Kasir and full storage Log Out', (tester) async {
     final db = AppDatabase(NativeDatabase.memory());
     final security = PinSecurityService(inMemory: <String, String>{});
     await security.saveAppMode(PinSecurityService.modeTeam);
+    await security.saveDeviceToken('chrdev_test_token');
     await security.saveStoreInfo({
       'id': 'store-dago',
       'name': 'Outlet Dago',
@@ -219,15 +232,28 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('PAIRING ULANG PERANGKAT'), findsNothing);
+    expect(find.text('ACCOUNT SETTING'), findsNothing);
     expect(find.byIcon(Icons.qr_code_scanner_outlined), findsNothing);
     expect(find.byIcon(Icons.account_circle_outlined), findsOneWidget);
-    expect(find.text('ACCOUNT SETTING'), findsOneWidget);
+    expect(find.text('Forgot PIN? Contact Manager'), findsOneWidget);
 
-    await tester.tap(find.text('ACCOUNT SETTING'));
+    await tester.tap(find.byIcon(Icons.account_circle_outlined));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
     expect(find.byType(AccountScreen), findsOneWidget);
+    expect(find.text('Tambah / Daftar Kasir'), findsOneWidget);
+
+    final logOutBtn = find.text('Log Out');
+    await tester.ensureVisible(logOutBtn);
+    await tester.tap(logOutBtn);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.byType(SetupModeScreen), findsOneWidget);
+    expect(await security.getDeviceToken(), isNull);
+    expect(await security.getStoreInfo(), isNull);
+    expect(await security.getAppMode(), isNull);
 
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(milliseconds: 10));

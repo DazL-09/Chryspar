@@ -11,7 +11,6 @@ import '../widgets/auth_ui.dart';
 import 'account_screen.dart';
 import 'pos_shell.dart';
 import 'setup_pin_screen.dart';
-import 'sign_in_screen.dart';
 
 class PinLockScreen extends ConsumerStatefulWidget {
   const PinLockScreen({super.key});
@@ -460,33 +459,6 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
                 padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
                 child: Column(
                   children: [
-                    Text(
-                      'Forgot PIN? Contact Manager',
-                      style: AppTheme.meta.copyWith(color: AppTheme.inkMuted),
-                    ),
-                    TextButton(
-                      onPressed: _openAccountSettings,
-                      child: Text(
-                        'ACCOUNT SETTING',
-                        style: AppTheme.label.copyWith(
-                          color: AppTheme.ink,
-                          decoration: TextDecoration.underline,
-                        ),
-                      ),
-                    ),
-                    if (identity.isTeam)
-                      TextButton(
-                        onPressed: () => Navigator.of(context).push(
-                          MaterialPageRoute(builder: (_) => const SignInScreen()),
-                        ),
-                        child: Text(
-                          'TAMBAH / DAFTAR KASIR',
-                          style: AppTheme.label.copyWith(
-                            color: AppTheme.inkMuted,
-                            decoration: TextDecoration.underline,
-                          ),
-                        ),
-                      ),
                     if (_cashiers.isEmpty && identity.isTeam) ...[
                       const SizedBox(height: 12),
                       Container(
@@ -558,6 +530,11 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
                     ],
                     const SizedBox(height: 20),
                     _buildKeypad(),
+                    const SizedBox(height: 20),
+                    Text(
+                      'Forgot PIN? Contact Manager',
+                      style: AppTheme.meta.copyWith(color: AppTheme.inkMuted),
+                    ),
                   ],
                 ),
               ),

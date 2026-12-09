@@ -7,8 +7,8 @@ import '../providers/app_providers.dart';
 import '../widgets/app_ui.dart';
 import '../widgets/auth_ui.dart';
 import 'pair_device_screen.dart';
-import 'pin_lock_screen.dart';
 import 'setup_mode_screen.dart';
+import 'sign_in_screen.dart';
 
 /// Account & terminal status screen matching Figma node 472:933.
 class AccountScreen extends ConsumerWidget {
@@ -178,7 +178,14 @@ class AccountScreen extends ConsumerWidget {
                                 const SizedBox(height: 16),
                                 ListCard(
                                   children: [
-                                    if (!identity.isSolo)
+                                    if (!identity.isSolo) ...[
+                                      _actionRow(
+                                        icon: Icons.person_add_outlined,
+                                        label: 'Tambah / Daftar Kasir',
+                                        onTap: () => Navigator.of(context).push(
+                                          smoothRoute(const SignInScreen()),
+                                        ),
+                                      ),
                                       _actionRow(
                                         icon: Icons.qr_code_scanner_outlined,
                                         label: 'Pasang Ulang Perangkat',
@@ -186,6 +193,7 @@ class AccountScreen extends ConsumerWidget {
                                           smoothRoute(const PairDeviceScreen()),
                                         ),
                                       ),
+                                    ],
                                     _actionRow(
                                       icon: Icons.swap_horiz,
                                       label: 'Ganti Mode Setup (Solo / Tim)',
@@ -201,10 +209,16 @@ class AccountScreen extends ConsumerWidget {
                                 ),
                                 const SizedBox(height: 10),
                                 OutlinedButton.icon(
-                                  onPressed: () {
+                                  onPressed: () async {
+                                    await security.clearTerminalData();
+                                    await db.clearLocalSessionData();
                                     ref.read(cashierProvider.notifier).logout();
+                                    await ref
+                                        .read(terminalIdentityProvider.notifier)
+                                        .refresh();
+                                    if (!context.mounted) return;
                                     Navigator.of(context).pushAndRemoveUntil(
-                                      smoothRoute(const PinLockScreen()),
+                                      smoothRoute(const SetupModeScreen()),
                                       (route) => false,
                                     );
                                   },
