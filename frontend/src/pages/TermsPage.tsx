@@ -39,81 +39,81 @@ export const TermsPage: React.FC = () => {
           <div className="border-b border-slate-100 pb-6">
             <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold mb-3">
               <FileText className="w-3.5 h-3.5" />
-              <span>Ketentuan Layanan SaaS POS</span>
+              <span>Ketentuan Layanan</span>
             </div>
             <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900">
               Syarat &amp; Ketentuan Layanan Chryspar
             </h2>
             <p className="mt-2 text-sm text-slate-500">
-              Terakhir diperbarui: Desember 2026 &bull; Berlaku untuk seluruh pengguna Web Back-Office CMS dan Aplikasi POS Mobile Chryspar.
+              Diperbarui Desember 2026 &bull; Berlaku untuk seluruh pengguna Web CMS dan Aplikasi Kasir Chryspar.
             </p>
           </div>
 
           <section className="space-y-2.5">
-            <h3 className="text-lg font-bold text-slate-900">1. Penerimaan Ketentuan</h3>
+            <h3 className="text-lg font-bold text-slate-900">1. Persetujuan</h3>
             <p className="text-sm text-slate-600 leading-relaxed">
-              Dengan mendaftarkan akun bisnis, masuk, atau memasangkan perangkat kasir ke platform Chryspar, Anda menyatakan telah membaca, memahami, dan menyetujui untuk terikat oleh Syarat &amp; Ketentuan ini serta{' '}
+              Saat Anda mendaftar, masuk, atau menghubungkan perangkat kasir ke Chryspar, Anda menyetujui Syarat &amp; Ketentuan ini dan{' '}
               <Link to="/privacy" className="text-emerald-600 font-semibold hover:underline">
                 Kebijakan Privasi Chryspar
               </Link>
-              . Jika Anda menggunakan layanan atas nama badan usaha, Anda menyatakan berwenang mewakili badan usaha tersebut.
+              . Jika Anda mendaftar atas nama perusahaan, Anda memastikan berhak mewakili perusahaan tersebut.
             </p>
           </section>
 
           <section className="space-y-2.5">
-            <h3 className="text-lg font-bold text-slate-900">2. Ruang Lingkup Layanan</h3>
+            <h3 className="text-lg font-bold text-slate-900">2. Layanan Chryspar</h3>
             <p className="text-sm text-slate-600 leading-relaxed">
-              Chryspar menyediakan platform Software-as-a-Service (SaaS) Point of Sale multi-tenant yang terdiri dari portal manajemen Web Back-Office CMS dan aplikasi kasir mobile offline-first untuk pencatatan transaksi, manajemen produk, pengelolaan shift, kontrol staf, serta pelaporan penjualan.
+              Chryspar menyediakan aplikasi kasir mobile dan Web CMS untuk mencatat penjualan, mengelola katalog produk, memantau stok, mengatur shift kasir, dan menyusun laporan usaha.
             </p>
           </section>
 
           <section className="space-y-2.5">
-            <h3 className="text-lg font-bold text-slate-900">3. Akun, Keamanan &amp; Tanggung Jawab Tenant</h3>
+            <h3 className="text-lg font-bold text-slate-900">3. Akun &amp; Keamanan</h3>
             <ul className="list-disc pl-5 space-y-2 text-sm text-slate-600 leading-relaxed">
               <li>
-                Pemilik usaha (Owner) bertanggung jawab penuh atas kerahasiaan kredensial akun, aktivasi TOTP MFA, kode pairing perangkat, serta pengelolaan hak akses staf (Manager dan Cashier).
+                Pemilik usaha menjaga kerahasiaan kata sandi, kode verifikasi dua langkah, kode hubung perangkat, serta hak akses Manager dan Kasir.
               </li>
               <li>
-                Setiap staf wajib menjaga kerahasiaan PIN kasir masing-masing. Seluruh aktivitas yang terjadi melalui perangkat yang telah dipasangkan dianggap sebagai tindakan sah dari tenant terkait.
+                Setiap staf menjaga kerahasiaan PIN kasir masing-masing. Kami mencatat seluruh aktivitas dari perangkat yang terhubung sebagai tindakan resmi usaha Anda.
               </li>
               <li>
-                Anda wajib segera mencabut akses perangkat atau mengubah kredensial apabila terjadi kehilangan perangkat atau dugaan akses tidak sah.
+                Segera hapus akses perangkat atau ubah kata sandi bila perangkat hilang atau muncul dugaan akses tidak sah.
               </li>
             </ul>
           </section>
 
           <section className="space-y-2.5">
-            <h3 className="text-lg font-bold text-slate-900">4. Penggunaan yang Diperbolehkan</h3>
+            <h3 className="text-lg font-bold text-slate-900">4. Batasan Penggunaan</h3>
             <p className="text-sm text-slate-600 leading-relaxed">
-              Layanan Chryspar hanya boleh digunakan untuk operasional bisnis ritel/F&amp;B/usaha yang sah secara hukum. Pengguna dilarang keras melakukan rekayasa balik (reverse engineering), mencoba menembus isolasi antar-tenant, menyalahgunakan API, atau mengunggah konten yang melanggar hukum.
+              Gunakan Chryspar hanya untuk kegiatan usaha yang sah. Anda dilarang membongkar kode program, mencoba mengakses data usaha lain, menyalahgunakan API, atau mengunggah konten yang melanggar hukum.
             </p>
           </section>
 
           <section className="space-y-2.5">
-            <h3 className="text-lg font-bold text-slate-900">5. Mode Offline &amp; Sinkronisasi Data</h3>
+            <h3 className="text-lg font-bold text-slate-900">5. Mode Offline &amp; Sinkronisasi</h3>
             <p className="text-sm text-slate-600 leading-relaxed">
-              Aplikasi POS mobile mendukung pencatatan transaksi secara offline menggunakan penyimpanan lokal terenkripsi. Pengguna bertanggung jawab memastikan perangkat terhubung kembali ke internet secara berkala agar data shift dan pesanan tersinkronisasi penuh ke server pusat.
+              Aplikasi kasir tetap mencatat transaksi saat koneksi internet terputus. Hubungkan perangkat ke internet secara rutin agar data shift dan pesanan terkirim ke server.
             </p>
           </section>
 
           <section className="space-y-2.5">
-            <h3 className="text-lg font-bold text-slate-900">6. Kekayaan Intelektual</h3>
+            <h3 className="text-lg font-bold text-slate-900">6. Hak Milik</h3>
             <p className="text-sm text-slate-600 leading-relaxed">
-              Seluruh perangkat lunak, antarmuka, merek dagang, logo, dan dokumentasi Chryspar merupakan milik sah Chryspar dan dilindungi oleh hukum hak cipta yang berlaku. Data bisnis, katalog produk, dan catatan transaksi yang Anda masukkan tetap menjadi milik Anda.
+              Perangkat lunak, tampilan, nama, dan logo Chryspar merupakan milik Chryspar. Data usaha, katalog produk, dan riwayat transaksi yang Anda masukkan tetap menjadi milik Anda.
             </p>
           </section>
 
           <section className="space-y-2.5">
-            <h3 className="text-lg font-bold text-slate-900">7. Batasan Tanggung Jawab</h3>
+            <h3 className="text-lg font-bold text-slate-900">7. Tanggung Jawab</h3>
             <p className="text-sm text-slate-600 leading-relaxed">
-              Layanan disediakan sebagaimana adanya (&ldquo;as is&rdquo;). Sepanjang diizinkan oleh hukum yang berlaku, Chryspar tidak bertanggung jawab atas kerugian tidak langsung, kehilangan keuntungan, atau gangguan operasional akibat gangguan jaringan internet pengguna, kerusakan perangkat keras lokal, atau kelalaian menjaga kredensial akun.
+              Chryspar menyediakan layanan sesuai kondisi operasional yang tersedia. Kami tidak menanggung kerugian usaha akibat gangguan internet Anda, kerusakan perangkat lokal, atau kelalaian menjaga akses akun.
             </p>
           </section>
 
           <section className="space-y-2.5">
-            <h3 className="text-lg font-bold text-slate-900">8. Perubahan &amp; Hukum yang Berlaku</h3>
+            <h3 className="text-lg font-bold text-slate-900">8. Perubahan &amp; Hukum</h3>
             <p className="text-sm text-slate-600 leading-relaxed">
-              Chryspar dapat memperbarui Syarat &amp; Ketentuan ini sewaktu-waktu dengan pemberitahuan melalui aplikasi atau portal web. Ketentuan ini diatur dan ditafsirkan berdasarkan hukum Republik Indonesia.
+              Kami dapat memperbarui ketentuan ini dan memberi tahu Anda lewat aplikasi atau Web CMS. Hukum Republik Indonesia mengatur dan menafsirkan ketentuan ini.
             </p>
           </section>
 
