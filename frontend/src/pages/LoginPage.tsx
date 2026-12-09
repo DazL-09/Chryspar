@@ -4,6 +4,7 @@ import { sendPasswordResetEmail } from 'firebase/auth';
 import { useAuth } from '../context/AuthContext';
 import { auth, isFirebaseConfigured } from '../config/firebase';
 import { TotpMfaPanel } from '../components/TotpMfaPanel';
+import { AuthShowcasePanel } from '@/components/AuthShowcasePanel';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { LoadingButton } from '@/components/ui/loading-button';
@@ -43,7 +44,6 @@ export const LoginPage: React.FC = () => {
   const [resetSuccess, setResetSuccess] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [resetLoading, setResetLoading] = useState(false);
-  const [zoomOrigin, setZoomOrigin] = useState('50% 50%');
 
   const { user, mfaRequired, needsOnboarding, loginWithEmail, loginWithGoogle, completeOnboarding } = useAuth();
   const navigate = useNavigate();
@@ -311,23 +311,7 @@ export const LoginPage: React.FC = () => {
         </div>
       </div>
 
-      <div
-        className="relative hidden bg-[#F5F5F5] lg:flex lg:items-center lg:justify-center border-l border-[#E5E7EB] p-6 overflow-hidden group cursor-zoom-in"
-        onMouseMove={(e) => {
-          const rect = e.currentTarget.getBoundingClientRect();
-          const x = ((e.clientX - rect.left) / rect.width) * 100;
-          const y = ((e.clientY - rect.top) / rect.height) * 100;
-          setZoomOrigin(`${x.toFixed(1)}% ${y.toFixed(1)}%`);
-        }}
-        onMouseLeave={() => setZoomOrigin('50% 50%')}
-      >
-        <img
-          src="/login-showcase.webp"
-          alt="Chryspar POS"
-          style={{ transformOrigin: zoomOrigin }}
-          className="max-h-[92vh] max-w-full w-auto h-auto object-contain transition-transform duration-300 ease-out group-hover:scale-[1.85]"
-        />
-      </div>
+      <AuthShowcasePanel />
     </div>
   );
 };
