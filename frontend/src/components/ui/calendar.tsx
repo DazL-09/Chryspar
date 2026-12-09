@@ -29,15 +29,23 @@ function Calendar({ className, classNames, showOutsideDays = true, ...props }: C
         weekdays: 'flex',
         weekday: 'text-[#71717A] rounded-md w-9 font-normal text-[0.8rem]',
         week: 'flex w-full mt-2',
-        day: 'h-9 w-9 text-center text-sm p-0 relative [&:has([aria-selected])]:bg-[#F0FDF4] first:[&:has([aria-selected])]:rounded-l-xl last:[&:has([aria-selected])]:rounded-r-xl focus-within:relative focus-within:z-20',
-        day_button: cn(buttonVariants({ variant: 'ghost' }), 'h-9 w-9 p-0 font-normal'),
-        day_selected:
-          'bg-[#18181B] text-white hover:bg-[#18181B] hover:text-white focus:bg-[#18181B] focus:text-white',
-        day_today: 'bg-[#F4F4F5] text-[#18181B]',
-        day_outside: 'text-[#71717A] opacity-50',
-        day_disabled: 'text-[#71717A] opacity-50',
-        day_range_middle: 'aria-selected:bg-[#F0FDF4] aria-selected:text-[#18181B]',
-        day_hidden: 'invisible',
+        day: 'h-9 w-9 text-center text-sm p-0 relative focus-within:relative focus-within:z-20',
+        day_button: cn(
+          buttonVariants({ variant: 'ghost' }),
+          'h-9 w-9 p-0 font-normal rounded-xl aria-selected:opacity-100'
+        ),
+        selected:
+          '[&>button]:bg-[#18181B] [&>button]:text-white [&>button]:font-semibold [&>button]:hover:bg-[#18181B] [&>button]:hover:text-white',
+        range_start:
+          'bg-[#DCFCE7] rounded-l-xl [&>button]:bg-[#18181B] [&>button]:text-white [&>button]:font-semibold [&>button]:hover:bg-[#18181B]',
+        range_end:
+          'bg-[#DCFCE7] rounded-r-xl [&>button]:bg-[#18181B] [&>button]:text-white [&>button]:font-semibold [&>button]:hover:bg-[#18181B]',
+        range_middle:
+          'bg-[#DCFCE7] rounded-none [&>button]:bg-transparent [&>button]:text-[#15803D] [&>button]:font-medium [&>button]:hover:bg-[#BBF7D0]',
+        today: '[&>button]:border [&>button]:border-[#18181B]/40 [&>button]:font-semibold',
+        outside: 'text-[#71717A] opacity-50',
+        disabled: 'text-[#71717A] opacity-50',
+        hidden: 'invisible',
         ...classNames,
       }}
       components={{

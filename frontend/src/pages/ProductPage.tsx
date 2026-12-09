@@ -1,9 +1,11 @@
-import React, { useState, useEffect } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import React, { useState, useEffect, useMemo } from 'react';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   createColumnHelper,
   flexRender,
   getCoreRowModel,
+  getSortedRowModel,
+  type SortingState,
   useReactTable,
 } from '@tanstack/react-table';
 import { parseAsInteger, parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs';
@@ -98,14 +100,13 @@ export const ProductPage: React.FC = () => {
       filters.stock,
       filters.from,
       filters.to,
-      filters.sort,
       filters.page,
     ],
+    placeholderData: keepPreviousData,
     queryFn: async () => {
       const params: Record<string, string | number> = {
         page: filters.page,
         page_size: PAGE_SIZE,
-        sort: filters.sort,
         stock_status: filters.stock,
       };
       if (filters.q) params.search = filters.q;
@@ -218,10 +219,27 @@ export const ProductPage: React.FC = () => {
     }
   };
 
+  const sorting = useMemo<SortingState>(() => {
+    switch (filters.sort) {
+      case 'name_desc':
+        return [{ id: 'name', desc: true }];
+      case 'price_asc':
+        return [{ id: 'selling_price', desc: false }];
+      case 'price_desc':
+        return [{ id: 'selling_price', desc: true }];
+      case 'stock_asc':
+        return [{ id: 'current_stock', desc: false }];
+      case 'stock_desc':
+        return [{ id: 'current_stock', desc: true }];
+      case 'name_asc':
+      default:
+        return [{ id: 'name', desc: false }];
+    }
+  }, [filters.sort]);
+
   const toggleColumnSort = (ascKey: (typeof SORT_OPTIONS)[number], descKey: (typeof SORT_OPTIONS)[number]) => {
     setFilters({
       sort: filters.sort === ascKey ? descKey : ascKey,
-      page: 1,
     });
   };
 
@@ -364,7 +382,9 @@ export const ProductPage: React.FC = () => {
   const table = useReactTable({
     data: products,
     columns,
+    state: { sorting },
     getCoreRowModel: getCoreRowModel(),
+    getSortedRowModel: getSortedRowModel(),
   });
 
   return (
