@@ -218,6 +218,10 @@ void main() {
 
   testWidgets('[T-AUTH-UI-16] PairDeviceScreen hides device name input and extracts opaque pairing tokens only', (tester) async {
     expect(
+      extractPairingToken('https://chryspar-cms.vercel.app/p/AbCdEfGhIjKlMnOpQrStUvWx'),
+      'AbCdEfGhIjKlMnOpQrStUvWx',
+    );
+    expect(
       extractPairingToken('https://chryspar-cms.vercel.app/pair?code=AbCdEfGhIjKlMnOpQrStUvWx'),
       'AbCdEfGhIjKlMnOpQrStUvWx',
     );

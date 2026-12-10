@@ -126,6 +126,12 @@ String? extractPairingToken(String rawValue) {
   if (uriCode != null && RegExp(r'^[A-Za-z0-9_-]{16,128}$').hasMatch(uriCode)) {
     return uriCode;
   }
+  if (uri != null && uri.pathSegments.isNotEmpty) {
+    final lastSegment = uri.pathSegments.last.trim();
+    if (RegExp(r'^[A-Za-z0-9_-]{16,128}$').hasMatch(lastSegment)) {
+      return lastSegment;
+    }
+  }
   try {
     final decoded = jsonDecode(trimmed);
     if (decoded is Map && decoded['code'] != null) {

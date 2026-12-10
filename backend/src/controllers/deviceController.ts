@@ -46,7 +46,7 @@ export async function createPairingCode(req: Request, res: Response): Promise<vo
     const tokenHash = hashDeviceToken(rawToken);
     const insertRes = await pool.query(
       `INSERT INTO device_pairing_codes (company_id, store_id, code, created_by, expires_at)
-       VALUES ($1, $2, $3, $4, NOW() + INTERVAL '60 minutes')
+       VALUES ($1, $2, $3, $4, NOW() + INTERVAL '5 minutes')
        RETURNING id, company_id, store_id, expires_at, created_at`,
       [companyId, targetStoreId, tokenHash, userId]
     );
@@ -55,7 +55,7 @@ export async function createPairingCode(req: Request, res: Response): Promise<vo
 
     res.status(201).json({
       success: true,
-      message: 'Pairing link berhasil dibuat (berlaku 60 menit).',
+      message: 'Pairing link berhasil dibuat (berlaku 5 menit).',
       data: {
         code: rawToken,
         store_id: row.store_id,

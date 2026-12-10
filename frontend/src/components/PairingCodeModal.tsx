@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { Clock, Copy, Check, Link2, MessageCircle, RefreshCw, AlertCircle, Loader2 } from 'lucide-react';
+import { Clock, Copy, Check, MessageCircle, RefreshCw, AlertCircle, Loader2 } from 'lucide-react';
 import api from '../api/client';
 import {
   Dialog,
@@ -30,6 +30,8 @@ interface PairingCodeModalProps {
   onClose: () => void;
 }
 
+const pairingCache = new Map<string, PairingCodeResponse>();
+
 export const PairingCodeModal: React.FC<PairingCodeModalProps> = ({ store, onClose }) => {
   const [data, setData] = useState<PairingCodeResponse | null>(null);
   const [loading, setLoading] = useState(false);
@@ -37,7 +39,15 @@ export const PairingCodeModal: React.FC<PairingCodeModalProps> = ({ store, onClo
   const [countdownSec, setCountdownSec] = useState(0);
   const [copiedLink, setCopiedLink] = useState(false);
 
-  const fetchPairingCode = useCallback(async (storeId: string) => {
+  const fetchPairingCode = useCallback(async (storeId: string, forceNew = false) => {
+    if (!forceNew) {
+      const cached = pairingCache.get(storeId);
+      if (cached && new Date(cached.expires_at).getTime() > Date.now() + 5000) {
+        setData(cached);
+        setError(null);
+        return;
+      }
+    }
     setLoading(true);
     setError(null);
     try {
@@ -48,6 +58,7 @@ export const PairingCodeModal: React.FC<PairingCodeModalProps> = ({ store, onClo
       if (!res.data?.success || !res.data?.data?.code) {
         throw new Error(res.data?.message || 'Gagal membuat pairing link.');
       }
+      pairingCache.set(storeId, res.data.data);
       setData(res.data.data);
     } catch (err: any) {
       setData(null);
@@ -82,7 +93,7 @@ export const PairingCodeModal: React.FC<PairingCodeModalProps> = ({ store, onClo
     return () => clearInterval(timer);
   }, [data]);
 
-  const pairingLink = data ? `${window.location.origin}/pair?code=${encodeURIComponent(data.code)}` : '';
+  const pairingLink = data ? `${window.location.origin}/p/${encodeURIComponent(data.code)}` : '';
   const whatsappText = data
     ? `Halo, buka link berikut di perangkat kasir ${store?.name ?? ''} untuk menghubungkan ke Chryspar:\n${pairingLink}`
     : '';
@@ -97,7 +108,7 @@ export const PairingCodeModal: React.FC<PairingCodeModalProps> = ({ store, onClo
 
   return (
     <Dialog open={Boolean(store)} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-md overflow-hidden">
         <DialogHeader className="border-b border-[#E5E7EB] pb-3">
           <DialogTitle>Pairing Link Kasir</DialogTitle>
           <DialogDescription>{store?.name}</DialogDescription>
@@ -121,7 +132,7 @@ export const PairingCodeModal: React.FC<PairingCodeModalProps> = ({ store, onClo
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => fetchPairingCode(store.id)}
+                onClick={() => fetchPairingCode(store.id, true)}
               >
                 <RefreshCw className="w-3.5 h-3.5 mr-1.5" />
                 Coba Lagi
@@ -131,7 +142,7 @@ export const PairingCodeModal: React.FC<PairingCodeModalProps> = ({ store, onClo
         )}
 
         {!loading && !error && data && (
-          <div className="flex flex-col items-center space-y-4 py-1">
+          <div className="flex flex-col items-center space-y-4 py-1 min-w-0 w-full">
             <div className="p-3 rounded-xl border border-[#E5E7EB] bg-white">
               <QRCodeSVG value={data.qr_payload || pairingLink} size={176} level="M" />
             </div>
@@ -143,18 +154,8 @@ export const PairingCodeModal: React.FC<PairingCodeModalProps> = ({ store, onClo
                 : 'Link kedaluwarsa'}
             </Badge>
 
-            <div className="w-full space-y-2 pt-1">
-              <label className="block text-[11px] uppercase tracking-wider text-[#71717A] font-semibold">
-                Pairing Link
-              </label>
-              <div className="flex items-center gap-2 p-2.5 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA]">
-                <Link2 className="w-4 h-4 text-[#71717A] flex-shrink-0" />
-                <span className="text-xs text-[#18181B] truncate flex-1 font-mono select-all">
-                  {pairingLink}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2 pt-1">
+            <div className="w-full min-w-0 space-y-2 pt-1">
+              <div className="grid grid-cols-2 gap-2">
                 <Button
                   type="button"
                   variant="outline"
@@ -191,7 +192,7 @@ export const PairingCodeModal: React.FC<PairingCodeModalProps> = ({ store, onClo
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => fetchPairingCode(store.id)}
+                onClick={() => fetchPairingCode(store.id, true)}
                 className="w-full"
               >
                 <RefreshCw className="w-3.5 h-3.5 mr-1.5" />

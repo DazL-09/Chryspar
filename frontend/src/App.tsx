@@ -42,6 +42,7 @@ export const App: React.FC = () => {
               <Route path="/privacy" element={<PrivacyPolicyPage />} />
               <Route path="/terms" element={<TermsPage />} />
               <Route path="/pair" element={<PairRedirectPage />} />
+              <Route path="/p/:token" element={<PairRedirectPage />} />
 
               <Route element={<Layout />}>
                 <Route path="/" element={<DashboardPage />} />

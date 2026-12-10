@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { Suspense, useState } from 'react';
 import { Outlet, Navigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Sidebar } from './Sidebar';
@@ -23,7 +23,9 @@ export const Layout: React.FC = () => {
       <div className="flex-1 flex flex-col min-w-0 overflow-x-hidden">
         <Navbar onOpenMobileMenu={() => setMobileMenuOpen(true)} />
         <main className="flex-1 px-4 py-4 sm:px-6 sm:py-6 md:px-8 w-full min-w-0">
-          <Outlet />
+          <Suspense fallback={<div className="py-16 text-center text-xs text-[#71717A]">Memuat halaman...</div>}>
+            <Outlet />
+          </Suspense>
         </main>
       </div>
     </div>

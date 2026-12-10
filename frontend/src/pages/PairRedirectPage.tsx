@@ -1,12 +1,18 @@
 import React, { useState } from 'react';
-import { useSearchParams, Link } from 'react-router-dom';
+import { useSearchParams, useParams, Navigate, Link } from 'react-router-dom';
 import { Smartphone, Copy, Check, ExternalLink, AlertCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 export const PairRedirectPage: React.FC = () => {
+  const { token: paramToken } = useParams<{ token?: string }>();
   const [searchParams] = useSearchParams();
-  const code = (searchParams.get('code') || '').trim();
+  const isRootTokenRoute = paramToken !== undefined;
+  const code = (paramToken || searchParams.get('code') || '').trim();
   const [copiedLink, setCopiedLink] = useState(false);
+
+  if (isRootTokenRoute && !/^[A-Za-z0-9_-]{24,128}$/.test(code)) {
+    return <Navigate to="/" replace />;
+  }
 
   const deepLink = code ? `chryspar://pair?code=${encodeURIComponent(code)}` : '';
   const currentLink = window.location.href;
