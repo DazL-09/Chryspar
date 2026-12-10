@@ -256,7 +256,7 @@ export const ReportsPage: React.FC = () => {
         </button>
       </div>
 
-      <div className="bg-white p-4 rounded-xl border border-[#E5E7EB] flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs font-semibold text-[#71717A] uppercase tracking-wider mr-1">
             Periode:

@@ -532,80 +532,6 @@ export const ShiftsPage: React.FC = () => {
         </div>
       )}
 
-      <div className="bg-white p-3 sm:p-4 rounded-xl border border-[#E5E7EB] flex items-center justify-between gap-3">
-        <div className="flex md:hidden items-center justify-between w-full gap-2">
-          <span className="text-xs text-[#71717A] tabular-nums">
-            Total shift: <strong className="text-[#18181B]">{pagination.total}</strong>
-          </span>
-          <button
-            type="button"
-            onClick={() => setMobileFiltersOpen(true)}
-            className="inline-flex items-center justify-center gap-1.5 h-10 px-3 border border-[#E5E7EB] rounded-xl text-xs font-semibold text-[#18181B] bg-white hover:bg-[#F9FAFB]"
-          >
-            <SlidersHorizontal className="w-4 h-4" />
-            <span>Filter Shift</span>
-            {(statusFilter || selectedStore || fromDate || toDate) && (
-              <span className="w-2 h-2 rounded-full bg-[#15803D]" />
-            )}
-          </button>
-        </div>
-
-        <div className="hidden md:flex md:flex-wrap lg:flex-nowrap items-center justify-between gap-3 w-full">
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-medium text-[#18181B]">Status:</span>
-              <Select
-                value={statusFilter || 'ALL'}
-                onValueChange={(val) => setStatusFilter(val === 'ALL' ? '' : val)}
-              >
-                <SelectTrigger aria-label="Filter status shift" className="w-44">
-                  <SelectValue placeholder="Semua Status" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="ALL">Semua Status</SelectItem>
-                  <SelectItem value="OPEN">Shift Aktif (OPEN)</SelectItem>
-                  <SelectItem value="CLOSED">Shift Ditutup (CLOSED)</SelectItem>
-                  <SelectItem value="VOIDED">Shift Dibatalkan (VOIDED)</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <Select
-              value={selectedStore || 'ALL'}
-              onValueChange={(val) => setSelectedStore(val === 'ALL' ? '' : val)}
-            >
-              <SelectTrigger aria-label="Filter cabang" className="w-44">
-                <SelectValue placeholder="Semua Cabang" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="ALL">Semua Cabang</SelectItem>
-                {stores.map((st) => (
-                  <SelectItem key={st.id} value={st.id}>
-                    {st.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <input
-              type="date"
-              value={fromDate}
-              onChange={(e) => setFromDate(e.target.value)}
-              aria-label="Dari tanggal"
-              className="text-sm border border-[#E5E7EB] rounded-xl px-3 py-1.5 text-[#18181B] focus:outline-none focus:ring-2 focus:ring-[#18181B] tabular-nums"
-            />
-            <input
-              type="date"
-              value={toDate}
-              onChange={(e) => setToDate(e.target.value)}
-              aria-label="Sampai tanggal"
-              className="text-sm border border-[#E5E7EB] rounded-xl px-3 py-1.5 text-[#18181B] focus:outline-none focus:ring-2 focus:ring-[#18181B] tabular-nums"
-            />
-          </div>
-          <div className="text-xs text-[#71717A] tabular-nums flex-shrink-0">
-            Total shift terdaftar: <span className="font-semibold text-[#18181B]">{pagination.total}</span>
-          </div>
-        </div>
-      </div>
-
       <DataTable
         columns={shiftColumns}
         data={shifts}
@@ -613,6 +539,24 @@ export const ShiftsPage: React.FC = () => {
         skeletonRows={5}
         getRowId={(s) => s.id}
         showColumnToggle
+        toolbar={
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setMobileFiltersOpen(true)}
+              className="inline-flex items-center justify-center gap-1.5 h-9 px-3 border border-[#E5E7EB] rounded-xl text-xs font-semibold text-[#18181B] bg-white hover:bg-[#F9FAFB] flex-shrink-0"
+            >
+              <SlidersHorizontal className="w-4 h-4" />
+              <span>Filter</span>
+              {(statusFilter || selectedStore || fromDate || toDate) && (
+                <span className="w-2 h-2 rounded-full bg-[#15803D]" />
+              )}
+            </button>
+            <span className="text-xs text-[#71717A] tabular-nums">
+              Total: <strong className="text-[#18181B]">{pagination.total}</strong>
+            </span>
+          </div>
+        }
         emptyState={<p className="text-sm text-[#71717A]">Belum ada riwayat shift yang tercatat.</p>}
         pagination={
           pagination.total_pages > 1

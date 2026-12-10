@@ -335,51 +335,6 @@ function formatActionLabel(action: string): string {
         </div>
       )}
 
-      <div className="bg-white p-3 sm:p-4 rounded-xl border border-[#E5E7EB] flex items-center justify-between gap-2 sm:gap-4">
-        <div className="relative flex-1 min-w-0 sm:max-w-sm">
-          <Search className="w-4 h-4 text-[#71717A] absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            placeholder="Cari aksi, entitas, aktor..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-9 pr-3 h-10 md:h-9 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B]"
-          />
-        </div>
-
-        <button
-          type="button"
-          onClick={() => setMobileFiltersOpen(true)}
-          className="md:hidden inline-flex items-center justify-center gap-1.5 h-10 px-3 border border-[#E5E7EB] rounded-xl text-xs font-semibold text-[#18181B] bg-white hover:bg-[#F9FAFB] flex-shrink-0"
-        >
-          <SlidersHorizontal className="w-4 h-4" />
-          <span>Filter</span>
-          {actionFilter && <span className="w-2 h-2 rounded-full bg-[#15803D]" />}
-        </button>
-
-        <div className="hidden md:flex items-center gap-3">
-          <span className="text-xs font-semibold text-[#71717A] uppercase tracking-wider">
-            Filter Aksi:
-          </span>
-          <Select
-            value={actionFilter || 'ALL'}
-            onValueChange={(val) => setActionFilter(val === 'ALL' ? '' : val)}
-          >
-            <SelectTrigger aria-label="Filter aksi" className="w-48">
-              <SelectValue placeholder="Semua Aksi" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="ALL">Semua Aksi</SelectItem>
-              {uniqueActions.map((act) => (
-                <SelectItem key={act} value={act}>
-                  {formatActionLabel(act)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      </div>
-
       <DataTable
         columns={auditColumns}
         data={filteredLogs}
@@ -388,6 +343,29 @@ function formatActionLabel(action: string): string {
         getRowId={(log) => log.id}
         clientPagination
         initialPageSize={20}
+        toolbar={
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            <div className="relative flex-1 sm:flex-initial w-full sm:w-64">
+              <Search className="w-4 h-4 text-[#71717A] absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                placeholder="Cari aksi, entitas, aktor..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="w-full pl-9 pr-3 h-9 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-[#18181B]"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => setMobileFiltersOpen(true)}
+              className="inline-flex items-center justify-center gap-1.5 h-9 px-3 border border-[#E5E7EB] rounded-xl text-xs font-semibold text-[#18181B] bg-white hover:bg-[#F9FAFB] flex-shrink-0"
+            >
+              <SlidersHorizontal className="w-4 h-4" />
+              <span>Filter</span>
+              {actionFilter && <span className="w-2 h-2 rounded-full bg-[#15803D]" />}
+            </button>
+          </div>
+        }
         emptyState={<p className="text-sm text-[#71717A]">Tidak ada catatan audit yang cocok dengan filter.</p>}
         renderMobileCard={(log) => {
           const isExpanded = expandedRow === log.id;

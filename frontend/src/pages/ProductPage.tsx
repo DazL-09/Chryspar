@@ -439,118 +439,6 @@ export const ProductPage: React.FC = () => {
         </div>
       )}
 
-      <div className="bg-white p-3 sm:p-4 rounded-xl border border-[#E5E7EB] space-y-3">
-        <div className="flex items-center gap-2 md:gap-3">
-          <div className="relative flex-1 min-w-0">
-            <Search className="w-4 h-4 text-[#71717A] absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Cari produk atau barcode..."
-              className="w-full pl-9 pr-3 h-10 md:h-9 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B]/20"
-            />
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setMobileFiltersOpen(true)}
-            className="md:hidden inline-flex items-center justify-center gap-1.5 h-10 px-3 border border-[#E5E7EB] rounded-xl text-xs font-semibold text-[#18181B] bg-white hover:bg-[#F9FAFB] flex-shrink-0"
-          >
-            <SlidersHorizontal className="w-4 h-4" />
-            <span>Filter</span>
-            {hasActiveFilters && <span className="w-2 h-2 rounded-full bg-[#15803D]" />}
-          </button>
-
-          <div className="hidden md:flex md:flex-wrap lg:flex-nowrap items-center gap-2.5">
-            <DateRangePicker value={dateRange} onChange={handleDateRangeChange} className="w-auto" />
-
-            <div className="w-40 lg:w-44">
-              <Select
-                value={filters.category || 'ALL'}
-                onValueChange={(val) => setFilters({ category: val === 'ALL' ? null : val, page: 1 })}
-              >
-                <SelectTrigger aria-label="Filter kategori">
-                  <SelectValue placeholder="Semua Kategori" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="ALL">Semua Kategori</SelectItem>
-                  {categories.map((c) => (
-                    <SelectItem key={c.id} value={c.id}>
-                      {c.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="w-36 lg:w-40">
-              <Select
-                value={filters.stock}
-                onValueChange={(val) =>
-                  setFilters({ stock: val as (typeof STOCK_FILTERS)[number], page: 1 })
-                }
-              >
-                <SelectTrigger aria-label="Filter stok">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Semua Stok</SelectItem>
-                  <SelectItem value="low">Stok Rendah</SelectItem>
-                  <SelectItem value="out">Stok Habis</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="w-40 lg:w-44">
-              <Select
-                value={filters.sort}
-                onValueChange={(val) =>
-                  setFilters({ sort: val as (typeof SORT_OPTIONS)[number], page: 1 })
-                }
-              >
-                <SelectTrigger aria-label="Urutkan produk">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="name_asc">Nama (A–Z)</SelectItem>
-                  <SelectItem value="name_desc">Nama (Z–A)</SelectItem>
-                  <SelectItem value="price_asc">Harga Terendah</SelectItem>
-                  <SelectItem value="price_desc">Harga Tertinggi</SelectItem>
-                  <SelectItem value="stock_asc">Stok Terendah</SelectItem>
-                  <SelectItem value="stock_desc">Stok Tertinggi</SelectItem>
-                  <SelectItem value="created_desc">Terbaru</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => productQuery.refetch()}
-            title="Muat Ulang"
-            aria-label="Muat Ulang"
-            disabled={productQuery.isFetching}
-            className="inline-flex items-center justify-center h-10 w-10 md:h-9 md:w-9 border border-[#E5E7EB] rounded-xl hover:bg-[#F9FAFB] text-[#71717A] hover:text-[#18181B] transition-colors disabled:opacity-50 flex-shrink-0"
-          >
-            <RefreshCw className={`w-4 h-4 ${productQuery.isFetching ? 'animate-spin' : ''}`} />
-          </button>
-        </div>
-
-        {hasActiveFilters && (
-          <div className="flex items-center justify-between gap-3 text-xs text-[#71717A]">
-            <span>Filter aktif diterapkan pada daftar produk.</span>
-            <button
-              type="button"
-              onClick={resetFilters}
-              className="font-semibold text-[#18181B] hover:underline"
-            >
-              Reset filter
-            </button>
-          </div>
-        )}
-      </div>
-
       {productQuery.isError ? (
         <div className="bg-white rounded-xl border border-[#E5E7EB] p-10 text-center space-y-3">
           <AlertCircle className="w-8 h-8 text-[#B91C1C] mx-auto" />
@@ -575,6 +463,43 @@ export const ProductPage: React.FC = () => {
           manualSorting
           sorting={sorting}
           showColumnToggle
+          toolbar={
+            <>
+              <div className="relative w-full sm:w-64">
+                <Search className="w-4 h-4 text-[#71717A] absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={searchInput}
+                  onChange={(e) => setSearchInput(e.target.value)}
+                  placeholder="Cari produk atau barcode..."
+                  className="w-full pl-9 pr-3 h-9 text-sm text-[#18181B] bg-white border border-[#E5E7EB] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#18181B]/20"
+                />
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setMobileFiltersOpen(true)}
+                className="h-9 text-xs font-medium"
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5 mr-1.5" />
+                Filter
+                {hasActiveFilters && <span className="ml-1.5 w-2 h-2 rounded-full bg-[#15803D]" />}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                onClick={() => productQuery.refetch()}
+                title="Muat Ulang"
+                aria-label="Muat Ulang"
+                disabled={productQuery.isFetching}
+                className="h-9 w-9"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${productQuery.isFetching ? 'animate-spin' : ''}`} />
+              </Button>
+            </>
+          }
           emptyState={
             <div className="text-[#71717A]">
               <p className="text-sm">Belum ada produk yang cocok dengan pencarian atau kriteria Anda.</p>
