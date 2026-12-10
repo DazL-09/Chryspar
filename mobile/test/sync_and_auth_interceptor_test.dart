@@ -5,6 +5,7 @@ import 'package:chryspar_mobile/core/security/pin_security_service.dart';
 import 'package:chryspar_mobile/data/local/database.dart';
 import 'package:chryspar_mobile/data/repositories/sync_repository.dart';
 import 'package:dio/dio.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -321,5 +322,76 @@ void main() {
     expect(fakeUser.getIdTokenCalls, 1);
     expect(spyPinService.saveDeviceTokenCalls, 1);
     expect(await spyPinService.getDeviceToken(), 'firebase_id_token_abc');
+  });
+
+  test('requeueOrphanedUnsyncedRecords re-enqueues unsynced order missing from outbox and marks synced on duplicate', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    final dio = Dio();
+    dio.httpClientAdapter = FakeHttpClientAdapter(
+      (_) => ResponseBody.fromString(
+        jsonEncode({
+          'success': true,
+          'processed': 2,
+          'accepted': [],
+          'duplicate': ['shift-orphan', 'order-orphan'],
+          'rejected': [],
+        }),
+        200,
+        headers: {
+          Headers.contentTypeHeader: [Headers.jsonContentType],
+        },
+      ),
+    );
+    final repo = SyncRepository(database: db, client: dio, baseUrl: 'https://example.test');
+
+    await db.into(db.localShifts).insert(
+          LocalShiftsCompanion.insert(
+            id: 'shift-orphan',
+            storeId: 'store-1',
+            userId: 'user-1',
+            cashierName: 'Kasir',
+            startCash: BigInt.from(50000),
+            status: const Value('OPEN'),
+            openedAt: DateTime(2026, 12, 10, 8, 0),
+            isSynced: const Value(false),
+          ),
+        );
+    await db.into(db.localOrders).insert(
+          LocalOrdersCompanion.insert(
+            id: 'order-orphan',
+            shiftId: 'shift-orphan',
+            invoiceNumber: 'INV/ORPHAN/1',
+            totalAmount: BigInt.from(15000),
+            paymentMethod: 'CASH',
+            paymentAmount: BigInt.from(15000),
+            createdAt: DateTime(2026, 12, 10, 8, 5),
+            isSynced: const Value(false),
+          ),
+        );
+    await db.into(db.localOrderItems).insert(
+          LocalOrderItemsCompanion.insert(
+            id: 'item-orphan-1',
+            orderId: 'order-orphan',
+            productId: 'prod-1',
+            productName: 'Kopi',
+            quantity: 1,
+            unitPrice: BigInt.from(15000),
+            subtotal: BigInt.from(15000),
+          ),
+        );
+
+    expect(await db.getPendingOutbox(), isEmpty);
+
+    final result = await repo.syncPendingBatch(token: 'chrdev_test');
+    expect(result.success, isTrue);
+    expect(result.duplicate, containsAll(['shift-orphan', 'order-orphan']));
+
+    final orderRow = await (db.select(db.localOrders)..where((t) => t.id.equals('order-orphan'))).getSingle();
+    final shiftRow = await (db.select(db.localShifts)..where((t) => t.id.equals('shift-orphan'))).getSingle();
+    expect(orderRow.isSynced, isTrue);
+    expect(shiftRow.isSynced, isTrue);
+    expect(await db.getPendingOutbox(), isEmpty);
+
+    await db.close();
   });
 }

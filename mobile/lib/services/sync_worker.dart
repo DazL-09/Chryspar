@@ -6,11 +6,6 @@ import 'package:dio/dio.dart';
 import '../data/local/database.dart';
 import '../data/repositories/sync_repository.dart';
 
-/// Background connectivity-aware batch sync worker (SPEC Section 8.5).
-/// - Listens to connectivity_plus
-/// - Chunks SyncOutbox to max 50 records/batch
-/// - Orders shifts(OPEN) -> orders -> shifts(CLOSED)
-/// - Retries HTTP 429 / 503 with Exponential Backoff with Jitter
 class SyncWorker {
   static const int maxBatchSize = 50;
   static const int maxRetries = 5;
@@ -32,7 +27,6 @@ class SyncWorker {
     Connectivity? connectivity,
   }) : _connectivity = connectivity ?? Connectivity();
 
-  /// Start listening to connectivity changes and flush when online.
   void start() {
     _subscription?.cancel();
     _subscription = _connectivity.onConnectivityChanged.listen((results) {
@@ -43,13 +37,11 @@ class SyncWorker {
     });
   }
 
-  /// Stop listening to connectivity changes.
   Future<void> dispose() async {
     await _subscription?.cancel();
     _subscription = null;
   }
 
-  /// Orders outbox records strictly: shifts(OPEN) -> orders -> shifts(CLOSED).
   List<SyncOutboxData> orderRecords(List<SyncOutboxData> records) {
     final openShifts = <SyncOutboxData>[];
     final orders = <SyncOutboxData>[];
@@ -76,14 +68,12 @@ class SyncWorker {
     return [...openShifts, ...orders, ...closedShifts];
   }
 
-  /// Compute exponential backoff delay with full jitter for 429 / 503 retries.
   Duration computeBackoffWithJitter(int attempt) {
     final exponentialMs = baseDelayMs * pow(2, attempt).toInt();
     final jitterMs = _random.nextInt(baseDelayMs);
     return Duration(milliseconds: exponentialMs + jitterMs);
   }
 
-  /// Flush all pending SyncOutbox records in chunks of max 50 records.
   Future<SyncResult> flushOutbox() async {
     if (_isFlushing) {
       return SyncResult(success: true, processed: 0);
@@ -91,6 +81,7 @@ class SyncWorker {
 
     _isFlushing = true;
     try {
+      await syncRepository.requeueOrphanedUnsyncedRecords();
       final pendingList = await database.getPendingOutbox();
       if (pendingList.isEmpty) {
         return SyncResult(success: true, processed: 0);

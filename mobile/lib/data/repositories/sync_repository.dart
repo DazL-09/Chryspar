@@ -322,7 +322,87 @@ class SyncRepository {
     );
   }
 
+  Future<int> requeueOrphanedUnsyncedRecords() async {
+    return database.transaction(() async {
+      final outboxRows = await database.select(database.syncOutbox).get();
+      final outboxIds = outboxRows.map((r) => r.recordId).toSet();
+      var enqueued = 0;
+
+      final unsyncedShifts = await (database.select(database.localShifts)
+            ..where((t) => t.isSynced.equals(false)))
+          .get();
+      for (final s in unsyncedShifts) {
+        if (outboxIds.contains(s.id)) continue;
+        final payloadMap = {
+          'id': s.id,
+          'store_id': s.storeId,
+          'user_id': s.userId,
+          'start_cash': s.startCash.toInt(),
+          'actual_cash': s.actualCash?.toInt(),
+          'status': s.status,
+          'opened_at': s.openedAt.toUtc().toIso8601String(),
+          'closed_at': s.closedAt?.toUtc().toIso8601String(),
+        };
+        await database.into(database.syncOutbox).insert(
+              SyncOutboxCompanion.insert(
+                recordId: s.id,
+                recordType: 'SHIFT',
+                payloadJson: jsonEncode(payloadMap),
+                createdAt: DateTime.now(),
+              ),
+            );
+        enqueued++;
+      }
+
+      final unsyncedOrders = await (database.select(database.localOrders)
+            ..where((t) => t.isSynced.equals(false)))
+          .get();
+      for (final o in unsyncedOrders) {
+        if (outboxIds.contains(o.id)) continue;
+        final items = await (database.select(database.localOrderItems)
+              ..where((t) => t.orderId.equals(o.id)))
+            .get();
+        if (items.isEmpty) continue;
+        final payloadMap = {
+          'id': o.id,
+          'client_order_uuid': o.id,
+          'shift_id': o.shiftId,
+          'invoice_number': o.invoiceNumber,
+          'total_amount': o.totalAmount.toInt(),
+          'payment_method': o.paymentMethod,
+          'payment_amount': o.paymentAmount.toInt(),
+          'change_amount': (o.changeAmount ?? BigInt.zero).toInt(),
+          if (o.qrisProofUrl != null && o.qrisProofUrl!.isNotEmpty)
+            'qris_proof_url': o.qrisProofUrl,
+          if (o.customerName != null && o.customerName!.trim().isNotEmpty)
+            'customer_name': o.customerName!.trim(),
+          'created_at_client': o.createdAt.toUtc().toIso8601String(),
+          'items': items
+              .map((i) => {
+                    'id': i.id,
+                    'product_id': i.productId,
+                    'quantity': i.quantity,
+                    'unit_price': i.unitPrice.toInt(),
+                  })
+              .toList(),
+        };
+        await database.into(database.syncOutbox).insert(
+              SyncOutboxCompanion.insert(
+                recordId: o.id,
+                recordType: 'ORDER',
+                payloadJson: jsonEncode(payloadMap),
+                createdAt: DateTime.now(),
+              ),
+            );
+        enqueued++;
+      }
+
+      return enqueued;
+    });
+  }
+
   Future<SyncResult> syncPendingBatch({required String token}) async {
+    await requeueOrphanedUnsyncedRecords();
     final pendingList = await database.getPendingOutbox();
     if (pendingList.isEmpty) {
       return SyncResult(success: true, processed: 0);
