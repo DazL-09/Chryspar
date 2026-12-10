@@ -105,8 +105,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         const response = await api.get('/auth/me');
         if (response.data.success) {
-          const { user: u, company: c, stores, storeId, mfa_verified } = response.data.data;
-          const requiresMfa = (u.role === 'OWNER' || u.role === 'MANAGER') && !mfa_verified;
+          const { user: u, company: c, stores, storeId } = response.data.data;
+          const requiresMfa = false;
           if (activeCompanyIdRef.current && c?.id && activeCompanyIdRef.current !== c.id) {
             queryClient.clear();
           }
@@ -265,7 +265,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         store_name: input.store_name,
         name: input.name,
       });
-      return { mfaRequired: true };
+      return { mfaRequired: false };
     } finally {
       authActionInFlightRef.current = false;
     }

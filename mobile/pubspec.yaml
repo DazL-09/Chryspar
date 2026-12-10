@@ -55,6 +55,7 @@ dependencies:
   printing: ^5.14.2
   share_plus: ^10.1.4
   fl_chart: ^0.70.2
+  file_picker: ^8.1.7
   image_picker: ^1.2.4
   local_auth: ^2.3.0
 

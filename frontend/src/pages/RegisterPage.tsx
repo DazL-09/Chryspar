@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { TotpMfaPanel } from '../components/TotpMfaPanel';
 import { AuthShowcasePanel } from '@/components/AuthShowcasePanel';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -19,7 +18,7 @@ export const RegisterPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  const { user, mfaRequired, registerOwnerWithEmail, loginWithGoogle } = useAuth();
+  const { registerOwnerWithEmail, loginWithGoogle } = useAuth();
   const navigate = useNavigate();
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -86,16 +85,14 @@ export const RegisterPage: React.FC = () => {
         <div className="flex flex-1 items-center justify-center">
           <div className="w-full max-w-sm">
             <div className="flex flex-col gap-6">
-              {!mfaRequired && (
-                <div className="flex flex-col items-center gap-2 text-center">
-                  <h1 className="text-2xl font-bold tracking-tight text-[#18181B]">
-                    Buat akun usaha
-                  </h1>
-                  <p className="text-balance text-sm text-[#71717A]">
-                    Isi data usaha dan akun Anda untuk mulai
-                  </p>
-                </div>
-              )}
+              <div className="flex flex-col items-center gap-2 text-center">
+                <h1 className="text-2xl font-bold tracking-tight text-[#18181B]">
+                  Buat akun usaha
+                </h1>
+                <p className="text-balance text-sm text-[#71717A]">
+                  Isi data usaha dan akun Anda untuk mulai
+                </p>
+              </div>
 
               {error && (
                 <div className="p-3 rounded-lg bg-[#FEF2F2] border border-[#FECACA] flex items-start gap-2.5 text-[#B91C1C] text-xs">
@@ -104,13 +101,7 @@ export const RegisterPage: React.FC = () => {
                 </div>
               )}
 
-              {mfaRequired ? (
-                <TotpMfaPanel
-                  mfaAlreadyEnabled={Boolean(user?.mfa_enabled)}
-                  onVerified={() => navigate('/')}
-                />
-              ) : (
-                <div className="grid gap-6">
+              <div className="grid gap-6">
                   <form className="grid gap-4" onSubmit={handleSubmit}>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div className="grid gap-1.5">
@@ -219,7 +210,6 @@ export const RegisterPage: React.FC = () => {
                     Daftar dengan Google
                   </Button>
                 </div>
-              )}
 
               <div className="text-center text-sm text-[#71717A] space-y-3">
                 <p>

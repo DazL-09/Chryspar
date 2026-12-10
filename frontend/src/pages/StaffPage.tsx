@@ -38,7 +38,7 @@ import {
   QrCode,
   Loader2,
 } from 'lucide-react';
-import { PairingCodeModal, PairingCodeData } from '../components/PairingCodeModal';
+import { PairingCodeModal, PairingStoreTarget } from '../components/PairingCodeModal';
 
 interface StaffUser {
   id: string;
@@ -89,9 +89,7 @@ export const StaffPage: React.FC = () => {
   });
 
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-  const [pairingStoreId, setPairingStoreId] = useState<string>('');
-  const [pairingModal, setPairingModal] = useState<PairingCodeData | null>(null);
-  const [pairingLoading, setPairingLoading] = useState(false);
+  const [pairingStore, setPairingStore] = useState<PairingStoreTarget | null>(null);
 
   const staffQuery = useQuery({
     queryKey: ['staff', company?.id ?? null],
@@ -129,12 +127,6 @@ export const StaffPage: React.FC = () => {
     store: (s) => s.store_name || '',
     status: (s) => (s.is_active ? 1 : 0),
   });
-
-  useEffect(() => {
-    if (stores.length > 0 && !pairingStoreId) {
-      setPairingStoreId(stores[0].id);
-    }
-  }, [stores, pairingStoreId]);
 
   const invalidateStaff = () =>
     queryClient.invalidateQueries({ queryKey: ['staff', company?.id ?? null] });
@@ -224,34 +216,6 @@ export const StaffPage: React.FC = () => {
   const creatingStaff = createStaffMutation.isPending;
   const updatingStaff = updateStaffMutation.isPending;
   const deletingStaff = deleteStaffMutation.isPending;
-
-  const handleGeneratePairingCode = async () => {
-    const targetStoreId = pairingStoreId || stores[0]?.id;
-    if (!targetStoreId) {
-      setMessage({ type: 'error', text: 'Belum ada Store aktif untuk pairing perangkat.' });
-      return;
-    }
-    try {
-      setPairingLoading(true);
-      const res = await api.post('/devices/pairing-codes', { store_id: targetStoreId });
-      if (res.data.success) {
-        const storeName = stores.find((s) => s.id === targetStoreId)?.name || 'Store';
-        setPairingModal({
-          storeName,
-          code: res.data.data.code,
-          expires_at: res.data.data.expires_at,
-          qr_payload: res.data.data.qr_payload,
-        });
-      }
-    } catch (err: any) {
-      setMessage({
-        type: 'error',
-        text: err.response?.data?.message || 'Gagal membuat kode pairing kasir.',
-      });
-    } finally {
-      setPairingLoading(false);
-    }
-  };
 
   const handleOpenAdd = () => {
     setForm({
@@ -344,31 +308,17 @@ export const StaffPage: React.FC = () => {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {stores.length > 1 && (
-            <Select
-              value={pairingStoreId || stores[0]?.id || undefined}
-              onValueChange={(val) => setPairingStoreId(val)}
-            >
-              <SelectTrigger aria-label="Pilih gerai untuk pairing" className="h-10 w-full sm:w-48">
-                <SelectValue placeholder="Pilih Gerai..." />
-              </SelectTrigger>
-              <SelectContent>
-                {stores.map((s) => (
-                  <SelectItem key={s.id} value={s.id}>
-                    {s.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
           <button
             type="button"
-            onClick={handleGeneratePairingCode}
-            disabled={pairingLoading || stores.length === 0}
+            disabled={stores.length === 0}
+            onClick={() => {
+              const target = stores[0];
+              if (target) setPairingStore({ id: target.id, name: target.name });
+            }}
             className="inline-flex items-center justify-center px-4 py-2.5 bg-white hover:bg-[#F9FAFB] text-[#18181B] border border-[#E5E7EB] font-semibold text-sm rounded-xl transition-colors disabled:opacity-50"
           >
             <QrCode className="w-4 h-4 mr-2" />
-            {pairingLoading ? 'Membuat Kode...' : 'Kode Pairing & QR'}
+            Link Pairing POS
           </button>
           <button
             onClick={handleOpenAdd}
@@ -876,7 +826,7 @@ export const StaffPage: React.FC = () => {
         </div>
       )}
 
-      <PairingCodeModal data={pairingModal} onClose={() => setPairingModal(null)} />
+      <PairingCodeModal store={pairingStore} onClose={() => setPairingStore(null)} />
 
       <Dialog open={Boolean(deleteTarget)} onOpenChange={(open) => !open && setDeleteTarget(null)}>
         <DialogContent>

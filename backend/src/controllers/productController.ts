@@ -114,13 +114,13 @@ export async function getProducts(req: Request, res: Response): Promise<void> {
     }
 
     if (fromDate) {
-      conditions.push(`p.created_at >= $${paramIndex}::date`);
+      conditions.push(`(p.created_at AT TIME ZONE 'Asia/Jakarta')::date >= $${paramIndex}::date`);
       params.push(fromDate);
       paramIndex++;
     }
 
     if (toDate) {
-      conditions.push(`p.created_at < ($${paramIndex}::date + INTERVAL '1 day')`);
+      conditions.push(`(p.created_at AT TIME ZONE 'Asia/Jakarta')::date <= $${paramIndex}::date`);
       params.push(toDate);
       paramIndex++;
     }

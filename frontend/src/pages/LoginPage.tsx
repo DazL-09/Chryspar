@@ -3,7 +3,6 @@ import { Link, useNavigate } from 'react-router-dom';
 import { sendPasswordResetEmail } from 'firebase/auth';
 import { useAuth } from '../context/AuthContext';
 import { auth, isFirebaseConfigured } from '../config/firebase';
-import { TotpMfaPanel } from '../components/TotpMfaPanel';
 import { AuthShowcasePanel } from '@/components/AuthShowcasePanel';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -45,7 +44,7 @@ export const LoginPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [resetLoading, setResetLoading] = useState(false);
 
-  const { user, mfaRequired, needsOnboarding, loginWithEmail, loginWithGoogle, completeOnboarding } = useAuth();
+  const { needsOnboarding, loginWithEmail, loginWithGoogle, completeOnboarding } = useAuth();
   const navigate = useNavigate();
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -115,6 +114,7 @@ export const LoginPage: React.FC = () => {
     setLoading(true);
     try {
       await completeOnboarding({ company_name: companyName, store_name: storeName });
+      navigate('/');
     } catch (err: any) {
       setError(err.response?.data?.message || err.message || 'Gagal menyelesaikan onboarding.');
     } finally {
@@ -136,9 +136,9 @@ export const LoginPage: React.FC = () => {
         </div>
 
         <div className="flex flex-1 items-center justify-center">
-          <div className={`w-full ${mfaRequired ? 'max-w-sm' : 'max-w-xs'}`}>
+          <div className="w-full max-w-xs">
             <div className="flex flex-col gap-6">
-              {!needsOnboarding && !mfaRequired && (
+              {!needsOnboarding && (
                 <div className="flex flex-col items-center gap-2 text-center">
                   <h1 className="text-2xl font-bold tracking-tight text-[#18181B]">
                     Masuk ke akun Anda
@@ -203,14 +203,9 @@ export const LoginPage: React.FC = () => {
                     loading={loading}
                     className="w-full h-10 px-4 py-2 rounded-xl text-sm font-medium bg-[#18181B] text-white hover:bg-[#27272A] transition-colors"
                   >
-                    Simpan &amp; Lanjut ke MFA
+                    Simpan &amp; Masuk Dashboard
                   </LoadingButton>
                 </form>
-              ) : mfaRequired ? (
-                <TotpMfaPanel
-                  mfaAlreadyEnabled={Boolean(user?.mfa_enabled)}
-                  onVerified={() => navigate('/')}
-                />
               ) : (
                 <div className="grid gap-6">
                   <form className="grid gap-5" onSubmit={handleSubmit}>

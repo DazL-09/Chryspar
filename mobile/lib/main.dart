@@ -5,7 +5,8 @@ import 'core/security/pin_security_service.dart';
 import 'core/theme/app_theme.dart';
 import 'l10n/app_localizations.dart';
 import 'presentation/providers/app_providers.dart';
-import 'presentation/screens/splash_screen.dart';
+import 'presentation/screens/onboarding_screen.dart';
+import 'presentation/screens/pin_lock_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -44,6 +45,7 @@ class ChrysparMobileApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     ref.watch(syncWorkerProvider);
     final locale = ref.watch(localeProvider);
+    final isPaired = ref.watch(terminalIdentityProvider).isPaired;
     return MaterialApp(
       onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,
       debugShowCheckedModeBanner: false,
@@ -51,7 +53,7 @@ class ChrysparMobileApp extends ConsumerWidget {
       supportedLocales: AppLocalizations.supportedLocales,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       theme: AppTheme.lightTheme,
-      home: const SplashScreen(),
+      home: isPaired ? const PinLockScreen() : const OnboardingScreen(),
     );
   }
 }

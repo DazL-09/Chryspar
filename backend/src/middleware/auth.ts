@@ -191,15 +191,6 @@ export function assertMfaVerified(req: Request, res: Response): boolean {
     return false;
   }
 
-  if ((req.user.role === 'OWNER' || req.user.role === 'MANAGER') && !req.user.mfaVerified) {
-    res.status(403).json({
-      success: false,
-      code: 'MFA_REQUIRED',
-      message: 'Verifikasi TOTP MFA diperlukan untuk mengakses rute manajemen.',
-    });
-    return false;
-  }
-
   return true;
 }
 

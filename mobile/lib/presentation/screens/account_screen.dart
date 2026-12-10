@@ -11,7 +11,6 @@ import '../providers/app_providers.dart';
 import '../widgets/app_ui.dart';
 import '../widgets/auth_ui.dart';
 import 'edit_profile_screen.dart';
-import 'pair_device_screen.dart';
 import 'setup_mode_screen.dart';
 import 'sign_in_screen.dart';
 
@@ -215,7 +214,7 @@ class AccountScreen extends ConsumerWidget {
                                                 ref.read(localeProvider.notifier).setLocale(code),
                                           ),
                                         ),
-                                        if (!identity.isSolo) ...[
+                                        if (!identity.isSolo)
                                           _actionRow(
                                             icon: Icons.person_add_outlined,
                                             label: l10n.accountAddCashier,
@@ -223,14 +222,6 @@ class AccountScreen extends ConsumerWidget {
                                               smoothRoute(const SignInScreen()),
                                             ),
                                           ),
-                                          _actionRow(
-                                            icon: Icons.qr_code_scanner_outlined,
-                                            label: l10n.accountRePairDevice,
-                                            onTap: () => Navigator.of(context).push(
-                                              smoothRoute(const PairDeviceScreen()),
-                                            ),
-                                          ),
-                                        ],
                                         _actionRow(
                                           icon: Icons.swap_horiz,
                                           label: l10n.moreSwitchSetupMode,
