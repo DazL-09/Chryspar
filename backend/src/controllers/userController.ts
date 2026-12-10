@@ -320,3 +320,69 @@ export async function setMyPin(req: Request, res: Response): Promise<void> {
     res.status(500).json({ success: false, message: 'Gagal menyimpan PIN staf.' });
   }
 }
+
+export async function updateMyProfile(req: Request, res: Response): Promise<void> {
+  if (!req.user) {
+    res.status(401).json({ success: false, message: 'Unauthenticated' });
+    return;
+  }
+
+  const { userId, companyId } = req.user;
+  const { name, avatar_url } = req.body ?? {};
+
+  const setClauses: string[] = [];
+  const params: any[] = [];
+
+  if (name !== undefined) {
+    if (typeof name !== 'string' || name.trim() === '') {
+      res.status(400).json({ success: false, message: 'Nama tidak boleh kosong' });
+      return;
+    }
+    params.push(name.trim());
+    setClauses.push(`name = $${params.length}`);
+  }
+
+  if (avatar_url !== undefined) {
+    if (avatar_url !== null && typeof avatar_url !== 'string') {
+      res.status(400).json({ success: false, message: 'Format avatar_url tidak valid' });
+      return;
+    }
+    const normalizedAvatarUrl = typeof avatar_url === 'string' ? avatar_url.trim() || null : null;
+    params.push(normalizedAvatarUrl);
+    setClauses.push(`avatar_url = $${params.length}`);
+  }
+
+  if (setClauses.length === 0) {
+    res.status(400).json({ success: false, message: 'Tidak ada data profil yang diperbarui' });
+    return;
+  }
+
+  setClauses.push('updated_at = NOW()');
+  params.push(userId, companyId);
+  const userIdParamIdx = params.length - 1;
+  const companyIdParamIdx = params.length;
+
+  try {
+    const result = await pool.query(
+      `UPDATE users
+       SET ${setClauses.join(', ')}
+       WHERE id = $${userIdParamIdx} AND company_id = $${companyIdParamIdx}
+       RETURNING id, name, email, role, store_id, company_id, avatar_url`,
+      params
+    );
+
+    if (result.rows.length === 0) {
+      res.status(404).json({ success: false, message: 'User tidak ditemukan' });
+      return;
+    }
+
+    res.json({
+      success: true,
+      message: 'Profil berhasil diperbarui',
+      data: result.rows[0],
+    });
+  } catch (error: any) {
+    console.error('[UserController.updateMyProfile] Error:', error);
+    res.status(500).json({ success: false, message: 'Gagal memperbarui profil.' });
+  }
+}

@@ -15,12 +15,13 @@ part 'database.g.dart';
   LocalOrders,
   LocalOrderItems,
   SyncOutbox,
+  LocalUserProfiles,
 ])
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? e]) : super(e ?? _openConnection());
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -37,6 +38,9 @@ class AppDatabase extends _$AppDatabase {
           if (from < 4) {
             await m.addColumn(localProducts, localProducts.imageUrl);
             await m.addColumn(localOrders, localOrders.customerName);
+          }
+          if (from < 5) {
+            await m.createTable(localUserProfiles);
           }
         },
       );
@@ -174,7 +178,20 @@ class AppDatabase extends _$AppDatabase {
       await delete(localShifts).go();
       await delete(localProducts).go();
       await delete(localCategories).go();
+      await delete(localUserProfiles).go();
     });
+  }
+
+  Future<void> upsertUserProfile(LocalUserProfilesCompanion profile) async {
+    await into(localUserProfiles).insertOnConflictUpdate(profile);
+  }
+
+  Future<LocalUserProfile?> getUserProfile(String userId) {
+    return (select(localUserProfiles)..where((tbl) => tbl.userId.equals(userId))).getSingleOrNull();
+  }
+
+  Stream<LocalUserProfile?> watchUserProfile(String userId) {
+    return (select(localUserProfiles)..where((tbl) => tbl.userId.equals(userId))).watchSingleOrNull();
   }
 
   Future<void> upsertLocalCategory({

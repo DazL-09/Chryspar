@@ -7,6 +7,7 @@ import '../../core/utils/currency_formatter.dart';
 import '../../data/local/database.dart';
 import '../providers/app_providers.dart';
 import '../widgets/app_ui.dart';
+import 'sync_status_sheet.dart';
 
 class HomeDashboardScreen extends ConsumerWidget {
   const HomeDashboardScreen({super.key, this.onOpenInventory, this.onOpenHistory});
@@ -116,25 +117,35 @@ class HomeDashboardScreen extends ConsumerWidget {
                     ],
                   ),
                   const SizedBox(height: 16),
-                  Container(
-                    height: 48,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: AppTheme.inkBorder,
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(color: AppTheme.inkBorder),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Icon(Icons.calendar_today_outlined, size: 16, color: Colors.white),
-                        const SizedBox(width: 8),
-                        Text(
-                          DateFormat('yyyy/MM/dd').format(today),
-                          style: AppTheme.row.copyWith(color: Colors.white),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Container(
+                          height: 48,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: AppTheme.inkBorder,
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(color: AppTheme.inkBorder),
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              const Icon(Icons.calendar_today_outlined, size: 16, color: Colors.white),
+                              const SizedBox(width: 8),
+                              Text(
+                                DateFormat('yyyy/MM/dd').format(today),
+                                style: AppTheme.row.copyWith(color: Colors.white),
+                              ),
+                            ],
+                          ),
                         ),
+                      ),
+                      if (!isSolo) ...[
+                        const SizedBox(width: 10),
+                        _SyncStatusPill(db: db),
                       ],
-                    ),
+                    ],
                   ),
                 ],
               ),
@@ -168,33 +179,66 @@ class HomeDashboardScreen extends ConsumerWidget {
                 ),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: SectionTitleRow(
-                title: 'Low Stock Product',
-                actionLabel: 'View all',
-                onAction: onOpenInventory,
-              ),
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              height: 196,
-              child: StreamBuilder<List<LocalProduct>>(
-                stream: db.watchLowStock(5),
-                builder: (context, productSnapshot) {
-                  final products = productSnapshot.data ?? [];
-                  if (products.isEmpty) {
-                    return const EmptyState(message: 'Tidak ada produk stok rendah.', icon: Icons.inventory_outlined);
-                  }
-                  return ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    itemCount: products.length,
-                    separatorBuilder: (_, _) => const SizedBox(width: 12),
-                    itemBuilder: (context, index) => _LowStockCard(product: products[index]),
-                  );
-                },
-              ),
+            StreamBuilder<List<LocalProduct>>(
+              stream: db.watchLowStock(5),
+              builder: (context, productSnapshot) {
+                final products = productSnapshot.data ?? [];
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (products.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                        child: InkWell(
+                          onTap: onOpenInventory,
+                          borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                            decoration: BoxDecoration(
+                              color: AppTheme.warnSoft,
+                              borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                              border: Border.all(color: AppTheme.warn.withValues(alpha: 0.45)),
+                            ),
+                            child: Row(
+                              children: [
+                                const Icon(Icons.warning_amber_rounded, size: 18, color: AppTheme.warn),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    '${products.length} produk stok menipis (<= 5)',
+                                    style: AppTheme.label.copyWith(color: AppTheme.warn),
+                                  ),
+                                ),
+                                const Icon(Icons.chevron_right, size: 18, color: AppTheme.warn),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: SectionTitleRow(
+                        title: 'Low Stock Product',
+                        actionLabel: 'View all',
+                        onAction: onOpenInventory,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      height: 196,
+                      child: products.isEmpty
+                          ? const EmptyState(message: 'Tidak ada produk stok rendah.', icon: Icons.inventory_outlined)
+                          : ListView.separated(
+                              scrollDirection: Axis.horizontal,
+                              padding: const EdgeInsets.symmetric(horizontal: 16),
+                              itemCount: products.length,
+                              separatorBuilder: (_, _) => const SizedBox(width: 12),
+                              itemBuilder: (context, index) => _LowStockCard(product: products[index]),
+                            ),
+                    ),
+                  ],
+                );
+              },
             ),
             const SizedBox(height: 20),
             Padding(
@@ -253,6 +297,45 @@ class HomeDashboardScreen extends ConsumerWidget {
 
   static bool _isSameDay(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
+}
+
+class _SyncStatusPill extends StatelessWidget {
+  const _SyncStatusPill({required this.db});
+
+  final AppDatabase db;
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<List<SyncOutboxData>>(
+      stream: db.select(db.syncOutbox).watch(),
+      builder: (context, snapshot) {
+        final rows = snapshot.data ?? [];
+        final rejectedCount = rows.where((r) => r.status == 'REJECTED').length;
+        final pendingCount = rows.where((r) => r.status == 'PENDING').length;
+
+        final String label;
+        final PillTone tone;
+        if (rejectedCount > 0) {
+          label = '$rejectedCount Rejected';
+          tone = PillTone.danger;
+        } else if (pendingCount > 0) {
+          label = '$pendingCount Pending';
+          tone = PillTone.warn;
+        } else {
+          label = 'Synced';
+          tone = PillTone.success;
+        }
+
+        return GestureDetector(
+          onTap: () => showModalBottomSheet(
+            context: context,
+            builder: (_) => const SyncStatusSheet(),
+          ),
+          child: StatusPill(label: label, tone: tone),
+        );
+      },
+    );
+  }
 }
 
 class _PaymentStat extends StatelessWidget {

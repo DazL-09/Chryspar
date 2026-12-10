@@ -78,3 +78,14 @@ class SyncOutbox extends Table {
   IntColumn get retryCount => integer().withDefault(const Constant(0))();
   DateTimeColumn get createdAt => dateTime()();
 }
+
+class LocalUserProfiles extends Table {
+  TextColumn get userId => text()();
+  TextColumn get name => text()();
+  TextColumn get email => text().nullable()();
+  TextColumn get avatarUrl => text().nullable()();
+  DateTimeColumn get updatedAt => dateTime().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {userId};
+}

@@ -1,6 +1,9 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_theme.dart';
+import '../../data/local/database.dart';
 import '../providers/app_providers.dart';
 import 'basket_screen.dart';
 import 'history_screen.dart';
@@ -16,8 +19,87 @@ class PosShell extends ConsumerStatefulWidget {
   ConsumerState<PosShell> createState() => _PosShellState();
 }
 
-class _PosShellState extends ConsumerState<PosShell> {
+class _PosShellState extends ConsumerState<PosShell> with WidgetsBindingObserver {
   int _index = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final identity = ref.read(terminalIdentityProvider);
+    if (identity.isSolo) return;
+
+    if (state == AppLifecycleState.resumed) {
+      _syncOnResume(identity.storeId ?? '');
+    } else if (state == AppLifecycleState.paused) {
+      ref.read(syncWorkerProvider).flushOutbox();
+    }
+  }
+
+  Future<void> _syncOnResume(String storeId) async {
+    try {
+      await ref.read(syncWorkerProvider).flushOutbox();
+      final cashier = ref.read(cashierProvider);
+      final pinSecurity = ref.read(pinSecurityProvider);
+      final token = (cashier.token != null && cashier.token!.isNotEmpty)
+          ? cashier.token!
+          : ((await pinSecurity.getDeviceToken()) ?? '');
+      if (token.isNotEmpty && storeId.isNotEmpty) {
+        final syncRepo = ref.read(syncRepositoryProvider);
+        await syncRepo.refreshCatalogFromServer(token: token, storeId: storeId);
+        await syncRepo.refreshInventoryStockFromServer(token: token, storeId: storeId);
+      }
+      await ref.read(activeShiftProvider.notifier).refreshActiveShift();
+    } catch (_) {}
+  }
+
+  Future<void> _handleRootPop() async {
+    final identity = ref.read(terminalIdentityProvider);
+    if (!identity.isSolo) {
+      final pending = await ref.read(databaseProvider).getPendingOutbox();
+      if (pending.isNotEmpty) {
+        if (!mounted) return;
+        await showDialog<void>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('Data Belum Tersinkronisasi'),
+            content: Text(
+              'Masih ada ${pending.length} data transaksi/shift yang belum tersinkronisasi ke server.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () {
+                  Navigator.of(dialogContext).pop();
+                  SystemNavigator.pop();
+                },
+                child: const Text('Tetap Keluar'),
+              ),
+              FilledButton(
+                onPressed: () async {
+                  Navigator.of(dialogContext).pop();
+                  await ref.read(syncWorkerProvider).flushOutbox();
+                  SystemNavigator.pop();
+                },
+                child: const Text('Sync & Keluar'),
+              ),
+            ],
+          ),
+        );
+        return;
+      }
+    }
+    SystemNavigator.pop();
+  }
 
   void _openBasket(int catalogIndex) {
     final cart = ref.read(cartProvider);
@@ -33,6 +115,8 @@ class _PosShellState extends ConsumerState<PosShell> {
   @override
   Widget build(BuildContext context) {
     final cartCount = ref.watch(cartProvider).length;
+    final db = ref.watch(databaseProvider);
+    final shouldInterceptExit = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
     const catalogIndex = 4;
     const moreIndex = 3;
     final pages = [
@@ -46,81 +130,100 @@ class _PosShellState extends ConsumerState<PosShell> {
       const PosCatalogScreen(),
     ];
 
-    return Scaffold(
-      backgroundColor: AppTheme.canvas,
-      body: SafeArea(
-        bottom: false,
-        child: IndexedStack(index: _index, children: pages),
-      ),
-      bottomNavigationBar: SafeArea(
-        top: false,
-        child: SizedBox(
-          height: 64,
-          child: Stack(
-            clipBehavior: Clip.none,
-            alignment: Alignment.topCenter,
-            children: [
-              Positioned.fill(
-                child: Container(
-                  decoration: const BoxDecoration(
-                    color: AppTheme.surface,
-                    border: Border(top: BorderSide(color: AppTheme.border)),
-                  ),
-                  child: Row(
-                    children: [
-                      _NavItem(icon: Icons.home_outlined, label: 'Home', selected: _index == 0, onTap: () => setState(() => _index = 0)),
-                      _NavItem(icon: Icons.receipt_long_outlined, label: 'History', selected: _index == 1, onTap: () => setState(() => _index = 1)),
-                      const SizedBox(width: 76),
-                      _NavItem(icon: Icons.inventory_2_outlined, label: 'Inventory', selected: _index == 2, onTap: () => setState(() => _index = 2)),
-                      _NavItem(icon: Icons.more_horiz, label: 'More', selected: _index == moreIndex, onTap: () => setState(() => _index = moreIndex)),
-                    ],
-                  ),
-                ),
-              ),
-              Positioned(
-                top: -14,
-                child: GestureDetector(
-                  onTap: () => _openBasket(catalogIndex),
-                  child: Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      Container(
-                        width: 60,
-                        height: 60,
-                        decoration: BoxDecoration(
-                          color: AppTheme.ink,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: AppTheme.canvas, width: 3),
+    return PopScope(
+      canPop: !shouldInterceptExit,
+      onPopInvokedWithResult: (didPop, result) async {
+        if (didPop) return;
+        await _handleRootPop();
+      },
+      child: Scaffold(
+        backgroundColor: AppTheme.canvas,
+        body: SafeArea(
+          bottom: false,
+          child: IndexedStack(index: _index, children: pages),
+        ),
+        bottomNavigationBar: SafeArea(
+          top: false,
+          child: SizedBox(
+            height: 64,
+            child: StreamBuilder<List<LocalProduct>>(
+              stream: db.watchLowStock(5),
+              builder: (context, snapshot) {
+                final lowStockCount = snapshot.data?.length ?? 0;
+                return Stack(
+                  clipBehavior: Clip.none,
+                  alignment: Alignment.topCenter,
+                  children: [
+                    Positioned.fill(
+                      child: Container(
+                        decoration: const BoxDecoration(
+                          color: AppTheme.surface,
+                          border: Border(top: BorderSide(color: AppTheme.border)),
                         ),
-                        child: Icon(
-                          cartCount > 0 ? Icons.shopping_basket_outlined : Icons.add,
-                          color: Colors.white,
+                        child: Row(
+                          children: [
+                            _NavItem(icon: Icons.home_outlined, label: 'Home', selected: _index == 0, onTap: () => setState(() => _index = 0)),
+                            _NavItem(icon: Icons.receipt_long_outlined, label: 'History', selected: _index == 1, onTap: () => setState(() => _index = 1)),
+                            const SizedBox(width: 76),
+                            _NavItem(
+                              icon: Icons.inventory_2_outlined,
+                              label: 'Inventory',
+                              selected: _index == 2,
+                              badgeCount: lowStockCount,
+                              onTap: () => setState(() => _index = 2),
+                            ),
+                            _NavItem(icon: Icons.more_horiz, label: 'More', selected: _index == moreIndex, onTap: () => setState(() => _index = moreIndex)),
+                          ],
                         ),
                       ),
-                      if (cartCount > 0)
-                        Positioned(
-                          top: 0,
-                          right: 0,
-                          child: Container(
-                            width: 22,
-                            height: 22,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: AppTheme.success,
-                              shape: BoxShape.circle,
-                              border: Border.all(color: AppTheme.canvas, width: 2),
+                    ),
+                    Positioned(
+                      top: -14,
+                      child: GestureDetector(
+                        onTap: () => _openBasket(catalogIndex),
+                        child: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            Container(
+                              width: 60,
+                              height: 60,
+                              decoration: BoxDecoration(
+                                color: AppTheme.ink,
+                                shape: BoxShape.circle,
+                                border: Border.all(color: AppTheme.canvas, width: 3),
+                              ),
+                              child: Icon(
+                                cartCount > 0 ? Icons.shopping_basket_outlined : Icons.add,
+                                color: Colors.white,
+                              ),
                             ),
-                            child: Text(
-                              '$cartCount',
-                              style: AppTheme.label.copyWith(color: Colors.white, fontSize: 10),
-                            ),
-                          ),
+                            if (cartCount > 0)
+                              Positioned(
+                                top: 0,
+                                right: 0,
+                                child: Container(
+                                  width: 22,
+                                  height: 22,
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(
+                                    color: AppTheme.success,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(color: AppTheme.canvas, width: 2),
+                                  ),
+                                  child: Text(
+                                    '$cartCount',
+                                    style: AppTheme.label.copyWith(color: Colors.white, fontSize: 10),
+                                  ),
+                                ),
+                              ),
+                          ],
                         ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
           ),
         ),
       ),
@@ -129,12 +232,19 @@ class _PosShellState extends ConsumerState<PosShell> {
 }
 
 class _NavItem extends StatelessWidget {
-  const _NavItem({required this.icon, required this.label, required this.selected, required this.onTap});
+  const _NavItem({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.badgeCount = 0,
+  });
 
   final IconData icon;
   final String label;
   final bool selected;
   final VoidCallback onTap;
+  final int badgeCount;
 
   @override
   Widget build(BuildContext context) {
@@ -145,7 +255,35 @@ class _NavItem extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, size: 22, color: color),
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Icon(icon, size: 22, color: color),
+                if (badgeCount > 0)
+                  Positioned(
+                    top: -4,
+                    right: -8,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                      constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: AppTheme.danger,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: AppTheme.surface, width: 1.5),
+                      ),
+                      child: Text(
+                        badgeCount > 99 ? '99+' : '$badgeCount',
+                        style: AppTheme.label.copyWith(
+                          color: Colors.white,
+                          fontSize: 9,
+                          height: 1.1,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
             const SizedBox(height: 3),
             Text(label, style: AppTheme.label.copyWith(color: color)),
           ],

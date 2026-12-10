@@ -18,7 +18,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   int _filterIndex = 0;
   String _query = '';
 
-  static const List<String> _filters = ['All', 'Synced', 'Queued', 'Void'];
+  static const List<String> _filters = ['All', 'Synced', 'Queued'];
 
   Future<void> _refreshData() async {
     try {
@@ -115,10 +115,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
             PillTabs(
               labels: _filters,
               selectedIndex: _filterIndex,
-              onSelected: (index) {
-                if (index == 3) return;
-                setState(() => _filterIndex = index);
-              },
+              onSelected: (index) => setState(() => _filterIndex = index),
             ),
             const SizedBox(height: 12),
             Expanded(

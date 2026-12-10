@@ -3,12 +3,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
+import '../../core/constants/api_constants.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/local/database.dart';
 import '../../services/json_backup_service.dart';
 import '../providers/app_providers.dart';
 import '../widgets/app_ui.dart';
-import 'pair_device_screen.dart';
+import 'account_screen.dart';
 import 'pin_lock_screen.dart';
 import 'setup_mode_screen.dart';
 import 'shift_modal.dart';
@@ -101,165 +102,213 @@ class MoreScreen extends ConsumerWidget {
     final cashier = ref.watch(cashierProvider);
     final identity = ref.watch(terminalIdentityProvider);
     final db = ref.watch(databaseProvider);
+    final profileUserId = cashier.id ?? (identity.isSolo ? 'solo' : '');
 
-    return StreamBuilder<List<SyncOutboxData>>(
-      stream: (db.select(db.syncOutbox)..where((tbl) => tbl.status.equals('PENDING'))).watch(),
-      builder: (context, snapshot) {
-        final queued = snapshot.data?.length ?? 0;
+    return StreamBuilder<LocalUserProfile?>(
+      stream: profileUserId.isEmpty
+          ? Stream.value(null)
+          : db.watchUserProfile(profileUserId),
+      builder: (context, profileSnapshot) {
+        final profile = profileSnapshot.data;
+        final displayName = (profile?.name ?? '').isNotEmpty
+            ? profile!.name
+            : (cashier.name ?? 'Kasir');
+        final avatarUrl = profile?.avatarUrl;
 
-        return SingleChildScrollView(
-          child: Stack(
-            children: [
-              Column(
+        return StreamBuilder<List<SyncOutboxData>>(
+          stream: (db.select(db.syncOutbox)..where((tbl) => tbl.status.equals('PENDING'))).watch(),
+          builder: (context, snapshot) {
+            final queued = snapshot.data?.length ?? 0;
+
+            return SingleChildScrollView(
+              child: Stack(
                 children: [
-                  Container(
-                    height: 160,
-                    decoration: const BoxDecoration(color: AppTheme.ink),
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
-                    alignment: Alignment.topRight,
-                    child: Text('More', style: AppTheme.pageTitle.copyWith(color: Colors.white)),
+                  Column(
+                    children: [
+                      Container(
+                        height: 160,
+                        decoration: const BoxDecoration(color: AppTheme.ink),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.fromLTRB(16, 96, 16, 24),
+                        decoration: const BoxDecoration(
+                          color: AppTheme.canvas,
+                          borderRadius: BorderRadius.vertical(top: Radius.circular(AppTheme.radiusSheet)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Column(
+                              children: [
+                                Text(
+                                  displayName,
+                                  textAlign: TextAlign.center,
+                                  style: AppTheme.pageTitle,
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  '${identity.isSolo ? 'Solo Lokal' : identity.companyLabel} · ${identity.outletLabel}',
+                                  textAlign: TextAlign.center,
+                                  style: AppTheme.meta,
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 20),
+                            Text('Shift & Cash', style: AppTheme.sectionTitle),
+                            const SizedBox(height: 10),
+                            ListCard(
+                              children: [
+                                _MenuRow(
+                                  icon: Icons.point_of_sale_outlined,
+                                  label: 'Close Shift (Blind Count)',
+                                  onTap: () => showDialog(
+                                    context: context,
+                                    builder: (_) => const ShiftModal(isOpening: false),
+                                  ),
+                                ),
+                                _MenuRow(
+                                  icon: Icons.lock_open_outlined,
+                                  label: 'Open Register',
+                                  onTap: () => showDialog(
+                                    context: context,
+                                    builder: (_) => const ShiftModal(isOpening: true),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            if (identity.isSolo) ...[
+                              const SizedBox(height: 20),
+                              Text('Backup Lokal (JSON)', style: AppTheme.sectionTitle),
+                              const SizedBox(height: 10),
+                              ListCard(
+                                children: [
+                                  _MenuRow(
+                                    icon: Icons.upload_file_outlined,
+                                    label: 'Export Backup JSON',
+                                    onTap: () => _exportJsonBackup(context, ref, db),
+                                  ),
+                                  _MenuRow(
+                                    icon: Icons.restore_page_outlined,
+                                    label: 'Restore Backup JSON',
+                                    onTap: () => _importJsonBackup(context, ref, db),
+                                  ),
+                                ],
+                              ),
+                            ] else ...[
+                              const SizedBox(height: 20),
+                              Text('Hardware & Sync', style: AppTheme.sectionTitle),
+                              const SizedBox(height: 10),
+                              ListCard(
+                                children: [
+                                  _MenuRow(
+                                    icon: Icons.sync_disabled_outlined,
+                                    label: 'Offline Sync Queue',
+                                    trailing: queued == 0
+                                        ? const StatusPill(label: 'Synced', tone: PillTone.success)
+                                        : StatusPill(label: '$queued Queued', tone: PillTone.warn),
+                                    onTap: () => showModalBottomSheet(
+                                      context: context,
+                                      builder: (_) => const SyncStatusSheet(),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                            const SizedBox(height: 20),
+                            Text('Sesi & Mode', style: AppTheme.sectionTitle),
+                            const SizedBox(height: 10),
+                            ListCard(
+                              children: [
+                                _MenuRow(
+                                  icon: Icons.manage_accounts_outlined,
+                                  label: 'Account Setting',
+                                  onTap: () => Navigator.of(context).push(
+                                    MaterialPageRoute(builder: (_) => const AccountScreen()),
+                                  ),
+                                ),
+                                _MenuRow(
+                                  icon: Icons.lock_outline,
+                                  label: 'Lock Screen',
+                                  onTap: () {
+                                    ref.read(cashierProvider.notifier).logout();
+                                    Navigator.of(context).pushAndRemoveUntil(
+                                      MaterialPageRoute(builder: (_) => const PinLockScreen()),
+                                      (route) => false,
+                                    );
+                                  },
+                                ),
+                                _MenuRow(
+                                  icon: Icons.swap_horiz,
+                                  label: 'Ganti Mode Setup (Solo / Tim)',
+                                  onTap: () => _resetToSetupMode(context, ref, db),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
-                  Container(
-                    padding: const EdgeInsets.fromLTRB(16, 96, 16, 24),
-                    decoration: const BoxDecoration(
-                      color: AppTheme.canvas,
-                      borderRadius: BorderRadius.vertical(top: Radius.circular(AppTheme.radiusSheet)),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Column(
-                          children: [
-                            Text(
-                              cashier.name ?? 'Kasir',
-                              textAlign: TextAlign.center,
-                              style: AppTheme.pageTitle,
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              '${identity.isSolo ? 'Solo Lokal' : 'Tim Kasir'} · ${identity.outletLabel}',
-                              textAlign: TextAlign.center,
-                              style: AppTheme.meta,
-                            ),
-                          ],
+                  Positioned(
+                    top: 80,
+                    left: 0,
+                    right: 0,
+                    child: Center(
+                      child: Container(
+                        width: 160,
+                        height: 160,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: AppTheme.ink,
+                          border: Border.all(color: AppTheme.canvas, width: 3),
                         ),
-                        const SizedBox(height: 20),
-                        Text('Shift & Cash', style: AppTheme.sectionTitle),
-                        const SizedBox(height: 10),
-                        ListCard(
-                          children: [
-                            _MenuRow(
-                              icon: Icons.point_of_sale_outlined,
-                              label: 'Close Shift (Blind Count)',
-                              onTap: () => showDialog(
-                                context: context,
-                                builder: (_) => const ShiftModal(isOpening: false),
-                              ),
-                            ),
-                            _MenuRow(
-                              icon: Icons.lock_open_outlined,
-                              label: 'Open Register',
-                              onTap: () => showDialog(
-                                context: context,
-                                builder: (_) => const ShiftModal(isOpening: true),
-                              ),
-                            ),
-                          ],
+                        child: ClipOval(
+                          child: _buildAvatarContent(avatarUrl),
                         ),
-                        if (identity.isSolo) ...[
-                          const SizedBox(height: 20),
-                          Text('Backup Lokal (JSON)', style: AppTheme.sectionTitle),
-                          const SizedBox(height: 10),
-                          ListCard(
-                            children: [
-                              _MenuRow(
-                                icon: Icons.upload_file_outlined,
-                                label: 'Export Backup JSON',
-                                onTap: () => _exportJsonBackup(context, ref, db),
-                              ),
-                              _MenuRow(
-                                icon: Icons.restore_page_outlined,
-                                label: 'Restore Backup JSON',
-                                onTap: () => _importJsonBackup(context, ref, db),
-                              ),
-                            ],
-                          ),
-                        ] else ...[
-                          const SizedBox(height: 20),
-                          Text('Hardware & Sync', style: AppTheme.sectionTitle),
-                          const SizedBox(height: 10),
-                          ListCard(
-                            children: [
-                              _MenuRow(
-                                icon: Icons.sync_disabled_outlined,
-                                label: 'Offline Sync Queue',
-                                trailing: queued == 0
-                                    ? const StatusPill(label: 'Synced', tone: PillTone.success)
-                                    : StatusPill(label: '$queued Queued', tone: PillTone.warn),
-                                onTap: () => showModalBottomSheet(
-                                  context: context,
-                                  builder: (_) => const SyncStatusSheet(),
-                                ),
-                              ),
-                              _MenuRow(
-                                icon: Icons.qr_code_scanner_outlined,
-                                label: 'Pasang Ulang Perangkat',
-                                onTap: () => Navigator.of(context).push(
-                                  MaterialPageRoute(builder: (_) => const PairDeviceScreen()),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                        const SizedBox(height: 20),
-                        Text('Sesi & Mode', style: AppTheme.sectionTitle),
-                        const SizedBox(height: 10),
-                        ListCard(
-                          children: [
-                            _MenuRow(
-                              icon: Icons.lock_outline,
-                              label: 'Lock Screen',
-                              onTap: () {
-                                ref.read(cashierProvider.notifier).logout();
-                                Navigator.of(context).pushAndRemoveUntil(
-                                  MaterialPageRoute(builder: (_) => const PinLockScreen()),
-                                  (route) => false,
-                                );
-                              },
-                            ),
-                            _MenuRow(
-                              icon: Icons.swap_horiz,
-                              label: 'Ganti Mode Setup (Solo / Tim)',
-                              onTap: () => _resetToSetupMode(context, ref, db),
-                            ),
-                          ],
-                        ),
-                      ],
+                      ),
                     ),
                   ),
                 ],
               ),
-              Positioned(
-                top: 80,
-                left: 0,
-                right: 0,
-                child: Center(
-                  child: Container(
-                    width: 160,
-                    height: 160,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: AppTheme.ink,
-                      border: Border.all(color: AppTheme.canvas, width: 3),
-                    ),
-                    child: const Icon(Icons.person_outline, size: 48, color: AppTheme.inkSubtle),
-                  ),
-                ),
-              ),
-            ],
-          ),
+            );
+          },
         );
       },
+    );
+  }
+
+  Widget _buildAvatarContent(String? avatarUrl) {
+    final trimmed = (avatarUrl ?? '').trim();
+    const fallback = Icon(
+      Icons.person_outline,
+      size: 48,
+      color: AppTheme.inkSubtle,
+    );
+    if (trimmed.isEmpty) return fallback;
+
+    if (trimmed.startsWith('http://') ||
+        trimmed.startsWith('https://') ||
+        trimmed.startsWith('/uploads/')) {
+      final url = trimmed.startsWith('/uploads/')
+          ? '${ApiConstants.defaultBaseUrl}$trimmed'
+          : trimmed;
+      return Image.network(
+        url,
+        width: 160,
+        height: 160,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => fallback,
+      );
+    }
+
+    final file = File(trimmed);
+    if (!file.existsSync()) return fallback;
+    return Image.file(
+      file,
+      width: 160,
+      height: 160,
+      fit: BoxFit.cover,
+      errorBuilder: (_, _, _) => fallback,
     );
   }
 }

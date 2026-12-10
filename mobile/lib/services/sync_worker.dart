@@ -18,6 +18,7 @@ class SyncWorker {
   final Random _random = Random();
 
   StreamSubscription<List<ConnectivityResult>>? _subscription;
+  Timer? _periodicTimer;
   Future<SyncResult>? _inFlightFlush;
 
   SyncWorker({
@@ -35,9 +36,18 @@ class SyncWorker {
         flushOutbox();
       }
     });
+    _periodicTimer?.cancel();
+    _periodicTimer = Timer.periodic(const Duration(minutes: 3), (_) async {
+      final pending = await database.getPendingOutbox();
+      if (pending.isNotEmpty) {
+        await flushOutbox();
+      }
+    });
   }
 
   Future<void> dispose() async {
+    _periodicTimer?.cancel();
+    _periodicTimer = null;
     await _subscription?.cancel();
     _subscription = null;
   }

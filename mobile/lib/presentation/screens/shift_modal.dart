@@ -32,6 +32,29 @@ class _ShiftModalState extends ConsumerState<ShiftModal> {
 
     if (!widget.isOpening && activeShift == null) return;
 
+    if (widget.isOpening && _amount == 0) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogCtx) => AlertDialog(
+          title: const Text('Buka Shift dengan Modal Rp 0?'),
+          content: const Text(
+            'Modal kas awal tercatat Rp 0. Lanjutkan buka shift?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogCtx).pop(false),
+              child: const Text('Batal'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.of(dialogCtx).pop(true),
+              child: const Text('Ya, Buka Shift'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+    }
+
     setState(() => _submitting = true);
     try {
       if (widget.isOpening) {

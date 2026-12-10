@@ -19,6 +19,7 @@ class ApiConstants {
   );
   static String storeStaff(String storeId) => '$apiPrefix/stores/$storeId/staff';
   static const String setMyPin = '$apiPrefix/users/me/pin';
+  static const String usersMe = '$apiPrefix/users/me';
   static String userById(String userId) => '$apiPrefix/users/$userId';
   static const String syncBatch = '$apiPrefix/sync/batch';
   static const String mediaUpload = '$apiPrefix/media/upload';

@@ -497,6 +497,107 @@ test('Issue #73: pairDemoDevice fails closed when reviewer demo env vars are uns
   }
 });
 
+test('Issue #76: userRoutes PATCH /me uses authenticateToken without requireMfa or requireRole and precedes /:id', async () => {
+  const userRoutesModule = await import('../../src/routes/userRoutes.ts');
+  const router = userRoutesModule.default as any;
+
+  const authLayerIdx = router.stack.findIndex(
+    (l: any) => !l.route && l.handle?.name === 'authenticateToken'
+  );
+  const patchMeIdx = router.stack.findIndex(
+    (l: any) => l.route?.path === '/me' && l.route?.methods?.patch
+  );
+  const patchIdIdx = router.stack.findIndex(
+    (l: any) => l.route?.path === '/:id' && l.route?.methods?.patch
+  );
+
+  assert.ok(authLayerIdx !== -1, 'Expected authenticateToken middleware on userRoutes');
+  assert.ok(patchMeIdx !== -1, 'PATCH /me route must exist on userRoutes');
+  assert.ok(patchIdIdx !== -1, 'PATCH /:id route must exist on userRoutes');
+  assert.ok(authLayerIdx < patchMeIdx, 'Expected authenticateToken before PATCH /me');
+  assert.ok(patchMeIdx < patchIdIdx, 'Expected PATCH /me to be registered before PATCH /:id');
+
+  const patchMeHandlers = router.stack[patchMeIdx].route.stack.map((s: any) => s.handle?.name);
+  assert.deepEqual(patchMeHandlers, ['updateMyProfile']);
+});
+
+test('Issue #76: updateMyProfile only updates name and avatar_url and never modifies role, company_id, store_id, or email', async () => {
+  const { updateMyProfile } = await import('../../src/controllers/userController.ts');
+  const { pool } = await import('../../src/config/db.ts');
+
+  const origQuery = pool.query.bind(pool);
+  const executedQueries: Array<{ sql: string; params: any[] }> = [];
+
+  (pool as any).query = async (sql: string, params: any[] = []) => {
+    executedQueries.push({ sql, params });
+    return {
+      rows: [
+        {
+          id: 'user-1',
+          name: 'Kasir Updated',
+          email: 'kasir@example.com',
+          role: 'CASHIER',
+          store_id: 'store-1',
+          company_id: 'comp-1',
+          avatar_url: 'https://example.com/avatar.png',
+        },
+      ],
+    };
+  };
+
+  try {
+    const emptyNameReq = {
+      user: { userId: 'user-1', companyId: 'comp-1', role: 'CASHIER' },
+      body: { name: '   ' },
+    } as unknown as Request;
+    const emptyNameRes = mockRes();
+    await updateMyProfile(emptyNameReq, emptyNameRes);
+    assert.equal(emptyNameRes.statusCode, 400);
+    assert.equal(emptyNameRes.body?.success, false);
+    assert.equal(executedQueries.length, 0);
+
+    const forbiddenOnlyReq = {
+      user: { userId: 'user-1', companyId: 'comp-1', role: 'CASHIER' },
+      body: { role: 'OWNER', company_id: 'comp-2', store_id: 'store-2', email: 'hack@example.com' },
+    } as unknown as Request;
+    const forbiddenOnlyRes = mockRes();
+    await updateMyProfile(forbiddenOnlyReq, forbiddenOnlyRes);
+    assert.equal(forbiddenOnlyRes.statusCode, 400);
+    assert.equal(forbiddenOnlyRes.body?.success, false);
+    assert.equal(executedQueries.length, 0);
+
+    const validReq = {
+      user: { userId: 'user-1', companyId: 'comp-1', role: 'CASHIER' },
+      body: {
+        name: '  Kasir Updated  ',
+        avatar_url: 'https://example.com/avatar.png',
+        role: 'OWNER',
+        company_id: 'comp-2',
+        store_id: 'store-2',
+        email: 'hack@example.com',
+      },
+    } as unknown as Request;
+    const validRes = mockRes();
+    await updateMyProfile(validReq, validRes);
+
+    assert.equal(validRes.statusCode, 200);
+    assert.equal(validRes.body?.success, true);
+    assert.equal(executedQueries.length, 1);
+
+    const { sql, params } = executedQueries[0];
+    const setPart = sql.split('WHERE')[0];
+    assert.ok(setPart.includes('name = $1'), `Expected name update in SQL: ${sql}`);
+    assert.ok(setPart.includes('avatar_url = $2'), `Expected avatar_url update in SQL: ${sql}`);
+    assert.ok(!setPart.includes('role'), `SQL SET must not touch role: ${sql}`);
+    assert.ok(!setPart.includes('company_id'), `SQL SET must not touch company_id: ${sql}`);
+    assert.ok(!setPart.includes('store_id'), `SQL SET must not touch store_id: ${sql}`);
+    assert.ok(!setPart.includes('email'), `SQL SET must not touch email: ${sql}`);
+    assert.deepEqual(params, ['Kasir Updated', 'https://example.com/avatar.png', 'user-1', 'comp-1']);
+  } finally {
+    (pool as any).query = origQuery;
+  }
+});
+
 
 
 
