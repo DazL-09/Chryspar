@@ -100,10 +100,14 @@ void main() {
       ),
     );
 
-    expect(find.text('Solo UMKM (Usaha Sendiri)'), findsOneWidget);
-    expect(find.text('Tim / Kasir (Gabung Toko)'), findsOneWidget);
+    expect(find.text('Solo UMKM'), findsOneWidget);
+    expect(find.text('Gabung ke Dashboard Pusat'), findsOneWidget);
 
-    await tester.tap(find.text('Solo UMKM (Usaha Sendiri)'));
+    await tester.tap(find.text('Solo UMKM'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Pulihkan Data Sebelumnya'), findsOneWidget);
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Mulai Toko Baru'));
     await tester.pumpAndSettle();
 
     expect(find.byType(SoloSetupScreen), findsOneWidget);

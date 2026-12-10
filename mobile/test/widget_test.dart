@@ -33,7 +33,6 @@ void main() {
     });
 
     expect(find.text('Outlet Dago · Device Bound'), findsOneWidget);
-    expect(find.text('KOPI DAGO'), findsOneWidget);
   });
 
   testWidgets('[T-MOB-11] An unpaired terminal says so instead of inventing an outlet',

@@ -129,7 +129,10 @@ void main() {
 
   testWidgets('[T-AUTH-UI-10] SetupModeScreen Team option opens Cashier SignInScreen and SignUpScreen', (tester) async {
     await tester.pumpWidget(_app(const SetupModeScreen()));
-    await tester.tap(find.text('Tim / Kasir (Gabung Toko)'));
+    await tester.tap(find.text('Gabung ke Dashboard Pusat'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Lanjut'));
     await tester.pumpAndSettle();
 
     expect(find.byType(SignInScreen), findsOneWidget);
@@ -143,13 +146,13 @@ void main() {
     expect(find.text('Nama Bisnis'), findsNothing);
   });
 
-  testWidgets('[T-AUTH-UI-11] OnboardingScreen steps through 4 slides or skips to SetupModeScreen', (tester) async {
+  testWidgets('[T-AUTH-UI-11] OnboardingScreen steps through 3 slides or skips to SetupModeScreen', (tester) async {
     await tester.pumpWidget(_app(const OnboardingScreen()));
-    expect(find.text('PERANGKAT BARU & LOGIN'), findsOneWidget);
+    expect(find.text('Kelola Kasir Tanpa Ribet'), findsOneWidget);
 
     await tester.tap(find.byIcon(Icons.arrow_forward));
     await tester.pumpAndSettle();
-    expect(find.text('BUKA SHIFT KASIR'), findsOneWidget);
+    expect(find.text('Tetap Jalan Tanpa Internet'), findsOneWidget);
 
     await tester.tap(find.text('Lewati'));
     await tester.pumpAndSettle();
@@ -234,10 +237,10 @@ void main() {
     expect(find.text('PAIRING ULANG PERANGKAT'), findsNothing);
     expect(find.text('ACCOUNT SETTING'), findsNothing);
     expect(find.byIcon(Icons.qr_code_scanner_outlined), findsNothing);
-    expect(find.byIcon(Icons.account_circle_outlined), findsOneWidget);
-    expect(find.text('Forgot PIN? Contact Manager'), findsOneWidget);
+    expect(find.byIcon(Icons.manage_accounts_outlined), findsOneWidget);
+    expect(find.text('Forgot Your Pin ? Contact Manager'), findsOneWidget);
 
-    await tester.tap(find.byIcon(Icons.account_circle_outlined));
+    await tester.tap(find.byIcon(Icons.manage_accounts_outlined));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
