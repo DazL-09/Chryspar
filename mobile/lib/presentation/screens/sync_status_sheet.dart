@@ -28,10 +28,16 @@ class _SyncStatusSheetState extends ConsumerState<SyncStatusSheet> {
       setState(() {
         _isSyncing = false;
         if (result.success) {
-          _statusMessage = 'Sinkronisasi berhasil! ${result.accepted.length} diterima, ${result.duplicate.length} duplikat.';
+          if (result.rejected.isNotEmpty) {
+            final firstReason = result.rejected.first['reason']?.toString() ?? 'Ditolak server';
+            _statusMessage =
+                'Sync selesai dengan ${result.rejected.length} ditolak (${result.accepted.length} diterima). Alasan: $firstReason';
+          } else {
+            _statusMessage =
+                'Sinkronisasi berhasil! ${result.accepted.length} diterima, ${result.duplicate.length} duplikat.';
+          }
         } else {
           final err = result.errorMessage ?? 'Gagal sinkronisasi';
-          // Clean long network or dio error string
           _statusMessage = err.contains('401')
               ? 'Autentikasi gagal (401). Masuk ulang sebagai owner dari menu Perangkat & Outlet.'
               : err;

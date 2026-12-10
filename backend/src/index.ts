@@ -6,7 +6,7 @@ import fs from 'fs';
 import { config } from './config/env';
 import { pool } from './config/db';
 import { runMigrations } from './db/migrate';
-import { errorHandler } from './middleware/errorHandler';
+import { errorHandler, requestIdMiddleware } from './middleware/errorHandler';
 
 import authRoutes from './routes/authRoutes';
 import productRoutes from './routes/productRoutes';
@@ -25,15 +25,13 @@ import mediaRoutes from './routes/mediaRoutes';
 
 const app = express();
 
-// Standard Middlewares
+app.use(requestIdMiddleware);
 app.use(helmet());
 app.use(cors());
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use('/uploads', express.static(path.resolve(process.cwd(), 'uploads')));
 
-// Health Check Endpoint
-// Local/Docker: /health. Vercel: /health (rewritten), /api/health and /api/v1/health.
 const healthCheck = async (_req: express.Request, res: express.Response) => {
   const timestamp = new Date().toISOString();
   try {
@@ -47,7 +45,6 @@ const healthCheck = async (_req: express.Request, res: express.Response) => {
 app.get('/health', healthCheck);
 app.get('/api/health', healthCheck);
 
-// API Gateway v1 (ADR-013)
 const apiRouter = express.Router();
 apiRouter.use('/auth', authRoutes);
 apiRouter.use('/products', productRoutes);
@@ -67,7 +64,6 @@ apiRouter.get('/health', healthCheck);
 
 app.use('/api/v1', apiRouter);
 
-// Serve Frontend Production Build (ADR-013 Monorepo Single-Container)
 const clientDistCandidates = [
   path.resolve(__dirname, '../../frontend/dist'),
   path.resolve(__dirname, '../frontend/dist'),
@@ -81,7 +77,6 @@ if (clientDistPath) {
   console.log(`[Static] Serving frontend static assets from: ${clientDistPath}`);
   app.use(express.static(clientDistPath));
 
-  // Catch-all for React Router SPA
   app.get('*', (req, res, next) => {
     if (req.path.startsWith('/api/')) {
       return next();
@@ -99,10 +94,8 @@ if (clientDistPath) {
   });
 }
 
-// Global Error Handler
 app.use(errorHandler);
 
-// Start Server and automatically run migrations
 async function startServer() {
   try {
     console.log('[App] Checking and running database migrations...');
@@ -117,8 +110,6 @@ async function startServer() {
   });
 }
 
-// On Vercel the Express app is exported and invoked by the serverless wrapper
-// (api/[...all].ts). Never bind a port or run migrations on a cold start.
 if (process.env.VERCEL !== '1' && require.main === module) {
   startServer();
 }

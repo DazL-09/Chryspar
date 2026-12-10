@@ -289,6 +289,46 @@ test('Issue #63: inventoryService locks product row with FOR UPDATE before resto
   );
 });
 
+test('Issue #68: errorHandler masks 5xx details in production and includes request_id', async () => {
+  const { errorHandler, requestIdMiddleware } = await import('../../src/middleware/errorHandler');
+  const prevNodeEnv = process.env.NODE_ENV;
+  try {
+    const req: any = { method: 'POST', originalUrl: '/api/v1/sync/batch', headers: {} };
+    const headers: Record<string, string> = {};
+    const res: any = {
+      statusCode: 200,
+      body: null as any,
+      setHeader(k: string, v: string) {
+        headers[k] = v;
+      },
+      status(code: number) {
+        this.statusCode = code;
+        return this;
+      },
+      json(payload: any) {
+        this.body = payload;
+        return this;
+      },
+    };
+    requestIdMiddleware(req, res, () => {});
+    assert.ok(headers['X-Request-Id'], 'Expected X-Request-Id header');
+
+    process.env.NODE_ENV = 'production';
+    errorHandler(new Error('relation "cash_shifts" violates foreign key'), req, res, () => {});
+    assert.equal(res.statusCode, 500);
+    assert.equal(res.body.message, 'Terjadi kesalahan internal server.');
+    assert.equal(res.body.stack, undefined);
+    assert.equal(res.body.request_id, headers['X-Request-Id']);
+
+    process.env.NODE_ENV = 'development';
+    errorHandler(new Error('dev sql detail'), req, res, () => {});
+    assert.equal(res.body.message, 'dev sql detail');
+    assert.ok(typeof res.body.stack === 'string' && res.body.stack.length > 0);
+  } finally {
+    process.env.NODE_ENV = prevNodeEnv;
+  }
+});
+
 
 
 
