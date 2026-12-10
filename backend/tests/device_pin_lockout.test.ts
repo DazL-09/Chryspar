@@ -14,8 +14,6 @@ export async function runDevicePinLockoutTests(
 
   const deviceFingerprint = `pos-fp-${generateUUID()}`;
 
-  // T-DEV-01: POST /api/v1/devices/bind requires MFA-verified OWNER/MANAGER
-  // First test unverified owner -> 403 MFA_REQUIRED
   const suffix = Date.now().toString().slice(-6);
   const unverifiedOwner = await onboardTestOwner({
     company_name: `Unverified Dev Co ${suffix}`,
@@ -34,8 +32,6 @@ export async function runDevicePinLockoutTests(
   assert.strictEqual(unverifiedBind.status, 403, 'Expected 403 MFA_REQUIRED for unverified owner');
   assert.strictEqual(unverifiedBind.data?.code, 'MFA_REQUIRED');
 
-  // Complete MFA on Tenant B too if needed, or use tokenA (already MFA-verified)
-  // Cross-tenant store binding must fail (Tenant A cannot bind to Tenant B's storeBId)
   const crossTenantBind = await request('/api/v1/devices/bind', {
     method: 'POST',
     token: tokenA,
@@ -47,7 +43,6 @@ export async function runDevicePinLockoutTests(
     `Expected 403/404 for cross-tenant store bind, got ${crossTenantBind.status}`
   );
 
-  // Valid bind for Tenant A
   const bindRes = await request('/api/v1/devices/bind', {
     method: 'POST',
     token: tokenA,
@@ -59,7 +54,6 @@ export async function runDevicePinLockoutTests(
   assert.strictEqual(bindRes.data?.data?.store_id, storeAId);
   assert.strictEqual(bindRes.data?.data?.is_active, true);
 
-  // Idempotent re-bind with same (company_id, device_fingerprint) updates device_name
   const rebindRes = await request('/api/v1/devices/bind', {
     method: 'POST',
     token: tokenA,
@@ -75,8 +69,6 @@ export async function runDevicePinLockoutTests(
 
   console.log('[T-DEV-01] POST /api/v1/devices/bind (MFA gate, cross-tenant, upsert): PASSED');
 
-  // T-DEV-02: Create Cashier with Argon2id PIN, fetch via GET /api/v1/stores/:storeId/staff,
-  // and verify requireBoundDevice 403 on missing/unbound/inactive device
   const createCashierRes = await request('/api/v1/users', {
     method: 'POST',
     token: tokenA,
@@ -94,12 +86,9 @@ export async function runDevicePinLockoutTests(
   );
   const cashierId = createCashierRes.data.data.id;
 
-  // No header at all is still rejected; an unregistered fingerprint now
-  // auto-registers (T-DEV-04 covers that path).
   const staffNoDevice = await request(`/api/v1/stores/${storeAId}/staff`, { token: tokenA });
   assert.strictEqual(staffNoDevice.status, 403, `Expected 403 without device header, got ${staffNoDevice.status}`);
 
-  // Bound X-Device-Fingerprint -> 200 with Argon2id pin_hash
   const staffRes = await request(`/api/v1/stores/${storeAId}/staff`, {
     token: tokenA,
     headers: { 'X-Device-Fingerprint': deviceFingerprint },
@@ -116,7 +105,6 @@ export async function runDevicePinLockoutTests(
   assert.strictEqual(budi.failed_attempts, 0);
   assert.strictEqual(budi.locked_until, null);
 
-  // Deactivate device -> 403 on mobile POS route, then reactivate via re-bind
   const deviceId = bindRes.data.data.id;
   const deactivateRes = await request(`/api/v1/devices/${deviceId}`, {
     method: 'PATCH',
@@ -133,7 +121,6 @@ export async function runDevicePinLockoutTests(
   });
   assert.strictEqual(syncInactiveRes.status, 403, `Expected 403 for inactive device on sync, got ${syncInactiveRes.status}`);
 
-  // Reactivate for subsequent tests
   await request(`/api/v1/devices/${deviceId}`, {
     method: 'PATCH',
     token: tokenA,
@@ -142,10 +129,8 @@ export async function runDevicePinLockoutTests(
 
   console.log('[T-DEV-02] Argon2id PIN, /api/v1/stores/:storeId/staff & Device Middleware 403: PASSED');
 
-  // T-DEV-03: 3-Strike PIN Escalation (3 fails -> 15-min cooldown x2 -> 3rd cycle BANNED) + Owner/Manager unlock
   const dbPool = new Pool({ connectionString: process.env.DATABASE_URL });
   try {
-    // Cycle 1: 3 failed attempts -> 15-min cooldown (cooldown_count = 1)
     for (let i = 1; i <= 3; i++) {
       const badPinRes = await request('/api/v1/auth/login-cashier', {
         method: 'POST',
@@ -160,7 +145,6 @@ export async function runDevicePinLockoutTests(
       }
     }
 
-    // Attempt during cooldown even with CORRECT PIN must be blocked (403 PIN_LOCKED)
     const lockedAttempt = await request('/api/v1/auth/login-cashier', {
       method: 'POST',
       headers: { 'X-Device-Fingerprint': deviceFingerprint },
@@ -169,7 +153,6 @@ export async function runDevicePinLockoutTests(
     assert.strictEqual(lockedAttempt.status, 403, `Expected 403 PIN_LOCKED during cooldown, got ${lockedAttempt.status}`);
     assert.strictEqual(lockedAttempt.data?.code, 'PIN_LOCKED');
 
-    // Verify staff endpoint reflects cooldown_count = 1 and locked_until ~15m in future
     const lockedStaffRes = await request(`/api/v1/stores/${storeAId}/staff`, {
       token: tokenA,
       headers: { 'X-Device-Fingerprint': deviceFingerprint },
@@ -181,7 +164,6 @@ export async function runDevicePinLockoutTests(
     const lockMs = new Date(lockedBudi.locked_until).getTime() - Date.now();
     assert.ok(lockMs > 10 * 60 * 1000 && lockMs <= 16 * 60 * 1000, `Expected ~15 min lockout, got ${lockMs}ms`);
 
-    // Simulate cooldown expiry & Cycle 2: 3 failed attempts -> cooldown_count = 2
     await dbPool.query("UPDATE users SET locked_until = NOW() - INTERVAL '1 second' WHERE id = $1", [cashierId]);
     for (let i = 1; i <= 3; i++) {
       const badPinRes = await request('/api/v1/auth/login-cashier', {
@@ -197,7 +179,6 @@ export async function runDevicePinLockoutTests(
       }
     }
 
-    // Simulate cooldown expiry & Cycle 3 (>2 cooldowns): 3 failed attempts -> is_banned = true (403 PIN_BANNED)
     await dbPool.query("UPDATE users SET locked_until = NOW() - INTERVAL '1 second' WHERE id = $1", [cashierId]);
     for (let i = 1; i <= 3; i++) {
       const badPinRes = await request('/api/v1/auth/login-cashier', {
@@ -213,7 +194,6 @@ export async function runDevicePinLockoutTests(
       }
     }
 
-    // Even with CORRECT PIN, banned user gets 403 PIN_BANNED
     const bannedAttempt = await request('/api/v1/auth/login-cashier', {
       method: 'POST',
       headers: { 'X-Device-Fingerprint': deviceFingerprint },
@@ -222,7 +202,6 @@ export async function runDevicePinLockoutTests(
     assert.strictEqual(bannedAttempt.status, 403, `Expected 403 PIN_BANNED, got ${bannedAttempt.status}`);
     assert.strictEqual(bannedAttempt.data?.code, 'PIN_BANNED');
 
-    // Owner/Manager override via PATCH /api/v1/users/:id { unlock: true, pin: '654321' }
     const unlockRes = await request(`/api/v1/users/${cashierId}`, {
       method: 'PATCH',
       token: tokenA,
@@ -232,7 +211,6 @@ export async function runDevicePinLockoutTests(
     assert.strictEqual(unlockRes.data?.data?.is_banned, false);
     assert.strictEqual(unlockRes.data?.data?.cooldown_count, 0);
 
-    // Now login with new PIN succeeds
     const unlockedLogin = await request('/api/v1/auth/login-cashier', {
       method: 'POST',
       headers: { 'X-Device-Fingerprint': deviceFingerprint },
@@ -245,7 +223,6 @@ export async function runDevicePinLockoutTests(
     await dbPool.end();
   }
 
-  // T-DEV-05: Cashier Pairing Code (POST /api/v1/devices/pairing-codes) & Device Pair (POST /api/v1/devices/pair)
   const unverifiedPairingRes = await request('/api/v1/devices/pairing-codes', {
     method: 'POST',
     token: unverifiedOwner.token,
@@ -285,7 +262,6 @@ export async function runDevicePinLockoutTests(
   assert.strictEqual(pairRes.data?.data?.store?.id, storeAId);
   assert.ok(pairRes.data?.data?.company?.id, 'Expected company in pair response');
 
-  // Single-use: reusing same code must fail with 400/404/409
   const reusePairRes = await request('/api/v1/devices/pair', {
     method: 'POST',
     headers: { 'X-Device-Fingerprint': `other-fp-${generateUUID()}` },
@@ -298,11 +274,9 @@ export async function runDevicePinLockoutTests(
 
   console.log('[T-DEV-05] Pairing Code Generation & Single-Use Device Pair: PASSED');
 
-  // T-DEV-06: Scoped Device Token Auth & Store Staff (OWNER/MANAGER/CASHIER with PIN)
   const deviceToken = pairRes.data.data.device_token;
   const pairedDeviceId = pairRes.data.data.device.id;
 
-  // Create a MANAGER with a 6-digit PIN so we verify non-CASHIER roles with PIN are synced
   const createMgrRes = await request('/api/v1/users', {
     method: 'POST',
     token: tokenA,
@@ -348,7 +322,6 @@ export async function runDevicePinLockoutTests(
   });
   assert.strictEqual(devSyncRes.status, 200, `Expected 200 on sync/batch with Device Token, got ${devSyncRes.status}`);
 
-  // Management routes must reject Device Token with 403
   const devCreateUserRes = await request('/api/v1/users', {
     method: 'POST',
     token: deviceToken,
@@ -365,7 +338,6 @@ export async function runDevicePinLockoutTests(
   });
   assert.strictEqual(devPairingRes.status, 403, `Expected 403 on POST /devices/pairing-codes with Device Token, got ${devPairingRes.status}`);
 
-  // Deactivated device must reject Device Token
   await request(`/api/v1/devices/${pairedDeviceId}`, {
     method: 'PATCH',
     token: tokenA,
@@ -382,7 +354,6 @@ export async function runDevicePinLockoutTests(
 
   console.log('[T-DEV-06] Scoped Device Token Auth & Role-Aware Store Staff Sync: PASSED');
 
-  // T-DEV-07: Reusable Pairing Code (returns active code unless force_new: true)
   const firstCodeRes = await request('/api/v1/devices/pairing-codes', {
     method: 'POST',
     token: tokenA,
@@ -412,7 +383,6 @@ export async function runDevicePinLockoutTests(
 
   console.log('[T-DEV-07] Reusable Pairing Code & force_new: PASSED');
 
-  // T-DEV-08: Auto-Staff Enrollment on Pair (Firebase User) & Self-Service PIN Setup (POST /api/v1/users/me/pin)
   const newCashierUid = `fb-cashier-${generateUUID()}`;
   const newCashierEmail = `cashier_${Date.now()}@chryspar.test`;
   const cashierFbToken = mintMockFirebaseToken({
@@ -440,7 +410,6 @@ export async function runDevicePinLockoutTests(
   const enrollDeviceToken = enrollPairRes.data?.data?.device_token;
   assert.ok(enrolledUserId && enrollDeviceToken, 'Expected enrolled current_user.id and device_token');
 
-  // Invalid PIN rejected (400)
   const badSelfPinRes = await request('/api/v1/users/me/pin', {
     method: 'POST',
     token: enrollDeviceToken,
@@ -449,7 +418,6 @@ export async function runDevicePinLockoutTests(
   });
   assert.strictEqual(badSelfPinRes.status, 400, `Expected 400 for non-6-digit PIN, got ${badSelfPinRes.status}`);
 
-  // Valid self-service PIN setup via Device Token
   const selfPinRes = await request('/api/v1/users/me/pin', {
     method: 'POST',
     token: enrollDeviceToken,
@@ -463,7 +431,6 @@ export async function runDevicePinLockoutTests(
   );
   assert.strictEqual(selfPinRes.data?.pin_set, true);
 
-  // Verify enrolled cashier appears in store staff sync and can log in with the new PIN
   const enrolledStaffRes = await request(`/api/v1/stores/${storeAId}/staff`, {
     token: enrollDeviceToken,
     headers: { 'X-Device-Fingerprint': enrollFp },
@@ -479,7 +446,6 @@ export async function runDevicePinLockoutTests(
   });
   assert.strictEqual(enrolledLoginRes.status, 200, `Expected 200 logging in with self-service PIN, got ${enrolledLoginRes.status}`);
 
-  // Existing Owner pairing preserves OWNER role & can set PIN via Firebase token
   const ownerPairCodeRes = await request('/api/v1/devices/pairing-codes', {
     method: 'POST',
     token: tokenA,

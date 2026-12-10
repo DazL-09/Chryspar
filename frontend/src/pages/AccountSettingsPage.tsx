@@ -276,7 +276,6 @@ export const AccountSettingsPage: React.FC = () => {
         </CardContent>
       </Card>
 
-      {/* Danger Zone */}
       <Card className="border-red-200">
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-lg text-red-700">

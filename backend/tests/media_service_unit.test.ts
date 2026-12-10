@@ -9,15 +9,9 @@ import {
   uploadMedia,
 } from '../src/services/mediaService';
 
-// Minimal 1x1 transparent PNG
 const SAMPLE_PNG_BASE64 =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 
-/**
- * Pure service-level regression test for the media uploader. Does not need a
- * running API or database. Covers validation, the dev local fallback, and the
- * serverless guard that caused the production 500.
- */
 export async function runMediaServiceUnitTests(): Promise<void> {
   console.log('\n========================================');
   console.log('--- EXECUTING MEDIA SERVICE UNIT TESTS ---');
@@ -97,7 +91,6 @@ export async function runMediaServiceUnitTests(): Promise<void> {
     }
   }
 
-  // [T-MED-U4] Supabase Storage: private receipts bucket returns signed URL, public bucket returns public URL
   const prevUrl = process.env.SUPABASE_URL;
   const prevKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   const recordedRequests: Array<{ method: string; url: string; body: string; apikey?: string; auth?: string }> = [];
@@ -147,7 +140,6 @@ export async function runMediaServiceUnitTests(): Promise<void> {
     process.env.SUPABASE_URL = stubBaseUrl;
     process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
 
-    // 4a. Public bucket (products)
     const pubRes = await uploadMedia({
       companyId: 'comp-1',
       folder: 'products',
@@ -159,7 +151,6 @@ export async function runMediaServiceUnitTests(): Promise<void> {
     assert.strictEqual(pubRes.image_url, `${stubBaseUrl}/storage/v1/object/public/product-images/${pubRes.path}`);
     assert.strictEqual(recordedRequests.length, 1, 'public upload should not call sign endpoint');
 
-    // 4b. Private bucket (qris-proofs -> receipts)
     recordedRequests.length = 0;
     const privRes = await uploadMedia({
       companyId: 'comp-1',
@@ -180,7 +171,6 @@ export async function runMediaServiceUnitTests(): Promise<void> {
       `${stubBaseUrl}/storage/v1/object/sign/receipts/${privRes.path}?token=signed-jwt-token`
     );
 
-    // 4c. Sign failure throws sanitized MediaStorageError
     signShouldFail = true;
     await assert.rejects(
       uploadMedia({
@@ -198,7 +188,6 @@ export async function runMediaServiceUnitTests(): Promise<void> {
       }
     );
 
-    // 4d. Invalid SUPABASE_URL throws sanitized MediaStorageError
     process.env.SUPABASE_URL = 'postgresql://user:pass@localhost:5432/db';
     await assert.rejects(
       uploadMedia({

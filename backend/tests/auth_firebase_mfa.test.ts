@@ -8,26 +8,22 @@ export async function runAuthFirebaseMfaTests(): Promise<void> {
 
   const suffix = Date.now().toString().slice(-6);
 
-  // 1. Generic auth error on missing/invalid token (no enumeration/stack traces)
   const unauthRes = await request('/api/v1/products', { token: 'invalid.jwt.token' });
   if (unauthRes.status !== 401 || !unauthRes.data?.message) {
     throw new Error(`[T-AUTH-01] Expected 401 generic error, got ${unauthRes.status}: ${JSON.stringify(unauthRes.data)}`);
   }
   console.log('[T-AUTH-01] Generic 401 on invalid Firebase token: PASSED');
 
-  // 2. OWASP V2.1 Password validation policy
   const weakPwdCheck = validatePasswordPolicy('password123');
   if (weakPwdCheck.valid) {
     throw new Error('[T-AUTH-02] Expected weak/breached password to be rejected by validatePasswordPolicy');
   }
   console.log('[T-AUTH-02] OWASP V2.1 password policy rejection: PASSED');
 
-  // 3. Atomic Owner Onboarding via POST /api/v1/auth/onboard
   const uidA = `fb-uid-${generateUUID()}`;
   const emailA = `onboard_${suffix}@chryspar.test`;
   const preOnboardToken = mintMockFirebaseToken({ uid: uidA, email: emailA, name: 'Owner Onboard' });
 
-  // Before onboarding, accessing protected route must return 403 ONBOARDING_REQUIRED
   const preOnboardAccess = await request('/api/v1/auth/me', { token: preOnboardToken });
   if (preOnboardAccess.status !== 403) {
     throw new Error(`[T-AUTH-03a] Expected 403 before onboarding, got ${preOnboardAccess.status}`);
@@ -50,7 +46,6 @@ export async function runAuthFirebaseMfaTests(): Promise<void> {
     throw new Error(`[T-AUTH-03c] Invalid onboard payload: ${JSON.stringify(onboardRes.data)}`);
   }
 
-  // Duplicate onboard for same firebase_uid must fail with 409
   const dupOnboard = await request('/api/v1/auth/onboard', {
     method: 'POST',
     token: preOnboardToken,
@@ -61,7 +56,6 @@ export async function runAuthFirebaseMfaTests(): Promise<void> {
   }
   console.log('[T-AUTH-03] POST /api/v1/auth/onboard atomic creation + Custom Claims: PASSED');
 
-  // 4. TOTP MFA Enforcement: Privileged route & management GETs MUST return 403 before MFA verified
   const beforeMfaCreate = await request('/api/v1/categories', {
     method: 'POST',
     token: preOnboardToken,
@@ -82,7 +76,6 @@ export async function runAuthFirebaseMfaTests(): Promise<void> {
     }
   }
 
-  // Setup TOTP MFA
   const mfaSetupRes = await request('/api/v1/auth/mfa/setup', {
     method: 'POST',
     token: preOnboardToken,
@@ -93,7 +86,6 @@ export async function runAuthFirebaseMfaTests(): Promise<void> {
 
   const totpCode = generateTotpCode(mfaSetupRes.data.data.secret);
 
-  // Wrong code must fail with 401
   const badVerify = await request('/api/v1/auth/mfa/verify', {
     method: 'POST',
     token: preOnboardToken,
@@ -103,7 +95,6 @@ export async function runAuthFirebaseMfaTests(): Promise<void> {
     throw new Error(`[T-AUTH-04c] Expected 401/400 for invalid TOTP code, got ${badVerify.status}`);
   }
 
-  // Valid code must succeed and update Custom Claims mfaVerified = true
   const mfaVerifyRes = await request('/api/v1/auth/mfa/verify', {
     method: 'POST',
     token: preOnboardToken,
@@ -113,7 +104,6 @@ export async function runAuthFirebaseMfaTests(): Promise<void> {
     throw new Error(`[T-AUTH-04d] MFA verify failed: ${mfaVerifyRes.status} ${JSON.stringify(mfaVerifyRes.data)}`);
   }
 
-  // Now privileged route must succeed
   const afterMfaCreate = await request('/api/v1/categories', {
     method: 'POST',
     token: preOnboardToken,
@@ -126,7 +116,6 @@ export async function runAuthFirebaseMfaTests(): Promise<void> {
   }
   console.log('[T-AUTH-04] TOTP MFA setup, verification & 403->201 gate: PASSED');
 
-  // 5. Logout revokes server session / refresh tokens
   const logoutRes = await request('/api/v1/auth/logout', {
     method: 'POST',
     token: preOnboardToken,

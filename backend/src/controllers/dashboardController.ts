@@ -23,21 +23,18 @@ export async function getDashboardSummary(req: Request, res: Response): Promise<
       }
     }
 
-    // 1. Total active products
     const prodCountRes = await pool.query(
       'SELECT COUNT(id) AS count FROM products WHERE company_id = $1 AND is_active = true',
       [companyId]
     );
     const totalProducts = parseInt(prodCountRes.rows[0].count, 10);
 
-    // 2. Total active staff (cashiers + managers)
     const staffCountRes = await pool.query(
       "SELECT COUNT(id) AS count FROM users WHERE company_id = $1 AND is_active = true AND role IN ('CASHIER', 'MANAGER')",
       [companyId]
     );
     const totalStaff = parseInt(staffCountRes.rows[0].count, 10);
 
-    // 3. Total stores
     const storeCountRes = await pool.query(
       'SELECT COUNT(id) AS count FROM stores WHERE company_id = $1',
       [companyId]
@@ -58,7 +55,6 @@ export async function getDashboardSummary(req: Request, res: Response): Promise<
     const todaySales = parseInt(todaySalesRes.rows[0].total_sales, 10);
     const todayOrders = parseInt(todaySalesRes.rows[0].order_count, 10);
 
-    // 5. Low stock alerts (products where ledger sum <= min_stock)
     const lowStockRes = await pool.query(
       `SELECT p.id, p.name, p.barcode, p.min_stock,
               COALESCE(SUM(il.quantity), 0) AS current_stock
@@ -73,7 +69,6 @@ export async function getDashboardSummary(req: Request, res: Response): Promise<
       [companyId, storeId]
     );
 
-    // 6. Recent orders
     const recentOrdersRes = await pool.query(
       `SELECT o.id, o.invoice_number, o.total_amount, o.payment_method, o.status, o.created_at,
               s.name AS store_name, u.name AS cashier_name
@@ -87,7 +82,6 @@ export async function getDashboardSummary(req: Request, res: Response): Promise<
       [companyId, storeId]
     );
 
-    // 7. Actionable badge counts (pending/variance shifts & needs_review orders)
     const pendingShiftsRes = await pool.query(
       `SELECT COUNT(id) AS count
        FROM cash_shifts
@@ -149,7 +143,6 @@ export async function getDashboardSummary(req: Request, res: Response): Promise<
         }
       : null;
 
-    // 10. Last sync / order timestamp
     const lastSyncRes = await pool.query(
       `SELECT MAX(created_at) AS last_sync_at
        FROM orders

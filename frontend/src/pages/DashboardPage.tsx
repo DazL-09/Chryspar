@@ -111,7 +111,6 @@ export const DashboardPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Clean Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-[#18181B]">Ringkasan Operasional</h1>
@@ -135,7 +134,6 @@ export const DashboardPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Sharpened Daily KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
         <Card>
           <CardContent className="p-5 flex items-center justify-between">
@@ -245,7 +243,6 @@ export const DashboardPage: React.FC = () => {
         </Card>
       </div>
 
-      {/* 7-Day Sales Trend Graph */}
       <Card>
         <CardHeader className="flex flex-row items-center justify-between pb-3">
           <div>
@@ -301,9 +298,7 @@ export const DashboardPage: React.FC = () => {
         </CardContent>
       </Card>
 
-      {/* Grid: Low Stock Warnings & Recent Transactions */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Low Stock Alerts */}
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-4">
             <div className="flex items-center space-x-2">
@@ -341,7 +336,6 @@ export const DashboardPage: React.FC = () => {
           </CardContent>
         </Card>
 
-        {/* Recent Transactions */}
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-4">
             <div className="flex items-center space-x-2">

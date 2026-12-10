@@ -1,9 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// Design tokens extracted from the Figma Hi-Fi page (file RCdqPTGlEfsecNbgekoF96,
-/// page 466:2511). Flat design: no shadows anywhere in the file.
 class AppTheme {
-  // Palette
   static const Color ink = Color(0xFF18181B);
   static const Color inkMuted = Color(0xFF71717A);
   static const Color inkSubtle = Color(0xFFA1A1AA);
@@ -19,7 +16,6 @@ class AppTheme {
   static const Color danger = Color(0xFF991B1B);
   static const Color dangerSoft = Color(0xFFFEF2F2);
 
-  // Pre-Figma names still referenced by screens that have not been redesigned yet.
   static const Color primaryEmerald = success;
   static const Color emeraldLight = Color(0xFF22C55E);
   static const Color emeraldSurface = successSoft;
@@ -32,7 +28,6 @@ class AppTheme {
 
   static const String fontFamily = 'Poppins';
 
-  // Type scale
   static const TextStyle hero = TextStyle(
     fontFamily: fontFamily,
     fontSize: 24,
@@ -92,7 +87,6 @@ class AppTheme {
     color: ink,
   );
 
-  // Shapes
   static const double radiusSm = 8;
   static const double radiusMd = 12;
   static const double radiusLg = 16;

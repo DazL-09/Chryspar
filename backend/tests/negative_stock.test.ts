@@ -10,11 +10,6 @@ export async function runNegativeStockTests(
   console.log('--- EXECUTING PILAR 3: INVENTORY LEDGER & NEGATIVE STOCK TESTS ---');
   console.log('========================================');
 
-  // =========================================================================
-  // T-INVN-01: Snapshot HPP Penjualan
-  // Create product with restock unit_cost = 15000.
-  // When sold, order_items.unit_cost_snapshot must lock at 15000.
-  // =========================================================================
   const prodRes = await request('/api/v1/products', {
     method: 'POST',
     token,
@@ -59,7 +54,6 @@ export async function runNegativeStockTests(
     throw new Error('Gagal sync pesanan untuk T-INVN-01: ' + JSON.stringify(syncHppRes.data));
   }
 
-  // Fetch the order item from GET /api/v1/orders/:id
   const getOrderHpp = await request(`/api/v1/orders/${orderIdHpp}`, { token });
   const itemHpp = getOrderHpp.data.data.items[0];
 
@@ -77,12 +71,6 @@ export async function runNegativeStockTests(
 
   if (!passedT1) throw new Error('T-INVN-01 Failed');
 
-  // =========================================================================
-  // T-INVN-02: Deteksi Stok Negatif (Non-blocking Offline Sales, Flag needs_review)
-  // Create product with only 2 pcs in stock.
-  // Offline cashier sells 5 pcs.
-  // Server accepts transaction, but flags order with needs_review = true.
-  // =========================================================================
   const prod2Res = await request('/api/v1/products', {
     method: 'POST',
     token,
@@ -122,7 +110,6 @@ export async function runNegativeStockTests(
   const getOrderNeg = await request(`/api/v1/orders/${orderIdNegative}`, { token });
   const orderNegData = getOrderNeg.data.data;
 
-  // Also verify GET /reports/needs-review lists this order
   const needsReviewListRes = await request('/api/v1/reports/needs-review', { token });
   const foundInReviewList = needsReviewListRes.data.data.some((o: any) => o.id === orderIdNegative);
 

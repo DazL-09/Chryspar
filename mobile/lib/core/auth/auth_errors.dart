@@ -1,6 +1,5 @@
 import 'package:firebase_auth/firebase_auth.dart';
 
-/// A sign-in/sign-up failure that already carries the sentence to show inline.
 class AuthFlowException implements Exception {
   final String message;
 
@@ -10,7 +9,6 @@ class AuthFlowException implements Exception {
   String toString() => message;
 }
 
-/// Turns any auth failure into one inline sentence, so the forms never dead-end.
 String authErrorMessage(Object error) {
   if (error is AuthFlowException) {
     return error.message;

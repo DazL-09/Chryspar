@@ -70,7 +70,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMob
 
   const renderNavContent = (isCollapsed: boolean, isMobileDrawer: boolean) => (
     <>
-      {/* Brand Header + Collapse/Close Toggle */}
       <div
         className={cn(
           'h-16 flex items-center border-b border-[#27272A]',
@@ -106,7 +105,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMob
         )}
       </div>
 
-      {/* Categorized Navigation Groups */}
       <nav className={cn('flex-1 py-4 space-y-5 overflow-y-auto', isCollapsed ? 'px-2' : 'px-3')}>
         {SIDEBAR_NAV_GROUPS.map((group) => (
           <div key={group.groupName} className="space-y-1">
@@ -163,7 +161,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMob
 
   return (
     <>
-      {/* Desktop Sticky Sidebar (lg: 1024px+) */}
       <aside
         className={cn(
           'hidden lg:flex lg:sticky lg:top-0 lg:h-screen bg-[#18181B] text-[#F9FAFB] flex-col flex-shrink-0 border-r border-[#27272A] transition-all duration-200',
@@ -173,7 +170,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMob
         {renderNavContent(collapsed, false)}
       </aside>
 
-      {/* Mobile & Tablet Drawer Sidebar (< 1024px) */}
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div

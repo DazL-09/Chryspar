@@ -9,11 +9,6 @@ async function devicesFor(storeId: string, token: string): Promise<any[]> {
   return res.data?.data || [];
 }
 
-/**
- * T-DEV-04..T-DEV-06: ADR-0003 makes an authenticated OWNER/MANAGER request the
- * moment a device row appears for its fingerprint. Inactive devices and devices
- * bound to a different outlet still fail as before.
- */
 export async function runDeviceAutoRegisterTests(
   tokenA: string,
   storeAId: string,
@@ -23,7 +18,6 @@ export async function runDeviceAutoRegisterTests(
   console.log('--- EXECUTING DEVICE AUTO-REGISTRATION TESTS ---');
   console.log('========================================');
 
-  // T-DEV-04: unknown fingerprint registers itself on the first authenticated request
   const freshFp = `auto-fp-${generateUUID()}`;
   const first = await request(staffPath(storeAId), {
     token: tokenA,
@@ -40,7 +34,6 @@ export async function runDeviceAutoRegisterTests(
   assert.strictEqual(afterFirst[0].store_id, storeAId, 'Device must be registered to the claim store');
   assert.strictEqual(afterFirst[0].is_active, true, 'Auto-registered device must be active');
 
-  // Repeat request is a no-op: same row, no duplicate
   const repeat = await request(staffPath(storeAId), {
     token: tokenA,
     headers: { 'X-Device-Fingerprint': freshFp },
@@ -52,7 +45,6 @@ export async function runDeviceAutoRegisterTests(
 
   console.log('[T-DEV-04] Unknown fingerprint auto-registers once, repeat is a no-op: PASSED');
 
-  // T-DEV-05: two concurrent first requests still produce one row
   const raceFp = `race-fp-${generateUUID()}`;
   const [raceA, raceB] = await Promise.all([
     request(staffPath(storeAId), { token: tokenA, headers: { 'X-Device-Fingerprint': raceFp } }),
@@ -66,7 +58,6 @@ export async function runDeviceAutoRegisterTests(
 
   console.log('[T-DEV-05] Concurrent first requests produce one device row: PASSED');
 
-  // T-DEV-06: inactive and mismatched devices are still refused
   const inactiveFp = `inactive-fp-${generateUUID()}`;
   const inactiveRegister = await request(staffPath(storeAId), {
     token: tokenA,

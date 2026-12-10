@@ -5,11 +5,6 @@ export interface ResolvedStoreResult {
   forbidden: boolean;
 }
 
-/**
- * Resolves a store ID belonging to `companyId`.
- * When `storeId` is provided, verifies it belongs to `companyId` (returns `forbidden: true` if not found).
- * When omitted, falls back to the company's default store.
- */
 export async function resolveStoreForCompany(
   companyId: string,
   storeId?: string | null

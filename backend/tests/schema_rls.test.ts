@@ -29,28 +29,24 @@ export async function testUsersIdentityBinding() {
     );
     const storeId = storeRes.rows[0].id;
 
-    // 1. Valid OWNER with firebase_uid + FIREBASE
     await client.query(
       `INSERT INTO users (company_id, store_id, firebase_uid, name, email, auth_provider, role, mfa_enabled)
        VALUES ($1, $2, 'fb-owner-1', 'Owner One', 'owner1@test.local', 'FIREBASE', 'OWNER', true)`,
       [companyId, storeId]
     );
 
-    // 2. Valid MANAGER with firebase_uid + FIREBASE
     await client.query(
       `INSERT INTO users (company_id, store_id, firebase_uid, name, email, auth_provider, role, mfa_enabled)
        VALUES ($1, $2, 'fb-mgr-1', 'Manager One', 'mgr1@test.local', 'FIREBASE', 'MANAGER', true)`,
       [companyId, storeId]
     );
 
-    // 3. Valid CASHIER with LOCAL_PIN + pin_hash + pin_updated_at
     await client.query(
       `INSERT INTO users (company_id, store_id, name, pin_hash, pin_updated_at, auth_provider, role)
        VALUES ($1, $2, 'Cashier Pin', 'argon2id-hash', NOW(), 'LOCAL_PIN', 'CASHIER')`,
       [companyId, storeId]
     );
 
-    // 4. Invalid: OWNER without firebase_uid must fail chk_users_identity_binding
     await expectConstraintError(
       async () => {
         await client.query('SAVEPOINT sp1');
@@ -69,7 +65,6 @@ export async function testUsersIdentityBinding() {
       'OWNER without firebase_uid'
     );
 
-    // 5. Invalid: MANAGER with LOCAL_PIN and no firebase_uid must fail chk_users_identity_binding
     await expectConstraintError(
       async () => {
         await client.query('SAVEPOINT sp2');
@@ -88,7 +83,6 @@ export async function testUsersIdentityBinding() {
       'MANAGER with LOCAL_PIN'
     );
 
-    // 6. Invalid: CASHIER without firebase_uid or pin_hash must fail chk_users_identity_binding
     await expectConstraintError(
       async () => {
         await client.query('SAVEPOINT sp3');
@@ -141,7 +135,6 @@ export async function testDevicesAndOrderConstraints() {
     );
     const store2Id = store2Res.rows[0].id;
 
-    // 1. Register device in Company A
     const dev1Res = await client.query(
       `INSERT INTO devices (company_id, store_id, device_fingerprint, device_name, registered_by)
        VALUES ($1, $2, 'fp-android-001', 'Kasir Tablet 1', $3) RETURNING id`,
@@ -149,14 +142,12 @@ export async function testDevicesAndOrderConstraints() {
     );
     const device1Id = dev1Res.rows[0].id;
 
-    // 2. Same fingerprint in Company B is allowed (tenant-scoped uniqueness)
     await client.query(
       `INSERT INTO devices (company_id, store_id, device_fingerprint, device_name)
        VALUES ($1, $2, 'fp-android-001', 'Kasir Tablet B')`,
       [comp2Id, store2Id]
     );
 
-    // 3. Duplicate (company_id, device_fingerprint) in Company A must fail uq_company_device_fingerprint
     await expectConstraintError(
       async () => {
         await client.query('SAVEPOINT sp_dev');
@@ -175,7 +166,6 @@ export async function testDevicesAndOrderConstraints() {
       'Duplicate device_fingerprint within same company'
     );
 
-    // 4. Orders.device_id FK + canonical status COMPLETED / VOIDED
     await client.query(
       `INSERT INTO orders (company_id, store_id, cashier_id, device_id, invoice_number, total_amount, payment_amount, status)
        VALUES ($1, $2, $3, $4, 'INV/TEST/001', 10000, 10000, 'COMPLETED')`,
@@ -187,7 +177,6 @@ export async function testDevicesAndOrderConstraints() {
       [comp1Id, store1Id, owner1Id, device1Id]
     );
 
-    // 5. Legacy 'VOID' status must be rejected by canonical orders_status_check
     await expectConstraintError(
       async () => {
         await client.query('SAVEPOINT sp_ord');
@@ -234,7 +223,6 @@ export async function testCrossTenantRlsIsolation() {
   try {
     await client.query('BEGIN');
 
-    // 1. Verify RLS is enabled on all 13 tables
     const rlsRes = await client.query(
       `SELECT relname, relrowsecurity
        FROM pg_class
@@ -250,7 +238,6 @@ export async function testCrossTenantRlsIsolation() {
       }
     }
 
-    // 2. Seed Company A & Company B fixtures as superuser
     const compARes = await client.query(`INSERT INTO companies (name) VALUES ('RLS Tenant A') RETURNING id`);
     const compAId = compARes.rows[0].id;
     const storeARes = await client.query(
@@ -295,7 +282,6 @@ export async function testCrossTenantRlsIsolation() {
     );
     const ordBId = ordBRes.rows[0].id;
 
-    // 3. Switch to non-superuser role inside transaction to enforce RLS
     await client.query(`
       DO $$
       BEGIN
@@ -308,14 +294,12 @@ export async function testCrossTenantRlsIsolation() {
     `);
     await client.query(`SET LOCAL ROLE chryspar_rls_tester`);
 
-    // 4. Unset claims -> 0 rows visible
     await client.query(`SELECT set_config('request.jwt.claims', '', true)`);
     const noClaimCompanies = await client.query(`SELECT id FROM companies WHERE id IN ($1, $2)`, [compAId, compBId]);
     if (noClaimCompanies.rows.length !== 0) {
       throw new Error(`Expected 0 companies without JWT claim, got ${noClaimCompanies.rows.length}`);
     }
 
-    // 5. Set Company A claim -> sees Company A only, zero Company B rows
     await client.query(
       `SELECT set_config('request.jwt.claims', $1, true)`,
       [JSON.stringify({ companyId: compAId })]
@@ -341,7 +325,6 @@ export async function testCrossTenantRlsIsolation() {
       throw new Error(`Cross-tenant RLS leak: Company A saw Company B refresh_token`);
     }
 
-    // 6. Cross-tenant INSERT as Company A into Company B must be blocked by RLS WITH CHECK
     let insertBlocked = false;
     try {
       await client.query('SAVEPOINT sp_rls_insert');

@@ -5,7 +5,6 @@ import { request, generateUUID } from './test_helper';
 import { uploadMediaHandler } from '../src/controllers/mediaController';
 import { config } from '../src/config/env';
 
-// Minimal 1x1 transparent PNG
 const SAMPLE_PNG_BASE64 =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 
@@ -19,7 +18,6 @@ export async function runMediaUploadTests(
   console.log('--- EXECUTING UNIFIED MEDIA UPLOAD & QRIS PROOF TESTS ---');
   console.log('========================================');
 
-  // 1. POST /api/v1/media/upload for 'avatars'
   const avatarRes = await request('/api/v1/media/upload', {
     method: 'POST',
     token,
@@ -43,7 +41,6 @@ export async function runMediaUploadTests(
   assert.strictEqual(avatarRes.data?.data?.bucket, 'product-images');
   console.log('[T-MED-01] POST /api/v1/media/upload (avatars): PASSED');
 
-  // 2. POST /api/v1/media/upload for 'products'
   const prodRes = await request('/api/v1/media/upload', {
     method: 'POST',
     token,
@@ -63,7 +60,6 @@ export async function runMediaUploadTests(
   assert.strictEqual(prodRes.data?.data?.bucket, 'product-images');
   console.log('[T-MED-02] POST /api/v1/media/upload (products): PASSED');
 
-  // 3. Pair a POS device and upload 'qris-proofs' using Device Token
   const pairingCodeRes = await request('/api/v1/devices/pairing-codes', {
     method: 'POST',
     token,
@@ -104,7 +100,6 @@ export async function runMediaUploadTests(
   assert.strictEqual(qrisRes.data?.data?.bucket, 'receipts');
   console.log('[T-MED-03] POST /api/v1/media/upload (qris-proofs via Device Token): PASSED');
 
-  // 4. Reject invalid folder
   const badFolderRes = await request('/api/v1/media/upload', {
     method: 'POST',
     token,
@@ -118,7 +113,6 @@ export async function runMediaUploadTests(
   assert.strictEqual(badFolderRes.status, 400, `Expected 400 for invalid folder, got ${badFolderRes.status}`);
   console.log('[T-MED-04] Reject invalid folder (400): PASSED');
 
-  // 5. Legacy POST /api/v1/products/upload-image still delegates cleanly
   const legacyProdRes = await request('/api/v1/products/upload-image', {
     method: 'POST',
     token,
@@ -137,7 +131,6 @@ export async function runMediaUploadTests(
   assert.strictEqual(legacyProdRes.data?.data?.bucket, 'product-images');
   console.log('[T-MED-05] Legacy POST /api/v1/products/upload-image delegation: PASSED');
 
-  // 6. Save avatar_url via PATCH /api/v1/auth/me and verify zero-N+1 projection in /auth/me and /users
   const avatarUrl = avatarRes.data.data.image_url;
   const patchMeRes = await request('/api/v1/auth/me', {
     method: 'PATCH',
@@ -162,7 +155,6 @@ export async function runMediaUploadTests(
   );
   console.log('[T-MED-06] Avatar URL persisted & projected in /auth/me and /users: PASSED');
 
-  // 7. Sync QRIS order with qris_proof_url via POST /api/v1/sync/batch & verify in GET /orders
   const qrisProofUrl = qrisRes.data.data.image_url;
   const orderId = generateUUID();
   const syncRes = await request('/api/v1/sync/batch', {
@@ -209,7 +201,6 @@ export async function runMediaUploadTests(
   assert.strictEqual(orderDetailRes.data?.data?.qris_proof_url, qrisProofUrl);
   console.log('[T-MED-07] QRIS Proof URL persisted via /sync/batch & returned in GET /orders: PASSED');
 
-  // 8. PATCH /api/v1/auth/me accepts data:image/... and null avatar_url cleanly
   const patchDataUrlRes = await request('/api/v1/auth/me', {
     method: 'PATCH',
     token,
@@ -227,7 +218,6 @@ export async function runMediaUploadTests(
   assert.strictEqual(patchNullRes.data?.data?.user?.avatar_url, null);
   console.log('[T-MED-08] PATCH /api/v1/auth/me accepts data URL & null avatar_url: PASSED');
 
-  // 9. POST /api/v1/media/upload handles VERCEL=1 without EROFS 500 crash
   if (!config.supabaseUrl || !config.supabaseServiceRoleKey) {
     const prevVercel = process.env.VERCEL;
     process.env.VERCEL = '1';
@@ -268,7 +258,6 @@ export async function runMediaUploadTests(
     console.log('[T-MED-09] Supabase configured; skipping VERCEL=1 missing-env 503 assertion.');
   }
 
-  // 10. GET /api/v1/products?store_id=<foreign_store_id> returns 403
   if (foreignStoreId) {
     const foreignStoreRes = await request(`/api/v1/products?store_id=${encodeURIComponent(foreignStoreId)}`, {
       token,

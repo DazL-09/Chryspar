@@ -13,9 +13,6 @@ export async function runBatchSyncTests(
   const p1 = productIds[0];
   const p2 = productIds[1];
 
-  // =========================================================================
-  // T-SYNC-01: Batch Sync Normal (1 shift + 5 orders valid)
-  // =========================================================================
   const shiftIdT1 = generateUUID();
   const orderIdsT1 = [
     generateUUID(),
@@ -68,9 +65,6 @@ export async function runBatchSyncTests(
 
   if (!passedT1) throw new Error('T-SYNC-01 Failed');
 
-  // =========================================================================
-  // T-SYNC-02: Idempotensi UUID (Kirim payload yang sama persis kedua kalinya)
-  // =========================================================================
   const resT2 = await request('/api/v1/sync/batch', {
     method: 'POST',
     token,
@@ -95,9 +89,6 @@ export async function runBatchSyncTests(
 
   if (!passedT2) throw new Error('T-SYNC-02 Failed');
 
-  // =========================================================================
-  // T-SYNC-03: Poison Pill Isolation (1 order rusak di antara 4 order valid)
-  // =========================================================================
   const validOrderIdsT3 = [
     generateUUID(),
     generateUUID(),
@@ -105,7 +96,7 @@ export async function runBatchSyncTests(
     generateUUID(),
   ];
   const corruptOrderIdT3 = generateUUID();
-  const corruptProductId = 'ffffffff-ffff-ffff-ffff-ffffffffffff'; // Non-existent product
+  const corruptProductId = 'ffffffff-ffff-ffff-ffff-ffffffffffff'; 
 
   const payloadT3 = {
     shifts: [],
@@ -125,7 +116,6 @@ export async function runBatchSyncTests(
         items: [{ product_id: p2, quantity: 1, unit_price: 25000 }],
       },
       {
-        // POISON PILL
         id: corruptOrderIdT3,
         store_id: storeId,
         total_amount: 99999,
@@ -173,11 +163,6 @@ export async function runBatchSyncTests(
 
   if (!passedT3) throw new Error('T-SYNC-03 Failed');
 
-  // =========================================================================
-  // T-SYNC-04: Same-batch Dependency Ordering: shifts(OPEN) -> orders -> shifts(CLOSED) + device_id
-  // Even if CLOSED shift event appears before OPEN shift event in payload.shifts,
-  // server must process OPEN -> orders -> CLOSED without FK failure and reconcile cash.
-  // =========================================================================
   const shiftIdT4 = generateUUID();
   const orderIdT4 = generateUUID();
 
@@ -254,9 +239,6 @@ export async function runBatchSyncTests(
 
   if (!passedT4) throw new Error('T-SYNC-04 Failed');
 
-  // =========================================================================
-  // T-SYNC-05: client_order_uuid Idempotency (without id field)
-  // =========================================================================
   const clientOrderUuid = generateUUID();
   const payloadT5 = {
     shifts: [],

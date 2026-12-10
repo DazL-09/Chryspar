@@ -42,7 +42,6 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu }) => {
           </button>
         )}
 
-        {/* Company & Store Tenant Badges */}
         <Badge variant="success" className="hidden sm:inline-flex px-3 py-1.5 rounded-full text-sm font-medium max-w-[200px]">
           <Building2 className="w-4 h-4 mr-1.5 text-[#15803D] flex-shrink-0" />
           <span className="font-semibold truncate">{company?.name || 'Chryspar Business'}</span>
@@ -91,7 +90,6 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenMobileMenu }) => {
         </div>
       </div>
 
-      {/* User Profile Dropdown */}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <button

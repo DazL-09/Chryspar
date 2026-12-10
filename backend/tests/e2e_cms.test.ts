@@ -8,7 +8,6 @@ export async function runE2ECmsTests() {
 
   const uniqueSuffix = Date.now().toString().slice(-5);
 
-  // 1. Onboard Owner Company A + complete MFA
   const ownerA = await onboardTestOwner({
     company_name: `Company Alpha ${uniqueSuffix}`,
     store_name: 'Store Alpha Dago',
@@ -18,7 +17,6 @@ export async function runE2ECmsTests() {
   const tokenA = ownerA.token;
   const storeAId = ownerA.store.id;
 
-  // 2. Onboard Owner Company B + complete MFA
   const ownerB = await onboardTestOwner({
     company_name: `Company Beta ${uniqueSuffix}`,
     store_name: 'Store Beta Riau',
@@ -27,12 +25,10 @@ export async function runE2ECmsTests() {
   });
   const tokenB = ownerB.token;
 
-  // 3. Verify authenticated profile via GET /api/v1/auth/me
   const meRes = await request('/api/v1/auth/me', { token: tokenA });
   const passedLogin = meRes.status === 200 && meRes.data.success;
   console.log('[E2E-01] Owner Onboarding & Authentication:', passedLogin ? 'PASSED' : 'FAILED');
 
-  // 4. Create Category & Product for Tenant A
   const catRes = await request('/api/v1/categories', {
     method: 'POST',
     token: tokenA,
@@ -56,7 +52,6 @@ export async function runE2ECmsTests() {
   });
   const prodAId = prodARes.data.data.id;
 
-  // 5. Create Product for Tenant B
   const prodBRes = await request('/api/v1/products', {
     method: 'POST',
     token: tokenB,
@@ -71,7 +66,6 @@ export async function runE2ECmsTests() {
   });
   const prodBId = prodBRes.data.data.id;
 
-  // 6. Cross-Tenant Data Isolation Check (ADR-003)
   const getProdsA = await request('/api/v1/products', { token: tokenA });
   const aContainsB = getProdsA.data.data.some((p: any) => p.id === prodBId);
 
@@ -85,7 +79,6 @@ export async function runE2ECmsTests() {
 
   if (!isolationPassed) throw new Error('ADR-003 Tenant Isolation Check Failed');
 
-  // 7. PATCH /api/v1/auth/me (Owner updates name, avatar_url, company_name)
   const updatedOwnerName = `Owner Alpha Updated ${uniqueSuffix}`;
   const updatedCompanyName = `Company Alpha Updated ${uniqueSuffix}`;
   const updatedAvatarUrl = 'https://example.com/avatar-alpha.png';
@@ -111,7 +104,6 @@ export async function runE2ECmsTests() {
   assert.strictEqual(meAfterPatch.data?.data?.company?.name, updatedCompanyName);
   console.log('[E2E-03] PATCH /api/v1/auth/me profile & company update: PASSED');
 
-  // 8. DELETE /api/v1/users/:id (self-delete blocked 400, staff delete succeeds + audit log)
   const selfDeleteRes = await request(`/api/v1/users/${ownerA.user.id}`, {
     method: 'DELETE',
     token: tokenA,
@@ -154,7 +146,6 @@ export async function runE2ECmsTests() {
   );
   console.log('[E2E-04] DELETE /api/v1/users/:id (self-delete 400, staff delete + audit): PASSED');
 
-  // 9. DELETE /api/v1/auth/me (authenticated user deactivates own account)
   const ownerC = await onboardTestOwner({
     company_name: `Company Gamma ${uniqueSuffix}`,
     store_name: 'Store Gamma',
@@ -176,7 +167,6 @@ export async function runE2ECmsTests() {
   );
   console.log('[E2E-05] DELETE /api/v1/auth/me self-deactivation + token rejection: PASSED');
 
-  // 10. POST /api/v1/users: creating 2+ Cashiers with empty string email: "" and no PIN
   const cashier1Res = await request('/api/v1/users', {
     method: 'POST',
     token: tokenA,

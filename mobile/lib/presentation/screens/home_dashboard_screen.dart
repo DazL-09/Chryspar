@@ -8,7 +8,6 @@ import '../../data/local/database.dart';
 import '../providers/app_providers.dart';
 import '../widgets/app_ui.dart';
 
-/// Owner/cashier home dashboard. All numbers come from local Drift data.
 class HomeDashboardScreen extends ConsumerWidget {
   const HomeDashboardScreen({super.key, this.onOpenInventory, this.onOpenHistory});
 

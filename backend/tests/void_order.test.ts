@@ -10,12 +10,6 @@ export async function runVoidAndAuditTests(
   console.log('--- EXECUTING VOID ORDER & AUDIT TRAIL TESTS ---');
   console.log('========================================');
 
-  // =========================================================================
-  // T-VOID-01: Pembatalan Transaksi (Void Order & Inventory VOID_REVERSAL)
-  // 1. Create a product with initial stock 10 pcs
-  // 2. Sell 3 pcs via batch sync -> Stock becomes 7 pcs
-  // 3. Owner voids the order -> Order status becomes VOIDED, stock returns to 10 pcs
-  // =========================================================================
   const prodRes = await request('/api/v1/products', {
     method: 'POST',
     token,
@@ -34,7 +28,6 @@ export async function runVoidAndAuditTests(
   const productId = prodRes.data.data.id;
   const orderIdVoid = generateUUID();
 
-  // Sync sale order with 3 units
   await request('/api/v1/sync/batch', {
     method: 'POST',
     token,
@@ -53,11 +46,9 @@ export async function runVoidAndAuditTests(
     },
   });
 
-  // Verify stock after sale is 7
   const prodAfterSale = await request(`/api/v1/products/${productId}`, { token });
   const stockAfterSale = prodAfterSale.data.data.current_stock;
 
-  // T-VOID-02: Partial void must be rejected with 400
   const partialVoidRes = await request(`/api/v1/orders/${orderIdVoid}/void`, {
     method: 'POST',
     token,
@@ -73,20 +64,17 @@ export async function runVoidAndAuditTests(
   }
   console.log('[T-VOID-02] Partial void rejected (400): PASSED');
 
-  // Execute Owner Void: POST /api/v1/orders/:id/void
   const voidRes = await request(`/api/v1/orders/${orderIdVoid}/void`, {
     method: 'POST',
     token,
     body: { reason: 'Pelanggan salah pesan dan kasir input dobel' },
   });
 
-  // Verify order status
   const orderAfterVoid = await request(`/api/v1/orders/${orderIdVoid}`, { token });
   const isOrderVoided =
     orderAfterVoid.data.data.status === 'VOIDED' &&
     orderAfterVoid.data.data.void_reason.includes('Pelanggan salah pesan');
 
-  // Verify product stock is restored to 10
   const prodAfterVoid = await request(`/api/v1/products/${productId}`, { token });
   const stockAfterVoid = prodAfterVoid.data.data.current_stock;
 
@@ -106,7 +94,6 @@ export async function runVoidAndAuditTests(
 
   if (!passedVoid) throw new Error('T-VOID-01 Failed');
 
-  // T-VOID-03: Verify VOID_ORDER audit log JSONB payload
   const voidAuditRes = await request('/api/v1/audit-logs?limit=20', { token });
   const voidAuditLog = voidAuditRes.data.data.find(
     (log: any) => log.action === 'VOID_ORDER' && log.entity_id === orderIdVoid
@@ -129,11 +116,6 @@ export async function runVoidAndAuditTests(
   }
   console.log('[T-VOID-03] VOID_ORDER audit JSONB verified: PASSED');
 
-  // =========================================================================
-  // T-AUDT-01: Audit Log on Master Selling Price Change (PRICE_CHANGE)
-  // Owner updates product selling_price from 20000 to 23500.
-  // Check GET /reports/audit-logs has action = 'PRICE_CHANGE'
-  // =========================================================================
   const updatePriceRes = await request(`/api/v1/products/${productId}`, {
     method: 'PUT',
     token,
@@ -168,12 +150,6 @@ export async function runVoidAndAuditTests(
 
   if (!passedAudit) throw new Error('T-AUDT-01 Failed');
 
-  // =========================================================================
-  // T-AUDT-02: Manual Stock Adjustment Audit Log (STOCK_ADJUSTMENT)
-  // Owner performs stock adjustment via POST /api/v1/products/:id/adjust-stock
-  // Product has 10 units, adjusted to 15 units.
-  // Check GET /reports/audit-logs has action = 'STOCK_ADJUSTMENT'
-  // =========================================================================
   const adjustRes = await request(`/api/v1/products/${productId}/adjust-stock`, {
     method: 'POST',
     token,
@@ -189,7 +165,6 @@ export async function runVoidAndAuditTests(
     throw new Error('Gagal adjust stock: ' + JSON.stringify(adjustRes.data));
   }
 
-  // Verify stock is now 15
   const prodAfterAdjust = await request(`/api/v1/products/${productId}`, { token });
   const stockAfterAdjust = prodAfterAdjust.data.data.current_stock;
 
@@ -215,7 +190,6 @@ export async function runVoidAndAuditTests(
 
   if (!passedStockAudit) throw new Error('T-AUDT-02 Failed');
 
-  // T-VOID-04: Open shift expected_cash updated on CASH void, and CLOSED shift rejects void (409)
   const openShiftId = generateUUID();
   const openOrderId = generateUUID();
   const closedShiftId = generateUUID();
@@ -265,7 +239,6 @@ export async function runVoidAndAuditTests(
     },
   });
 
-  // Void order in OPEN shift -> expected_cash drops from 140000 back to 100000
   const openVoidRes = await request(`/api/v1/orders/${openOrderId}/void`, {
     method: 'POST',
     token,
@@ -282,7 +255,6 @@ export async function runVoidAndAuditTests(
   }
   console.log('[T-VOID-04a] Open shift expected_cash updated on CASH void (140000 -> 100000): PASSED');
 
-  // Void order in CLOSED shift -> rejected with 409 (or 400)
   const closedVoidRes = await request(`/api/v1/orders/${closedOrderId}/void`, {
     method: 'POST',
     token,

@@ -6,7 +6,6 @@ const poolConfig: PoolConfig = {
   max: process.env.VERCEL === '1' ? 5 : 20,
 };
 
-// Enable SSL if running in production/Vercel or if SSL/Supabase is indicated in the URL
 if (
   config.nodeEnv === 'production' ||
   process.env.VERCEL === '1' ||

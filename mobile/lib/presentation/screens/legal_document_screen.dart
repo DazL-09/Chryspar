@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
 
-/// Legal document categories bundled offline inside the POS app.
 enum LegalDocumentType { terms, privacy }
 
-/// Offline-safe in-app reader for Chryspar's Terms of Service and Privacy Policy.
 class LegalDocumentScreen extends StatelessWidget {
   const LegalDocumentScreen({
     super.key,

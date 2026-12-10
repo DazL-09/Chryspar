@@ -8,7 +8,6 @@ export async function seedDemoData() {
   try {
     await client.query('BEGIN');
 
-    // Clean existing demo data if any
     console.log('[Seed] Cleaning previous demo data...');
     await client.query(`
       DELETE FROM audit_logs WHERE company_id IN (
@@ -59,9 +58,6 @@ export async function seedDemoData() {
     const pin888999Hash = await bcrypt.hash('888999', 10);
     const pin999000Hash = await bcrypt.hash('999000', 10);
 
-    // =========================================================================
-    // TENANT 1: KOPI KENANGAN SENJA (F&B Coffee Shop)
-    // =========================================================================
     console.log('[Seed] Seeding Company 1: Kopi Kenangan Senja...');
     const comp1Res = await client.query(`
       INSERT INTO companies (name)
@@ -70,7 +66,6 @@ export async function seedDemoData() {
     `);
     const comp1 = comp1Res.rows[0];
 
-    // Stores for Company 1
     const store1Res = await client.query(`
       INSERT INTO stores (company_id, name, address, phone, is_default)
       VALUES 
@@ -81,7 +76,6 @@ export async function seedDemoData() {
     const storeSenopati = store1Res.rows.find((s: any) => s.is_default);
     const storeDago = store1Res.rows.find((s: any) => !s.is_default);
 
-    // Users for Company 1
     const userOwner1 = await client.query(`
       INSERT INTO users (company_id, store_id, firebase_uid, name, email, password_hash, auth_provider, role, mfa_enabled, is_active)
       VALUES ($1, $2, 'seed-firebase-owner-kopisenja', 'Pak Arya (Owner Kopi)', 'owner@kopisenja.com', $3, 'FIREBASE', 'OWNER', true, true)
@@ -112,7 +106,6 @@ export async function seedDemoData() {
       RETURNING id, name, role
     `, [comp1.id, storeDago.id, pin112233Hash]);
 
-    // Bound POS Devices for Company 1
     const dev1Res = await client.query(`
       INSERT INTO devices (company_id, store_id, device_fingerprint, device_name, registered_by, is_active, last_sync_at)
       VALUES
@@ -122,7 +115,6 @@ export async function seedDemoData() {
     `, [comp1.id, storeSenopati.id, storeDago.id, userOwner1.rows[0].id]);
     const devSenopatiId = dev1Res.rows.find((d: any) => d.store_id === storeSenopati.id).id;
 
-    // Categories for Company 1
     const cat1Res = await client.query(`
       INSERT INTO categories (company_id, name)
       VALUES 
@@ -137,7 +129,6 @@ export async function seedDemoData() {
     const catPastry = cat1Res.rows.find((c: any) => c.name === 'Pastry & Bakery').id;
     const catMerch = cat1Res.rows.find((c: any) => c.name === 'Merchandise').id;
 
-    // Products for Company 1 (Integer Rupiah ADR-005, Soft delete ADR-009)
     const productsData1 = [
       { name: 'Es Kopi Susu Senja', barcode: '899100100001', cat: catCoffee, price: 22000, minStock: 10, stock: 50, cost: 9500 },
       { name: 'Americano Robusta', barcode: '899100100002', cat: catCoffee, price: 18000, minStock: 10, stock: 40, cost: 6000 },
@@ -159,20 +150,17 @@ export async function seedDemoData() {
       const prod = pRes.rows[0];
       insertedProds1[p.name] = { ...prod, cost: p.cost, stock: p.stock };
 
-      // Initialize Moving Average Cost in product_store_costs (ADR-005)
       await client.query(`
         INSERT INTO product_store_costs (company_id, store_id, product_id, average_cost, last_restock_at)
         VALUES ($1, $2, $3, $4, NOW())
       `, [comp1.id, storeSenopati.id, prod.id, p.cost]);
 
-      // Record initial inventory in inventory_ledger (ADR-004)
       await client.query(`
         INSERT INTO inventory_ledger (company_id, store_id, product_id, change_type, quantity, unit_cost, notes)
         VALUES ($1, $2, $3, 'RESTOCK', $4, $5, 'Saldo awal persediaan demo')
       `, [comp1.id, storeSenopati.id, prod.id, p.stock, p.cost]);
     }
 
-    // Cash Shift for Cashier 1 (ADR-007)
     const shiftRes = await client.query(`
       INSERT INTO cash_shifts (company_id, store_id, user_id, start_cash, status, opened_at)
       VALUES ($1, $2, $3, 200000, 'OPEN', NOW() - INTERVAL '3 hours')
@@ -180,7 +168,6 @@ export async function seedDemoData() {
     `, [comp1.id, storeSenopati.id, cashier1.rows[0].id]);
     const shiftId = shiftRes.rows[0].id;
 
-    // Demo Orders & Sales Today (to populate Dashboard statistics)
     const order1Res = await client.query(`
       INSERT INTO orders (company_id, store_id, cashier_id, shift_id, device_id, invoice_number, total_amount, total_cogs, payment_method, payment_amount, change_amount, status, created_at)
       VALUES ($1, $2, $3, $4, $5, 'INV/20261108/0001', 64000, 27500, 'CASH', 100000, 36000, 'COMPLETED', NOW() - INTERVAL '2 hours')
@@ -188,7 +175,6 @@ export async function seedDemoData() {
     `, [comp1.id, storeSenopati.id, cashier1.rows[0].id, shiftId, devSenopatiId]);
     const o1Id = order1Res.rows[0].id;
 
-    // Order 1 Items (2x Es Kopi Susu Senja + 1x Butter Croissant)
     const pKopi = insertedProds1['Es Kopi Susu Senja'];
     const pCroissant = insertedProds1['Butter Croissant'];
     await client.query(`
@@ -198,7 +184,6 @@ export async function seedDemoData() {
         ($1, $5, 1, $6, 20000, $7)
     `, [o1Id, pKopi.id, pKopi.selling_price, pKopi.cost, pCroissant.id, pCroissant.selling_price, pCroissant.cost]);
 
-    // Inventory Ledger for Order 1 (ADR-004 append-only SALE)
     await client.query(`
       INSERT INTO inventory_ledger (company_id, store_id, product_id, change_type, quantity, reference_id, notes)
       VALUES 
@@ -206,7 +191,6 @@ export async function seedDemoData() {
         ($1, $2, $5, 'SALE', -1, $4, 'Penjualan kasir #INV/20261108/0001')
     `, [comp1.id, storeSenopati.id, pKopi.id, o1Id, pCroissant.id]);
 
-    // Order 2 (1x Caramel Macchiato + 1x Matcha Latte)
     const pCaramel = insertedProds1['Caramel Macchiato'];
     const pMatcha = insertedProds1['Matcha Latte Ice'];
     const order2Res = await client.query(`
@@ -230,7 +214,6 @@ export async function seedDemoData() {
         ($1, $2, $5, 'SALE', -1, $4, 'Penjualan kasir #INV/20261108/0002')
     `, [comp1.id, storeSenopati.id, pCaramel.id, o2Id, pMatcha.id]);
 
-    // Order 3 (3x Americano Robusta)
     const pAmericano = insertedProds1['Americano Robusta'];
     const order3Res = await client.query(`
       INSERT INTO orders (company_id, store_id, cashier_id, shift_id, invoice_number, total_amount, total_cogs, payment_method, payment_amount, change_amount, status, created_at)
@@ -249,10 +232,6 @@ export async function seedDemoData() {
       VALUES ($1, $2, $3, 'SALE', -3, $4, 'Penjualan kasir #INV/20261108/0003')
     `, [comp1.id, storeSenopati.id, pAmericano.id, o3Id]);
 
-
-    // =========================================================================
-    // TENANT 2: MINIMARKET BERKAH JAYA (Grocery / Retail)
-    // =========================================================================
     console.log('[Seed] Seeding Company 2: Minimarket Berkah Jaya...');
     const comp2Res = await client.query(`
       INSERT INTO companies (name)

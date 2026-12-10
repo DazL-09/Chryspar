@@ -192,7 +192,6 @@ export const CategoryPage: React.FC = () => {
         </div>
 
         <div className="md:col-span-2 bg-white rounded-xl border border-[#E5E7EB] overflow-hidden flex flex-col">
-          {/* Mobile Card List */}
           <div className="md:hidden divide-y divide-[#E5E7EB]">
             {loading ? (
               Array.from({ length: 4 }).map((_, idx) => (

@@ -12,7 +12,6 @@ const pairDeviceLimiter = createRateLimiter({
   message: 'Terlalu banyak percobaan pairing perangkat. Coba lagi dalam 1 menit.',
 });
 
-// Public endpoint for Cashier POS pairing via 6-digit / QR code + X-Device-Fingerprint
 router.post('/pair', pairDeviceLimiter, pairDevice);
 
 router.use(authenticateToken);

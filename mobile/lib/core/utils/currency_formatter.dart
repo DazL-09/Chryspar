@@ -7,7 +7,6 @@ class CurrencyFormatter {
     decimalDigits: 0,
   );
 
-  /// Format an integer/num/BigInt amount in Rupiah (e.g. 25000 -> "Rp 25.000")
   static String format(Object amount) {
     if (amount is BigInt) {
       return formatBigInt(amount);
@@ -18,7 +17,6 @@ class CurrencyFormatter {
     return 'Rp 0';
   }
 
-  /// Format a BigInt Rupiah amount without 64-bit int truncation
   static String formatBigInt(BigInt amount) {
     final isNegative = amount < BigInt.zero;
     final digits = (isNegative ? -amount : amount).toString();
@@ -32,13 +30,11 @@ class CurrencyFormatter {
     return '${isNegative ? '-' : ''}Rp ${buffer.toString()}';
   }
 
-  /// Parse user numeric string safely to integer
   static int parse(String input) {
     final cleaned = input.replaceAll(RegExp(r'[^0-9]'), '');
     return int.tryParse(cleaned) ?? 0;
   }
 
-  /// Parse user numeric string safely to BigInt
   static BigInt parseBigInt(String input) {
     final cleaned = input.replaceAll(RegExp(r'[^0-9]'), '');
     return BigInt.tryParse(cleaned) ?? BigInt.zero;

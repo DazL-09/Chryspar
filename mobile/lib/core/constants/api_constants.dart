@@ -1,6 +1,4 @@
 class ApiConstants {
-  // Point to local machine / docker host. For Linux/web: http://localhost:8000
-  // For Android Emulator: http://10.0.2.2:8000
   static const String defaultBaseUrl = 'https://chryspar.vercel.app';
   static const String apiPrefix = '/api/v1';
 

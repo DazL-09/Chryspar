@@ -4,7 +4,6 @@ import '../providers/app_providers.dart';
 import '../widgets/auth_ui.dart';
 import 'pin_lock_screen.dart';
 
-/// Local-only Solo UMKM onboarding: Store Name, Owner Name, and 6-digit POS PIN (ADR-0004).
 class SoloSetupScreen extends ConsumerStatefulWidget {
   const SoloSetupScreen({super.key});
 

@@ -21,7 +21,6 @@ export class MediaValidationError extends Error {
   }
 }
 
-/** Storage is reachable in principle but the deploy/env/bucket is misconfigured. */
 export class MediaStorageError extends Error {
   constructor(message: string) {
     super(message);
@@ -114,10 +113,6 @@ async function createSignedStorageUrl(
   return `${baseUrl}/storage/v1${rawSignedUrl.startsWith('/') ? '' : '/'}${rawSignedUrl}`;
 }
 
-/**
- * Shared media upload helper for avatars, product images, and QRIS proofs.
- * Uploads to Supabase Storage when configured, otherwise falls back to local `/uploads/<folder>/`.
- */
 export async function uploadMedia(input: UploadMediaInput): Promise<UploadMediaResult> {
   const { companyId, folder, fileName, contentType, dataBase64 } = input;
 
@@ -201,8 +196,6 @@ export async function uploadMedia(input: UploadMediaInput): Promise<UploadMediaR
     return { image_url: publicUrl, bucket, path: objectPath };
   }
 
-  // Local fallback when Supabase Storage is not configured (dev/test).
-  // Serverless filesystems (Vercel) are read-only/ephemeral, so never pretend it worked.
   if (runsOnServerless()) {
     console.error('[MediaService] Storage not configured on serverless runtime (missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY)');
     throw new MediaStorageError(GENERIC_STORAGE_ERROR_MESSAGE);

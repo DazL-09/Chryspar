@@ -7,7 +7,6 @@ import '../../data/local/database.dart';
 import '../providers/app_providers.dart';
 import '../widgets/app_ui.dart';
 
-/// Transaction history: today's totals, search and sync status per order.
 class HistoryScreen extends ConsumerStatefulWidget {
   const HistoryScreen({super.key});
 
@@ -88,7 +87,6 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
               labels: _filters,
               selectedIndex: _filterIndex,
               onSelected: (index) {
-                // Void is not supported by the local schema or the API yet.
                 if (index == 3) return;
                 setState(() => _filterIndex = index);
               },

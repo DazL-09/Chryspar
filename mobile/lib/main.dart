@@ -11,10 +11,7 @@ Future<void> main() async {
   try {
     await Firebase.initializeApp();
   } catch (_) {
-    // Allow app startup in local/offline dev environments without Firebase config files
   }
-  // Seed the terminal identity before the first frame so the outlet is known
-  // even with nobody signed in (ADR-0003).
   final pinSecurity = PinSecurityService();
   Map<String, dynamic>? cachedStoreInfo;
   String? cachedAppMode;
@@ -22,7 +19,6 @@ Future<void> main() async {
     cachedStoreInfo = await pinSecurity.getStoreInfo();
     cachedAppMode = await pinSecurity.getAppMode();
   } catch (_) {
-    // Secure storage unavailable in local dev: the terminal starts unconfigured.
   }
 
   runApp(
@@ -42,7 +38,6 @@ class ChrysparMobileApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // Keep connectivity-aware SyncWorker active across app lifecycle
     ref.watch(syncWorkerProvider);
     return MaterialApp(
       title: 'Chryspar',

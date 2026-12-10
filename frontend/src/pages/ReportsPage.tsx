@@ -37,6 +37,7 @@ import {
   YAxis,
   Tooltip,
   CartesianGrid,
+  Legend,
 } from 'recharts';
 
 interface ReportData {
@@ -46,6 +47,12 @@ interface ReportData {
   profit_margin_pct: number;
   total_orders: number;
   averageOrderValue: number;
+  dailyTrend?: Array<{
+    date: string;
+    gross_sales: number;
+    total_cogs: number;
+    gross_profit: number;
+  }>;
   paymentMethods: Array<{
     method: string;
     count: number;
@@ -363,24 +370,39 @@ export const ReportsPage: React.FC = () => {
         {loading && !data ? (
           <Skeleton className="h-64 w-full rounded-xl" />
         ) : (
-          <div className="h-64">
+          <div className="h-72">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart
-                data={[
-                  { name: 'Omzet', nilai: data?.gross_sales || 0 },
-                  { name: 'Total HPP', nilai: data?.total_cogs || 0 },
-                  { name: 'Laba Kotor', nilai: data?.gross_profit || 0 },
-                ]}
+                data={
+                  data?.dailyTrend && data.dailyTrend.length > 0
+                    ? data.dailyTrend
+                    : [
+                        {
+                          date: 'Ringkasan',
+                          gross_sales: data?.gross_sales || 0,
+                          total_cogs: data?.total_cogs || 0,
+                          gross_profit: data?.gross_profit || 0,
+                        },
+                      ]
+                }
                 margin={{ top: 8, right: 16, left: 0, bottom: 0 }}
               >
                 <defs>
-                  <linearGradient id="reportAreaGradient" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#15803D" stopOpacity={0.22} />
+                  <linearGradient id="reportSalesGradient" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#15803D" stopOpacity={0.2} />
                     <stop offset="95%" stopColor="#15803D" stopOpacity={0} />
+                  </linearGradient>
+                  <linearGradient id="reportCogsGradient" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#D97706" stopOpacity={0.18} />
+                    <stop offset="95%" stopColor="#D97706" stopOpacity={0} />
+                  </linearGradient>
+                  <linearGradient id="reportProfitGradient" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#2563EB" stopOpacity={0.2} />
+                    <stop offset="95%" stopColor="#2563EB" stopOpacity={0} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E5E7EB" />
-                <XAxis dataKey="name" tick={{ fontSize: 12, fill: '#71717A' }} axisLine={false} tickLine={false} />
+                <XAxis dataKey="date" tick={{ fontSize: 12, fill: '#71717A' }} axisLine={false} tickLine={false} />
                 <YAxis
                   tick={{ fontSize: 11, fill: '#71717A' }}
                   axisLine={false}
@@ -397,21 +419,43 @@ export const ReportsPage: React.FC = () => {
                   }}
                 />
                 <Tooltip
-                  formatter={(value) => [formatRupiah(Number(value ?? 0)), 'Nilai']}
+                  formatter={(value, name) => [formatRupiah(Number(value ?? 0)), String(name)]}
                   contentStyle={{
                     borderRadius: '0.75rem',
                     border: '1px solid #E5E7EB',
                     fontSize: '12px',
                   }}
                 />
+                <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '8px' }} />
                 <Area
                   type="monotone"
-                  dataKey="nilai"
+                  dataKey="gross_sales"
+                  name="Pendapatan (Omzet)"
                   stroke="#15803D"
                   strokeWidth={2.5}
-                  fill="url(#reportAreaGradient)"
-                  dot={{ r: 4, fill: '#15803D', strokeWidth: 0 }}
-                  activeDot={{ r: 6, fill: '#15803D' }}
+                  fill="url(#reportSalesGradient)"
+                  dot={{ r: 3.5, fill: '#15803D', strokeWidth: 0 }}
+                  activeDot={{ r: 5.5, fill: '#15803D' }}
+                />
+                <Area
+                  type="monotone"
+                  dataKey="total_cogs"
+                  name="Biaya Pokok (HPP)"
+                  stroke="#D97706"
+                  strokeWidth={2.5}
+                  fill="url(#reportCogsGradient)"
+                  dot={{ r: 3.5, fill: '#D97706', strokeWidth: 0 }}
+                  activeDot={{ r: 5.5, fill: '#D97706' }}
+                />
+                <Area
+                  type="monotone"
+                  dataKey="gross_profit"
+                  name="Laba Kotor"
+                  stroke="#2563EB"
+                  strokeWidth={2.5}
+                  fill="url(#reportProfitGradient)"
+                  dot={{ r: 3.5, fill: '#2563EB', strokeWidth: 0 }}
+                  activeDot={{ r: 5.5, fill: '#2563EB' }}
                 />
               </AreaChart>
             </ResponsiveContainer>

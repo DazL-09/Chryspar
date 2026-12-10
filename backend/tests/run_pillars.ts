@@ -21,35 +21,26 @@ async function main() {
   const startTime = Date.now();
 
   try {
-    // Media uploader service-level regression test (no DB/server required)
     await runMediaServiceUnitTests();
 
-    // 0. Schema, Constraints & Supabase RLS Foundation (T-DB-01, T-DB-02, T-DB-03)
     await runSchemaRlsTests();
 
-    // 0b. Verify backend health
     const health = await request('/health');
     if (health.status !== 200) {
       throw new Error(`Server at ${health.status} is not healthy: ${JSON.stringify(health.data)}`);
     }
     console.log('[Setup] Server health check OK (200 OK)');
 
-    // 0c. Firebase Auth, Atomic Onboard & TOTP MFA Gate (T-AUTH-01..T-AUTH-05)
     await runAuthFirebaseMfaTests();
 
-    // 1. E2E Setup & Tenant Isolation
     const { tokenA, storeAId, catAId, prodAId, tokenB, storeBId } = await runE2ECmsTests();
 
-    // 1b. Device Binding, Store Staff Sync, Argon2id PIN & 5-Attempt Lockout
     const deviceFingerprint = await runDevicePinLockoutTests(tokenA, storeAId, tokenB, storeBId);
 
-    // 1b2. Device auto-registration from verified claims (ADR-0003 / issue #12)
     await runDeviceAutoRegisterTests(tokenA, storeAId, storeBId);
 
-    // 1c. Catalog, Barcode & Delta Sync Tests
     await runCatalogSyncTests(tokenA, storeAId, catAId);
 
-    // Create a 2nd product for batch tests
     const prodA2Res = await request('/api/v1/products', {
       method: 'POST',
       token: tokenA,
@@ -66,25 +57,18 @@ async function main() {
     });
     const prodA2Id = prodA2Res.data.data.id;
 
-    // 2. Pilar 1: Batch Sync Tests (T-SYNC-01, T-SYNC-02, T-SYNC-03)
     await runBatchSyncTests(tokenA, storeAId, [prodAId, prodA2Id], deviceFingerprint);
 
-    // 3. Pilar 2: Blind Shift Reconciliation Tests (T-SHFT-01, T-SHFT-02)
     await runBlindShiftTests(tokenA, storeAId, prodAId, deviceFingerprint);
 
-    // 4. Pilar 3: Inventory Ledger & Negative Stock (T-INVN-01, T-INVN-02)
     await runNegativeStockTests(tokenA, storeAId, catAId, deviceFingerprint);
 
-    // 4b. Issue #6: Inventory Ledger, Moving Avg HPP & Anomaly Review
     await runInventoryLedgerTests(tokenA, storeAId, catAId, tokenB, storeBId, deviceFingerprint);
 
-    // 5. Void Order & Audit Log (T-VOID-01, T-AUDT-01)
     await runVoidAndAuditTests(tokenA, storeAId, catAId, deviceFingerprint);
 
-    // 6. Navigation, Financial Reports & Audit Log System (T-NAV-01, T-REP-01, T-REP-02, T-AUD-01)
     await runReportsAndAuditTests(tokenA, storeAId, tokenB, storeBId);
 
-    // 7. Unified Media Upload & QRIS Proof Tests
     await runMediaUploadTests(tokenA, storeAId, prodAId, storeBId);
 
     const duration = ((Date.now() - startTime) / 1000).toFixed(2);

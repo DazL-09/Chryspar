@@ -65,7 +65,6 @@ export const StaffPage: React.FC = () => {
   const { user: currentUser, company } = useAuth();
   const queryClient = useQueryClient();
 
-  // Modals
   const [showAddModal, setShowAddModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
   const [targetStaff, setTargetStaff] = useState<StaffUser | null>(null);
@@ -73,7 +72,6 @@ export const StaffPage: React.FC = () => {
   const [deleteConfirmName, setDeleteConfirmName] = useState('');
   const [unlockingId, setUnlockingId] = useState<string | null>(null);
 
-  // Add Form
   const [form, setForm] = useState({
     name: '',
     role: 'CASHIER' as 'CASHIER' | 'MANAGER',
@@ -83,7 +81,6 @@ export const StaffPage: React.FC = () => {
     password: '',
   });
 
-  // Edit Form
   const [editForm, setEditForm] = useState({
     name: '',
     store_id: '',
@@ -339,7 +336,6 @@ export const StaffPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-[#18181B] tracking-tight">Manajemen Staf & Kasir</h1>
@@ -384,7 +380,6 @@ export const StaffPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Alert Notification */}
       {message && (
         <div
           className={`p-4 rounded-xl flex items-center justify-between text-sm ${
@@ -407,9 +402,7 @@ export const StaffPage: React.FC = () => {
         </div>
       )}
 
-      {/* Staff Mobile Cards & Desktop Table */}
       <div className="bg-white rounded-xl border border-[#E5E7EB] overflow-hidden">
-        {/* Mobile Card List */}
         <div className="md:hidden divide-y divide-[#E5E7EB]">
           {loading ? (
             Array.from({ length: 4 }).map((_, idx) => (
@@ -667,7 +660,6 @@ export const StaffPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Modal Add Staff */}
       {showAddModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="bg-white rounded-xl border border-[#E5E7EB] max-w-md w-full p-6">
@@ -794,7 +786,6 @@ export const StaffPage: React.FC = () => {
         </div>
       )}
 
-      {/* Modal Edit Staff */}
       {showEditModal && targetStaff && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="bg-white rounded-xl border border-[#E5E7EB] max-w-md w-full p-6">
@@ -887,7 +878,6 @@ export const StaffPage: React.FC = () => {
 
       <PairingCodeModal data={pairingModal} onClose={() => setPairingModal(null)} />
 
-      {/* Modal Delete Staff Confirmation */}
       <Dialog open={Boolean(deleteTarget)} onOpenChange={(open) => !open && setDeleteTarget(null)}>
         <DialogContent>
           <DialogHeader>

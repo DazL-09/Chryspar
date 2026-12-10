@@ -123,6 +123,17 @@ export async function getSummaryReport(req: Request, res: Response): Promise<voi
       storeIdParam ? [companyId, storeIdParam] : [companyId]
     );
 
+    const dailyTrendQuery = `
+      SELECT to_char((created_at AT TIME ZONE 'Asia/Jakarta')::date, 'YYYY-MM-DD') AS date,
+             COALESCE(SUM(total_amount), 0)::text AS gross_sales,
+             COALESCE(SUM(total_cogs), 0)::text AS total_cogs
+      FROM orders
+      WHERE ${unaliasedFilter.whereSql}
+      GROUP BY (created_at AT TIME ZONE 'Asia/Jakarta')::date
+      ORDER BY (created_at AT TIME ZONE 'Asia/Jakarta')::date ASC
+    `;
+    const dailyTrendRes = await pool.query(dailyTrendQuery, unaliasedFilter.params);
+
     const cashTotal = pmRes.rows
       .filter((r) => r.payment_method === 'CASH')
       .reduce((sum, r) => sum + parseInt(r.total, 10), 0);
@@ -170,6 +181,16 @@ export async function getSummaryReport(req: Request, res: Response): Promise<voi
           total_quantity: parseInt(r.total_quantity, 10),
           total_revenue: parseInt(r.total_revenue, 10),
         })),
+        dailyTrend: dailyTrendRes.rows.map((r) => {
+          const daySales = parseInt(r.gross_sales, 10);
+          const dayCogs = parseInt(r.total_cogs, 10);
+          return {
+            date: String(r.date),
+            gross_sales: daySales,
+            total_cogs: dayCogs,
+            gross_profit: daySales - dayCogs,
+          };
+        }),
       },
     });
   } catch (error: any) {

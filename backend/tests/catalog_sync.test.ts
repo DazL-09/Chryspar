@@ -9,7 +9,6 @@ export async function runCatalogSyncTests(tokenA: string, storeAId: string, catA
   const barcode1 = `899100${suffix}`;
   const barcode2 = `899200${suffix}`;
 
-  // 1. Create Product 1 with barcode1
   const createRes = await request('/api/v1/products', {
     method: 'POST',
     token: tokenA,
@@ -30,7 +29,6 @@ export async function runCatalogSyncTests(tokenA: string, storeAId: string, catA
   }
   const prodId = createRes.data.data.id;
 
-  // 2. Active barcode uniqueness: creating a 2nd product with same barcode1 must return 409
   const dupBarcodeRes = await request('/api/v1/products', {
     method: 'POST',
     token: tokenA,
@@ -47,12 +45,10 @@ export async function runCatalogSyncTests(tokenA: string, storeAId: string, catA
   }
   console.log('[T-PROD-01a] Active Barcode Uniqueness (409 on duplicate): PASSED');
 
-  // Record timestamp before PATCH
   await new Promise((r) => setTimeout(r, 50));
   const sinceBeforePatch = new Date().toISOString();
   await new Promise((r) => setTimeout(r, 50));
 
-  // 3. PATCH /api/v1/products/:id updates selling_price and writes old_value / new_value to audit_logs
   const patchRes = await request(`/api/v1/products/${prodId}`, {
     method: 'PATCH',
     token: tokenA,
@@ -82,7 +78,6 @@ export async function runCatalogSyncTests(tokenA: string, storeAId: string, catA
   }
   console.log('[T-PROD-01b] PATCH /api/v1/products/:id + Price Audit (old_value/new_value): PASSED');
 
-  // 4. GET /api/v1/products?updated_since= returns updated product, excludes older unchanged ones
   const deltaRes = await request(`/api/v1/products?updated_since=${encodeURIComponent(sinceBeforePatch)}`, {
     token: tokenA,
   });
@@ -94,14 +89,12 @@ export async function runCatalogSyncTests(tokenA: string, storeAId: string, catA
     throw new Error(`Delta sync did not include updated product ${prodId}`);
   }
 
-  // Invalid updated_since must return 400
   const badDeltaRes = await request('/api/v1/products?updated_since=not-a-date', { token: tokenA });
   if (badDeltaRes.status !== 400) {
     throw new Error(`Expected 400 for invalid updated_since, got ${badDeltaRes.status}`);
   }
   console.log('[T-PROD-01c] GET /api/v1/products?updated_since= Delta Sync: PASSED');
 
-  // 5. Soft delete allows barcode reuse + delta sync includes soft-deleted product (is_active = false)
   const sinceBeforeDelete = new Date().toISOString();
   await new Promise((r) => setTimeout(r, 50));
 
@@ -137,7 +130,6 @@ export async function runCatalogSyncTests(tokenA: string, storeAId: string, catA
   }
   console.log('[T-PROD-01d] Soft Delete Delta Sync & Barcode Reuse: PASSED');
 
-  // 6. Category PATCH & ?updated_since= delta sync (T-CAT-01)
   const catCreateRes = await request('/api/v1/categories', {
     method: 'POST',
     token: tokenA,
@@ -173,7 +165,6 @@ export async function runCatalogSyncTests(tokenA: string, storeAId: string, catA
   }
   console.log('[T-CAT-01] PATCH /api/v1/categories/:id & ?updated_since= Delta Sync: PASSED');
 
-  // 7. Product image upload endpoint (T-PROD-02)
   const tinyPngBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
   const uploadRes = await request('/api/v1/products/upload-image', {
     method: 'POST',

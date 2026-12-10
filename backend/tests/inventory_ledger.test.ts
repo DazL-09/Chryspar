@@ -13,8 +13,6 @@ export async function runInventoryLedgerTests(
   console.log('--- EXECUTING INVENTORY LEDGER & ANOMALY REVIEW TESTS (ISSUE #6) ---');
   console.log('========================================');
 
-  // Create a product with initial_stock = 10, initial_cost = 10000, min_stock = 12
-  // (so initial stock 10 <= min_stock 12 -> low_stock_alert = true)
   const prodRes = await request('/api/v1/products', {
     method: 'POST',
     token,
@@ -32,7 +30,6 @@ export async function runInventoryLedgerTests(
   assert.strictEqual(prodRes.status, 201, `Create product failed: ${JSON.stringify(prodRes.data)}`);
   const productId = prodRes.data.data.id;
 
-  // 1. GET /api/v1/inventory/stock?store_id=... should show current_stock = 10, low_stock_alert = true
   const stockRes1 = await request(`/api/v1/inventory/stock?store_id=${storeId}`, { token });
   assert.strictEqual(stockRes1.status, 200, `Expected 200 from GET /inventory/stock, got ${stockRes1.status}`);
   const stockItem1 = stockRes1.data.data.find((item: any) => item.product_id === productId);
@@ -42,7 +39,6 @@ export async function runInventoryLedgerTests(
   assert.strictEqual(stockItem1.min_stock, 12, 'min_stock must be 12');
   assert.strictEqual(stockItem1.low_stock_alert, true, 'low_stock_alert must be true when 10 <= 12');
 
-  // Cross-tenant store_id check
   const crossStockRes = await request(`/api/v1/inventory/stock?store_id=${storeBId}`, { token });
   assert(
     crossStockRes.status === 403 || crossStockRes.status === 404,
@@ -50,7 +46,6 @@ export async function runInventoryLedgerTests(
   );
   console.log('[T-INVN-03a] GET /api/v1/inventory/stock & min_stock alert + tenant isolation: PASSED');
 
-  // 2. POST /api/v1/inventory/restock: restock 10 @ 20000 -> avg_cost = (10*10000 + 10*20000)/20 = 15000, stock = 20
   const beforeRestockIso = new Date(Date.now() - 1000).toISOString();
   const restockRes = await request('/api/v1/inventory/restock', {
     method: 'POST',
@@ -67,7 +62,6 @@ export async function runInventoryLedgerTests(
   assert.strictEqual(restockRes.data.data.new_stock, 20);
   assert.strictEqual(restockRes.data.data.average_cost, 15000);
 
-  // Verify GET /api/v1/inventory/stock?store_id=...&updated_since=...
   const deltaStockRes = await request(
     `/api/v1/inventory/stock?store_id=${storeId}&updated_since=${encodeURIComponent(beforeRestockIso)}`,
     { token }
@@ -79,7 +73,6 @@ export async function runInventoryLedgerTests(
   assert.strictEqual(deltaItem.average_cost, 15000);
   assert.strictEqual(deltaItem.low_stock_alert, false, 'low_stock_alert must be false when 20 > 12');
 
-  // Sync a sale of 2 units -> unit_cost_snapshot must lock at 15000 even if we restock again at 30000
   const orderId = generateUUID();
   const syncRes = await request('/api/v1/sync/batch', {
     method: 'POST',
@@ -100,7 +93,6 @@ export async function runInventoryLedgerTests(
   });
   assert(syncRes.data.accepted.includes(orderId), 'Sale order must be accepted');
 
-  // Restock 18 @ 30000 after sale
   await request('/api/v1/inventory/restock', {
     method: 'POST',
     token,
@@ -116,8 +108,6 @@ export async function runInventoryLedgerTests(
   assert.strictEqual(orderCheck.data.data.items[0].unit_cost_snapshot, 15000, 'unit_cost_snapshot must remain locked at 15000');
   console.log('[T-INVN-03b] POST /api/v1/inventory/restock & Moving Avg HPP snapshot lock: PASSED');
 
-  // 3. POST /api/v1/inventory/adjustments (quantity_change = -5, reason recorded in audit_logs)
-  // Current stock after 10 + 10 - 2 + 18 = 36
   const adjustRes = await request('/api/v1/inventory/adjustments', {
     method: 'POST',
     token,
@@ -140,7 +130,6 @@ export async function runInventoryLedgerTests(
   assert(adjLog, 'STOCK_ADJUSTMENT audit log with reason must be recorded');
   console.log('[T-INVN-03c] POST /api/v1/inventory/adjustments & audit trail: PASSED');
 
-  // 4. Multi-store getNeedsReviewOrders isolation
   const store2Res = await request('/api/v1/stores', {
     method: 'POST',
     token,
@@ -170,7 +159,6 @@ export async function runInventoryLedgerTests(
   assert.strictEqual(multiProdRes.status, 201);
   const multiProdId = multiProdRes.data.data.id;
 
-  // Restock 50 units at Store 2 of the SAME company
   const restockS2 = await request('/api/v1/inventory/restock', {
     method: 'POST',
     token,
@@ -183,7 +171,6 @@ export async function runInventoryLedgerTests(
   });
   assert.strictEqual(restockS2.status, 200);
 
-  // Sync offline sale of 4 units at Store 1 -> Store 1 stock becomes 1 - 4 = -3
   const negOrderId = generateUUID();
   const syncNeg = await request('/api/v1/sync/batch', {
     method: 'POST',
@@ -215,7 +202,6 @@ export async function runInventoryLedgerTests(
   );
   console.log('[T-INVN-04a] Multi-store getNeedsReviewOrders isolation (current_stock = -3): PASSED');
 
-  // 5. Resolve needs_review Order via POST /api/v1/reports/needs-review/:orderId/resolve
   const resolveRes = await request(`/api/v1/reports/needs-review/${negOrderId}/resolve`, {
     method: 'POST',
     token,

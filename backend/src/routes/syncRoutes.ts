@@ -6,7 +6,6 @@ const router = Router();
 
 router.use(authenticateToken);
 
-// POST /api/v1/sync/batch (ADR-006 + Device Binding)
 router.post('/batch', requireBoundDevice, syncBatch);
 
 export default router;

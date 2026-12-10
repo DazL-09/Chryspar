@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import { pathToFileURL } from 'url';
 import bcrypt from 'bcryptjs';
 
-const ARGON2_M = 19456; // 19 MiB (OWASP minimum recommended)
+const ARGON2_M = 19456; 
 const ARGON2_T = 2;
 const ARGON2_P = 1;
 const ARGON2_DKLEN = 32;
@@ -21,16 +21,11 @@ const dynamicImport = new Function('specifier', 'return import(specifier)') as (
 ) => Promise<typeof import('@noble/hashes/argon2.js')>;
 
 async function getArgon2idAsync() {
-  // Keep require.resolve statically visible so @vercel/nft bundles @noble/hashes,
-  // while loading via native import() to avoid ERR_REQUIRE_ESM on Vercel.
   const resolved = require.resolve('@noble/hashes/argon2.js');
   const mod = await dynamicImport(pathToFileURL(resolved).href);
   return mod.argon2idAsync;
 }
 
-/**
- * Hash a 6-digit Cashier PIN with Argon2id in standard PHC string format.
- */
 export async function hashPinArgon2id(pin: string): Promise<string> {
   const salt = crypto.randomBytes(16);
   const argon2idAsync = await getArgon2idAsync();
@@ -45,15 +40,11 @@ export async function hashPinArgon2id(pin: string): Promise<string> {
   return `$argon2id$v=19$m=${ARGON2_M},t=${ARGON2_T},p=${ARGON2_P}$${toBase64NoPad(salt)}$${toBase64NoPad(derived)}`;
 }
 
-/**
- * Verify a 6-digit PIN against an Argon2id PHC hash (or legacy bcrypt hash).
- */
 export async function verifyPinHash(pin: string, storedHash: string): Promise<boolean> {
   if (!storedHash) return false;
 
   if (storedHash.startsWith('$argon2id$')) {
     const parts = storedHash.split('$');
-    // ['', 'argon2id', 'v=19', 'm=...,t=...,p=...', '<salt>', '<hash>']
     if (parts.length !== 6) return false;
 
     const paramPairs = Object.fromEntries(

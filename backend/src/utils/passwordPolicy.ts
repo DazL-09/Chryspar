@@ -25,10 +25,6 @@ export interface PasswordValidationResult {
   message?: string;
 }
 
-/**
- * OWASP ASVS V2.1 password validation:
- * Minimum 12 characters, or >= 8 characters with breached-password check.
- */
 export function validatePasswordPolicy(password: string): PasswordValidationResult {
   if (typeof password !== 'string' || password.length < 8) {
     return {

@@ -160,7 +160,6 @@ export const StorePage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Breadcrumb + Header */}
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
         <div className="space-y-1">
           <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-[#71717A]">
@@ -204,7 +203,6 @@ export const StorePage: React.FC = () => {
         </div>
       )}
 
-      {/* Full-Width Store Cards Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
         {loading ? (
           Array.from({ length: 3 }).map((_, idx) => <Skeleton key={idx} className="h-52 rounded-xl" />)
@@ -282,7 +280,6 @@ export const StorePage: React.FC = () => {
         )}
       </div>
 
-      {/* Add / Edit Store Modal */}
       <Dialog open={modalOpen} onOpenChange={setModalOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>

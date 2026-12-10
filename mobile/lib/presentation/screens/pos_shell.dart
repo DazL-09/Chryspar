@@ -9,7 +9,6 @@ import 'inventory_screen.dart';
 import 'more_screen.dart';
 import 'pos_catalog_screen.dart';
 
-/// Portrait POS shell: Home / History / Inventory / More with a docked basket FAB.
 class PosShell extends ConsumerStatefulWidget {
   const PosShell({super.key});
 

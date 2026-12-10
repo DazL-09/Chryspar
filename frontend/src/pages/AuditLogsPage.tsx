@@ -208,7 +208,6 @@ function formatActionLabel(action: string): string {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-[#18181B] flex items-center gap-2">
@@ -236,7 +235,6 @@ function formatActionLabel(action: string): string {
         </div>
       )}
 
-      {/* Filter & Search Bar */}
       <div className="bg-white p-3 sm:p-4 rounded-xl border border-[#E5E7EB] flex items-center justify-between gap-2 sm:gap-4">
         <div className="relative flex-1 min-w-0 sm:max-w-sm">
           <Search className="w-4 h-4 text-[#71717A] absolute left-3 top-1/2 -translate-y-1/2" />
@@ -282,9 +280,7 @@ function formatActionLabel(action: string): string {
         </div>
       </div>
 
-      {/* Audit Logs Mobile Cards & Desktop Table */}
       <div className="bg-white rounded-xl border border-[#E5E7EB] overflow-hidden">
-        {/* Mobile Card List */}
         <div className="md:hidden divide-y divide-[#E5E7EB]">
           {loading ? (
             Array.from({ length: 4 }).map((_, idx) => (

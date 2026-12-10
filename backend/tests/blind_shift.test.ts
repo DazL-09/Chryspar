@@ -10,11 +10,6 @@ export async function runBlindShiftTests(
   console.log('--- EXECUTING PILAR 2: BLIND SHIFT RECONCILIATION TESTS ---');
   console.log('========================================');
 
-  // =========================================================================
-  // T-SHFT-01: Blind Shift Selisih Pas
-  // Modal: Rp 100.000. Penjualan CASH: 2 order @ Rp 200.000 = Rp 400.000
-  // Fisik disetor: Rp 500.000. Expected: 500.000, Variance: 0.
-  // =========================================================================
   const shiftId1 = generateUUID();
   const orderId1A = generateUUID();
   const orderId1B = generateUUID();
@@ -62,7 +57,6 @@ export async function runBlindShiftTests(
     throw new Error('Gagal sync batch T-SHFT-01: ' + JSON.stringify(syncRes1.data));
   }
 
-  // Verify shift in database via GET /shifts/:id
   const getShift1 = await request(`/api/v1/shifts/${shiftId1}`, { token });
   const shiftData1 = getShift1.data.data;
 
@@ -83,11 +77,6 @@ export async function runBlindShiftTests(
 
   if (!passedT1) throw new Error('T-SHFT-01 Failed');
 
-  // =========================================================================
-  // T-SHFT-02: Blind Shift Kas Kurang (Shortage / Kas Minus)
-  // Modal: Rp 100.000. Penjualan CASH: Rp 400.000. Total expected: Rp 500.000
-  // Fisik disetor: Rp 470.000. Expected variance: -30.000
-  // =========================================================================
   const shiftId2 = generateUUID();
   const orderId2A = generateUUID();
 
