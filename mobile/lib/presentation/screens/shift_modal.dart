@@ -4,6 +4,7 @@ import '../../core/l10n/l10n_ext.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../providers/app_providers.dart';
+import '../widgets/app_ui.dart';
 
 class ShiftModal extends ConsumerStatefulWidget {
   final bool isOpening; 
@@ -132,64 +133,55 @@ class _ShiftModalState extends ConsumerState<ShiftModal> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    return Dialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      child: Container(
-        padding: const EdgeInsets.all(24),
-        constraints: const BoxConstraints(maxWidth: 420),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Row(
-                  children: [
-                    Icon(
-                      widget.isOpening ? Icons.lock_open : Icons.lock_outline,
-                      color: widget.isOpening ? AppTheme.primaryEmerald : AppTheme.accentAmber,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      widget.isOpening ? l10n.shiftOpenTitle : l10n.shiftCloseTitle,
-                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppTheme.slateDark),
-                    ),
-                  ],
-                ),
-                IconButton(
-                  icon: const Icon(Icons.close),
-                  tooltip: l10n.commonClose,
-                  onPressed: () => Navigator.of(context).pop(),
-                ),
-              ],
-            ),
-            const Divider(),
-            const SizedBox(height: 12),
+    return SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(
+        24,
+        16,
+        24,
+        24 + MediaQuery.of(context).viewInsets.bottom,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AdaptiveSheetHeader(
+            icon: widget.isOpening ? Icons.lock_open_rounded : Icons.lock_outline_rounded,
+            title: widget.isOpening ? l10n.shiftOpenTitle : l10n.shiftCloseTitle,
+            iconColor: widget.isOpening ? AppTheme.success : AppTheme.warn,
+            iconBgColor: widget.isOpening ? AppTheme.successSoft : AppTheme.warnSoft,
+          ),
+          const SizedBox(height: 16),
 
-            if (!widget.isOpening) ...[
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.amber.shade50,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Colors.amber.shade200),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.visibility_off, color: AppTheme.accentAmber, size: 20),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        l10n.shiftBlindCountNotice,
-                        style: TextStyle(fontSize: 12, color: AppTheme.slateDark),
+          if (!widget.isOpening) ...[
+            Container(
+              padding: const EdgeInsets.all(15),
+              decoration: BoxDecoration(
+                color: AppTheme.warnSoft,
+                borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                border: Border.all(color: AppTheme.warn.withValues(alpha: 0.4)),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.only(top: 2),
+                    child: Icon(Icons.visibility_off_outlined, color: AppTheme.warn, size: 20),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      l10n.shiftBlindCountNotice,
+                      style: AppTheme.meta.copyWith(
+                        color: AppTheme.warn,
+                        fontWeight: FontWeight.w400,
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 16),
-            ],
+            ),
+            const SizedBox(height: 16),
+          ],
 
             Text(
               widget.isOpening ? 'Modal Kas Awal (Start Cash)' : 'Hitung Fisik Uang Laci (Actual Cash)',
@@ -270,7 +262,6 @@ class _ShiftModalState extends ConsumerState<ShiftModal> {
             ),
           ],
         ),
-      ),
-    );
+      );
   }
 }

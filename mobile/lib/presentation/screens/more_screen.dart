@@ -167,7 +167,7 @@ class MoreScreen extends ConsumerWidget {
                                 _MenuRow(
                                   icon: Icons.point_of_sale_outlined,
                                   label: l10n.moreCloseShift,
-                                  onTap: () => showDialog(
+                                  onTap: () => showAdaptiveSheet(
                                     context: context,
                                     builder: (_) => const ShiftModal(isOpening: false),
                                   ),
@@ -175,7 +175,7 @@ class MoreScreen extends ConsumerWidget {
                                 _MenuRow(
                                   icon: Icons.lock_open_outlined,
                                   label: l10n.moreOpenRegister,
-                                  onTap: () => showDialog(
+                                  onTap: () => showAdaptiveSheet(
                                     context: context,
                                     builder: (_) => const ShiftModal(isOpening: true),
                                   ),
@@ -212,7 +212,7 @@ class MoreScreen extends ConsumerWidget {
                                     trailing: queued == 0
                                         ? StatusPill(label: l10n.moreSynced, tone: PillTone.success)
                                         : StatusPill(label: l10n.moreQueuedCount(queued), tone: PillTone.warn),
-                                    onTap: () => showModalBottomSheet(
+                                    onTap: () => showAdaptiveSheet(
                                       context: context,
                                       builder: (_) => const SyncStatusSheet(),
                                     ),

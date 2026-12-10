@@ -24,15 +24,14 @@ class _BasketScreenState extends ConsumerState<BasketScreen> {
   Future<void> _checkout() async {
     final activeShift = ref.read(activeShiftProvider);
     if (activeShift == null) {
-      showDialog(
+      showAdaptiveSheet(
         context: context,
         builder: (_) => const ShiftModal(isOpening: true),
       );
       return;
     }
-    await showModalBottomSheet<void>(
+    await showAdaptiveSheet<void>(
       context: context,
-      isScrollControlled: true,
       builder: (_) => CheckoutDialog(
         paymentMethod: _paymentMethod,
         customerName: _customerName,

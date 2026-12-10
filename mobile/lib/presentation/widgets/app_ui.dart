@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import '../../core/l10n/l10n_ext.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/responsive.dart';
 
 class ScreenHeader extends StatelessWidget {
   const ScreenHeader({
@@ -422,4 +423,119 @@ Future<void> showLanguagePickerDialog(
   if (chosen != null) {
     await onSelected(chosen);
   }
+}
+
+class AdaptiveSheetHeader extends StatelessWidget {
+  const AdaptiveSheetHeader({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.iconColor = AppTheme.warn,
+    this.iconBgColor = AppTheme.warnSoft,
+    this.onClose,
+  });
+
+  final IconData icon;
+  final String title;
+  final Color iconColor;
+  final Color iconBgColor;
+  final VoidCallback? onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(
+            color: iconBgColor,
+            borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+          ),
+          child: Icon(icon, size: 20, color: iconColor),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            title,
+            style: AppTheme.pageTitle,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        IconButton(
+          icon: const Icon(Icons.close, size: 22, color: AppTheme.ink),
+          tooltip: context.l10n.commonClose,
+          onPressed: onClose ?? () => Navigator.of(context).pop(),
+        ),
+      ],
+    );
+  }
+}
+
+Future<T?> showAdaptiveSheet<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  double tabletWidth = 440,
+}) {
+  if (Responsive.isTablet(context)) {
+    return showGeneralDialog<T>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+      barrierColor: AppTheme.modalBackdrop,
+      transitionDuration: const Duration(milliseconds: 240),
+      pageBuilder: (_, _, _) => Align(
+        alignment: Alignment.centerRight,
+        child: Material(
+          color: AppTheme.surface,
+          shape: const Border(left: BorderSide(color: AppTheme.border)),
+          clipBehavior: Clip.antiAlias,
+          child: SizedBox(
+            width: tabletWidth,
+            height: double.infinity,
+            child: SafeArea(
+              left: false,
+              child: Builder(builder: builder),
+            ),
+          ),
+        ),
+      ),
+      transitionBuilder: (_, animation, _, child) {
+        final offset = Tween<Offset>(
+          begin: const Offset(1, 0),
+          end: Offset.zero,
+        ).animate(CurvedAnimation(parent: animation, curve: Curves.easeOutCubic));
+        return SlideTransition(position: offset, child: child);
+      },
+    );
+  }
+
+  return showModalBottomSheet<T>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: AppTheme.surface,
+    barrierColor: AppTheme.modalBackdrop,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      side: BorderSide(color: AppTheme.border),
+    ),
+    builder: (_) => SafeArea(
+      top: false,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const SizedBox(height: 12),
+          Container(
+            width: 40,
+            height: 4,
+            decoration: BoxDecoration(
+              color: AppTheme.border,
+              borderRadius: BorderRadius.circular(9999),
+            ),
+          ),
+          Flexible(child: Builder(builder: builder)),
+        ],
+      ),
+    ),
+  );
 }

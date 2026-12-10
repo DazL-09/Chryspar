@@ -324,7 +324,7 @@ class HomeDashboardScreen extends ConsumerWidget {
                       const SizedBox(width: 8),
                       TextButton(
                         onPressed: () {
-                          showDialog(
+                          showAdaptiveSheet(
                             context: context,
                             builder: (_) => const ShiftModal(isOpening: false),
                           );
@@ -393,7 +393,7 @@ class _SyncStatusPill extends StatelessWidget {
         }
 
         return GestureDetector(
-          onTap: () => showModalBottomSheet(
+          onTap: () => showAdaptiveSheet(
             context: context,
             builder: (_) => const SyncStatusSheet(),
           ),
@@ -422,7 +422,14 @@ class _PaymentStat extends StatelessWidget {
             children: [
               Icon(icon, size: 18, color: AppTheme.inkMuted),
               const SizedBox(width: 6),
-              Text(label, style: AppTheme.label.copyWith(color: AppTheme.inkMuted)),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTheme.label.copyWith(color: AppTheme.inkMuted),
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 8),
@@ -464,9 +471,13 @@ class _LowStockCard extends StatelessWidget {
               children: [
                 const Icon(Icons.warning_amber_rounded, size: 16, color: AppTheme.warn),
                 const SizedBox(width: 6),
-                Text(
-                  'Only ${product.currentStock} Left',
-                  style: AppTheme.label.copyWith(color: AppTheme.warn),
+                Expanded(
+                  child: Text(
+                    'Only ${product.currentStock} Left',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTheme.label.copyWith(color: AppTheme.warn),
+                  ),
                 ),
               ],
             ),

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/constants/api_constants.dart';
 import '../../core/theme/app_theme.dart';
 import '../providers/app_providers.dart';
+import '../widgets/app_ui.dart';
 
 class SyncStatusSheet extends ConsumerStatefulWidget {
   const SyncStatusSheet({super.key});
@@ -172,12 +173,8 @@ class _SyncStatusSheetState extends ConsumerState<SyncStatusSheet> {
   Widget build(BuildContext context) {
     final db = ref.watch(databaseProvider);
 
-    return Container(
-      padding: const EdgeInsets.all(24),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
       child: FutureBuilder(
         future: Future.wait([db.getPendingOutbox(), db.getRejectedOutbox()]),
         builder: (context, snapshot) {
@@ -189,25 +186,12 @@ class _SyncStatusSheetState extends ConsumerState<SyncStatusSheet> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Row(
-                    children: const [
-                      Icon(Icons.sync, color: AppTheme.primaryEmerald),
-                      SizedBox(width: 8),
-                      Text(
-                        'Status Sinkronisasi Batch (ADR-006)',
-                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppTheme.slateDark),
-                      ),
-                    ],
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.close),
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                ],
-              ),
+                const AdaptiveSheetHeader(
+                  icon: Icons.sync,
+                  title: 'Status Sinkronisasi',
+                  iconColor: AppTheme.success,
+                  iconBgColor: AppTheme.successSoft,
+                ),
               const Divider(),
               const SizedBox(height: 12),
 

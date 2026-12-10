@@ -7,6 +7,7 @@ import '../../core/l10n/l10n_ext.dart';
 import '../../core/security/pin_security_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/responsive.dart';
+import '../../l10n/app_localizations.dart';
 import '../providers/app_providers.dart';
 import '../widgets/auth_ui.dart';
 import 'account_screen.dart';
@@ -47,12 +48,18 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
 
   Future<void> _loadCashiers() async {
     final security = ref.read(pinSecurityProvider);
+    final isSolo = ref.read(terminalIdentityProvider).isSolo;
     final list = await security.getCashiers();
     if (!mounted) return;
     setState(() {
       _cashiers = list;
-      if (list.isNotEmpty && _selectedCashierId == null) {
+      if (list.isNotEmpty && _selectedCashierId == null && (isSolo || list.length == 1)) {
         _selectedCashierId = list.first['id'] as String?;
+      }
+      if (_selectedCashierId != null && !list.any((c) => c['id'] == _selectedCashierId)) {
+        _selectedCashierId = (isSolo || list.length == 1) && list.isNotEmpty
+            ? list.first['id'] as String?
+            : null;
       }
     });
   }
@@ -422,10 +429,170 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
     }
   }
 
+  void _selectCashier(Map<String, dynamic> cashier) {
+    final needsPin = ((cashier['pin_hash'] as String?) ?? '').isEmpty;
+    if (needsPin) {
+      _openSetupPin(cashier);
+      return;
+    }
+    setState(() {
+      _selectedCashierId = cashier['id'] as String?;
+      _enteredPin = '';
+      _errorMessage = null;
+    });
+    _checkLockoutStatus();
+  }
+
+  void _switchAccount() {
+    _lockoutTimer?.cancel();
+    setState(() {
+      _selectedCashierId = null;
+      _enteredPin = '';
+      _errorMessage = null;
+      _isLockedOut = false;
+      _isBanned = false;
+      _remainingLockout = Duration.zero;
+    });
+  }
+
+  String _roleLabel(String? role) {
+    switch ((role ?? '').toUpperCase()) {
+      case 'OWNER':
+        return 'Pemilik';
+      case 'MANAGER':
+        return 'Manajer';
+      default:
+        return 'Kasir';
+    }
+  }
+
+  Widget _buildAccountSelector(AppLocalizations l10n) {
+    return Column(
+      children: [
+        Container(
+          width: 48,
+          height: 48,
+          decoration: BoxDecoration(
+            color: AppTheme.fill,
+            borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+            border: Border.all(color: AppTheme.border),
+          ),
+          child: const Icon(
+            Icons.people_outline_rounded,
+            size: 22,
+            color: AppTheme.ink,
+          ),
+        ),
+        const SizedBox(height: 12),
+        Text(
+          'Pilih Akun Kasir',
+          textAlign: TextAlign.center,
+          style: AppTheme.hero.copyWith(color: AppTheme.ink),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Pilih akun Anda sebelum memasukkan PIN 6-digit.',
+          textAlign: TextAlign.center,
+          style: AppTheme.meta.copyWith(
+            fontWeight: FontWeight.w400,
+            color: AppTheme.inkMuted,
+          ),
+        ),
+        const SizedBox(height: 20),
+        ListView.separated(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: _cashiers.length,
+          separatorBuilder: (_, __) => const SizedBox(height: 10),
+          itemBuilder: (context, index) {
+            final cashier = _cashiers[index];
+            final name = (cashier['name'] as String?) ?? 'Kasir';
+            final role = _roleLabel(cashier['role'] as String?);
+            final needsPin = ((cashier['pin_hash'] as String?) ?? '').isEmpty;
+            final initial = name.trim().isNotEmpty ? name.trim()[0].toUpperCase() : 'K';
+
+            return Material(
+              color: AppTheme.surface,
+              borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+              child: InkWell(
+                onTap: () => _selectCashier(cashier),
+                borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                    border: Border.all(color: AppTheme.border),
+                  ),
+                  child: Row(
+                    children: [
+                      CircleAvatar(
+                        radius: 20,
+                        backgroundColor: AppTheme.fill,
+                        child: Text(
+                          initial,
+                          style: AppTheme.sectionTitle.copyWith(color: AppTheme.ink),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              name,
+                              style: AppTheme.row.copyWith(
+                                fontWeight: FontWeight.w600,
+                                color: AppTheme.ink,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              role,
+                              style: AppTheme.meta.copyWith(color: AppTheme.inkMuted),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: needsPin ? AppTheme.warnSoft : AppTheme.successSoft,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          needsPin ? 'Atur PIN' : 'PIN Aktif',
+                          style: AppTheme.meta.copyWith(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: needsPin ? AppTheme.warn : AppTheme.success,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      const Icon(Icons.chevron_right_rounded, color: AppTheme.inkMuted),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+        const SizedBox(height: 16),
+        OutlinedButton.icon(
+          onPressed: _refreshingStaff ? null : () => _refreshTeamStaff(),
+          icon: const Icon(Icons.refresh, size: 18),
+          label: Text(_refreshingStaff ? 'Memuat...' : 'Muat Ulang Staf'),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final identity = ref.watch(terminalIdentityProvider);
+    final showAccountSelector = identity.isTeam && _cashiers.length > 1 && _selectedCashierId == null;
     final selectedCashier = _cashiers.cast<Map<String, dynamic>?>().firstWhere(
           (c) => c?['id'] == _selectedCashierId,
           orElse: () => _cashiers.isNotEmpty ? _cashiers.first : null,
@@ -505,6 +672,9 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
                         ],
                       ),
                       const SizedBox(height: 20),
+                      if (showAccountSelector)
+                        _buildAccountSelector(l10n)
+                      else ...[
                       Column(
                         children: [
                           Container(
@@ -529,13 +699,28 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            l10n.pinSubtitle,
+                            selectedCashier != null && identity.isTeam
+                                ? '${selectedCashier['name'] ?? 'Kasir'} · ${_roleLabel(selectedCashier['role'] as String?)}'
+                                : l10n.pinSubtitle,
                             textAlign: TextAlign.center,
                             style: AppTheme.meta.copyWith(
                               fontWeight: FontWeight.w400,
                               color: AppTheme.inkMuted,
                             ),
                           ),
+                          if (identity.isTeam && _cashiers.length > 1) ...[
+                            const SizedBox(height: 10),
+                            OutlinedButton.icon(
+                              onPressed: _switchAccount,
+                              icon: const Icon(Icons.swap_horiz_rounded, size: 16),
+                              label: const Text('Ganti Akun'),
+                              style: OutlinedButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                                minimumSize: Size.zero,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              ),
+                            ),
+                          ],
                           const SizedBox(height: 20),
                           Semantics(
                             label: l10n.a11yPinDots(_enteredPin.length, 6),
@@ -571,47 +756,6 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
                               ),
                             ),
                           ),
-                          if (_cashiers.length > 1) ...[
-                            const SizedBox(height: 16),
-                            Container(
-                              width: 300,
-                              padding: const EdgeInsets.symmetric(horizontal: 14),
-                              decoration: BoxDecoration(
-                                color: AppTheme.surface,
-                                borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-                                border: Border.all(color: AppTheme.border),
-                              ),
-                              child: DropdownButtonHideUnderline(
-                                child: DropdownButton<String>(
-                                  value: _selectedCashierId,
-                                  isExpanded: true,
-                                  icon: const Icon(
-                                    Icons.keyboard_arrow_down_rounded,
-                                    color: AppTheme.inkMuted,
-                                  ),
-                                  style: AppTheme.row.copyWith(color: AppTheme.ink),
-                                  items: _cashiers.map((c) {
-                                    return DropdownMenuItem<String>(
-                                      value: c['id'] as String?,
-                                      child: Text(
-                                        c['name'] as String? ?? 'Kasir',
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    );
-                                  }).toList(),
-                                  onChanged: (value) {
-                                    if (value == null) return;
-                                    setState(() {
-                                      _selectedCashierId = value;
-                                      _enteredPin = '';
-                                      _errorMessage = null;
-                                    });
-                                    _checkLockoutStatus();
-                                  },
-                                ),
-                              ),
-                            ),
-                          ],
                         ],
                       ),
                       if (_cashiers.isEmpty && identity.isTeam) ...[
@@ -711,6 +855,7 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
                             color: AppTheme.inkMuted,
                           ),
                         ),
+                      ],
                     ],
                   ),
                 ),

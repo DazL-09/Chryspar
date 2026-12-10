@@ -22,13 +22,8 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
   String _query = '';
 
   Future<void> _openSoloProductModal(AppDatabase db, {LocalProduct? existing}) async {
-    await showModalBottomSheet(
+    await showAdaptiveSheet<void>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: AppTheme.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(AppTheme.radiusSheet)),
-      ),
       builder: (_) => _SoloProductModal(db: db, existing: existing),
     );
   }
