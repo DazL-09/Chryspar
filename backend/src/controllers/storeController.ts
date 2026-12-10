@@ -106,36 +106,16 @@ export async function getStoreStaff(req: Request, res: Response): Promise<void> 
       return;
     }
 
-    let staffRes;
-    try {
-      staffRes = await pool.query(
-        `SELECT id, name, role, store_id, pin_hash, pin_updated_at, failed_attempts, cooldown_count, locked_until, is_banned
-         FROM users
-         WHERE company_id = $2
-           AND (store_id = $1 OR (role = 'OWNER' AND store_id IS NULL))
-           AND role IN ('OWNER', 'MANAGER', 'CASHIER')
-           AND is_active = true
-         ORDER BY name ASC`,
-        [storeId, companyId]
-      );
-    } catch (colErr: any) {
-      if (colErr?.code === '42703') {
-        await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS cooldown_count INT NOT NULL DEFAULT 0');
-        await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS is_banned BOOLEAN NOT NULL DEFAULT false');
-        staffRes = await pool.query(
-          `SELECT id, name, role, store_id, pin_hash, pin_updated_at, failed_attempts, cooldown_count, locked_until, is_banned
-           FROM users
-           WHERE company_id = $2
-             AND (store_id = $1 OR (role = 'OWNER' AND store_id IS NULL))
-             AND role IN ('OWNER', 'MANAGER', 'CASHIER')
-             AND is_active = true
-           ORDER BY name ASC`,
-          [storeId, companyId]
-        );
-      } else {
-        throw colErr;
-      }
-    }
+    const staffRes = await pool.query(
+      `SELECT id, name, role, store_id, pin_hash, pin_updated_at, failed_attempts, cooldown_count, locked_until, is_banned
+       FROM users
+       WHERE company_id = $2
+         AND (store_id = $1 OR (role = 'OWNER' AND store_id IS NULL))
+         AND role IN ('OWNER', 'MANAGER', 'CASHIER')
+         AND is_active = true
+       ORDER BY name ASC`,
+      [storeId, companyId]
+    );
 
     res.json({
       success: true,

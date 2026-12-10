@@ -1,13 +1,13 @@
 import { Router } from 'express';
 import { getShifts, getShiftById, reconcileShiftEndpoint } from '../controllers/shiftController';
-import { authenticateToken } from '../middleware/auth';
+import { authenticateToken, requireMfa, requireRole } from '../middleware/auth';
 
 const router = Router();
 
 router.use(authenticateToken);
 
-router.get('/', getShifts);
-router.get('/:id', getShiftById);
-router.post('/:id/reconcile', reconcileShiftEndpoint);
+router.get('/', requireMfa, getShifts);
+router.get('/:id', requireMfa, getShiftById);
+router.post('/:id/reconcile', requireMfa, requireRole(['OWNER', 'MANAGER']), reconcileShiftEndpoint);
 
 export default router;

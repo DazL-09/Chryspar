@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { SortDirection } from '@/components/ui/sortable-header';
 
 export type SortValueGetter<T> = (row: T) => string | number | null | undefined;
@@ -11,6 +11,8 @@ export function useTableSort<T, K extends string>(
 ) {
   const [sortKey, setSortKey] = useState<K | null>(initialKey);
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>(initialDir);
+  const gettersRef = useRef(getters);
+  gettersRef.current = getters;
 
   const toggleSort = (key: K) => {
     if (sortKey !== key) {
@@ -25,7 +27,7 @@ export function useTableSort<T, K extends string>(
 
   const sortedItems = useMemo(() => {
     if (!sortKey) return items;
-    const getter = getters[sortKey];
+    const getter = gettersRef.current[sortKey];
     if (!getter) return items;
 
     return [...items].sort((a, b) => {
@@ -42,7 +44,7 @@ export function useTableSort<T, K extends string>(
       const cmp = String(va).localeCompare(String(vb), 'id-ID', { numeric: true, sensitivity: 'base' });
       return sortDir === 'asc' ? cmp : -cmp;
     });
-  }, [items, getters, sortKey, sortDir]);
+  }, [items, sortKey, sortDir]);
 
   return { sortedItems, toggleSort, getDirection };
 }

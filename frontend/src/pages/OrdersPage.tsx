@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { parseAsString, useQueryStates } from 'nuqs';
 import api from '../api/client';
+import { useAuth } from '../context/AuthContext';
 import { resolveMediaUrl } from '../lib/media';
 import { formatRupiah, fromDateRange, toDateRange, toIsoEnd, toIsoStart } from '../lib/utils';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
@@ -59,6 +60,7 @@ interface OrderItem {
 }
 
 export const OrdersPage: React.FC = () => {
+  const { company, store } = useAuth();
   const queryClient = useQueryClient();
 
   const [filters, setFilters] = useQueryStates(
@@ -94,9 +96,10 @@ export const OrdersPage: React.FC = () => {
   }, [filters.q]);
 
   const ordersQuery = useQuery({
-    queryKey: ['orders', filters.q, filters.status, filters.from, filters.to],
+    queryKey: ['orders', company?.id ?? null, store?.id ?? null, filters.q, filters.status, filters.from, filters.to],
     queryFn: async () => {
       const params: Record<string, string> = {};
+      if (store?.id) params.store_id = store.id;
       if (filters.q) params.search = filters.q;
       if (filters.status) params.status = filters.status;
       if (filters.from) params.from = toIsoStart(filters.from);
@@ -161,8 +164,11 @@ export const OrdersPage: React.FC = () => {
         setSelectedOrder(res.data.data);
         setShowDetailModal(true);
       }
-    } catch (err) {
-      console.error('Failed to get order details:', err);
+    } catch (err: any) {
+      setMessage({
+        type: 'error',
+        text: err.response?.data?.message || 'Gagal memuat detail pesanan',
+      });
     }
   };
 
@@ -188,6 +194,9 @@ export const OrdersPage: React.FC = () => {
         refreshOrders();
         queryClient.invalidateQueries({ queryKey: ['reports'] });
         queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+        queryClient.invalidateQueries({ queryKey: ['products'] });
+        queryClient.invalidateQueries({ queryKey: ['shifts'] });
+        queryClient.invalidateQueries({ queryKey: ['needs-review'] });
       }
     } catch (err: any) {
       setMessage({
@@ -201,7 +210,6 @@ export const OrdersPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 flex items-center gap-2">
@@ -222,7 +230,6 @@ export const OrdersPage: React.FC = () => {
         </button>
       </div>
 
-      {/* Alert Notification */}
       {message && (
         <div
           className={`p-4 rounded-xl border flex items-center justify-between ${
@@ -248,7 +255,6 @@ export const OrdersPage: React.FC = () => {
         </div>
       )}
 
-      {/* Filter and Search Toolbar */}
       <div className="bg-white p-3 sm:p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
         <div className="flex items-center gap-2 sm:gap-3">
           <div className="flex-1 w-full relative min-w-0">
@@ -312,7 +318,6 @@ export const OrdersPage: React.FC = () => {
         </div>
       )}
 
-      {/* Money Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
           <p className="text-xs font-semibold uppercase text-slate-500">Total Penjualan (Filter Ini)</p>
@@ -358,9 +363,7 @@ export const OrdersPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Orders Table & Mobile Cards */}
       <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-        {/* Mobile Card List */}
         <div className="md:hidden divide-y divide-slate-100">
           {loading ? (
             Array.from({ length: 4 }).map((_, idx) => (
@@ -455,7 +458,6 @@ export const OrdersPage: React.FC = () => {
           )}
         </div>
 
-        {/* Desktop/Tablet Table */}
         <div className="hidden md:block overflow-x-auto">
           <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
             <thead className="bg-slate-50 text-slate-600 uppercase text-xs font-semibold">
@@ -645,7 +647,6 @@ export const OrdersPage: React.FC = () => {
         </DialogContent>
       </Dialog>
 
-      {/* Modal Detail Order */}
       {showDetailModal && selectedOrder && (
         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl border border-slate-200 animate-in fade-in zoom-in-95">
@@ -688,7 +689,6 @@ export const OrdersPage: React.FC = () => {
                 )}
               </div>
 
-              {/* Items List */}
               <div className="pt-2">
                 <div className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
                   Daftar Barang Dibeli:
@@ -750,7 +750,6 @@ export const OrdersPage: React.FC = () => {
         </div>
       )}
 
-      {/* Modal Void Order Confirmation */}
       {showVoidModal && selectedOrder && (
         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200 animate-in fade-in zoom-in-95">
@@ -816,7 +815,6 @@ export const OrdersPage: React.FC = () => {
         </div>
       )}
 
-      {/* Modal Preview Bukti QRIS */}
       {qrisPreviewUrl && (
         <div
           className="fixed inset-0 bg-slate-900/75 backdrop-blur-sm z-[60] flex items-center justify-center p-4"

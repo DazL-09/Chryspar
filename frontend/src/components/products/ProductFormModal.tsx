@@ -13,6 +13,9 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 
+const ALLOWED_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp']);
+const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024;
+
 export interface Product {
   id: string;
   company_id: string;
@@ -96,7 +99,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
         image_url: '',
       });
     }
-  }, [open, mode, product, categories]);
+  }, [open, mode, product]);
 
   if (!open || (mode === 'edit' && !product)) return null;
 
@@ -105,6 +108,18 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+
+    if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
+      onError('Format gambar harus PNG, JPG/JPEG, atau WebP.');
+      e.target.value = '';
+      return;
+    }
+
+    if (file.size > MAX_IMAGE_SIZE_BYTES) {
+      onError('Ukuran gambar maksimal 5MB.');
+      e.target.value = '';
+      return;
+    }
 
     setUploadingImage(true);
     try {

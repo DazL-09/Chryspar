@@ -62,7 +62,7 @@ interface ProductListResponse {
 }
 
 export const ProductPage: React.FC = () => {
-  const { store } = useAuth();
+  const { company, store } = useAuth();
   const queryClient = useQueryClient();
 
   const [filters, setFilters] = useQueryStates(
@@ -81,14 +81,12 @@ export const ProductPage: React.FC = () => {
   const [searchInput, setSearchInput] = useState(filters.q);
   const debouncedSearch = useDebouncedValue(searchInput, 350);
 
-  // Debounce the search box into the URL so every keystroke does not refetch.
   useEffect(() => {
     if (debouncedSearch === searchInput && debouncedSearch !== filters.q) {
       setFilters({ q: debouncedSearch || null, page: 1 });
     }
   }, [debouncedSearch, searchInput, filters.q, setFilters]);
 
-  // Keep the box in sync when the URL changes (back/forward, reset).
   useEffect(() => {
     setSearchInput(filters.q);
   }, [filters.q]);
@@ -96,6 +94,7 @@ export const ProductPage: React.FC = () => {
   const productQuery = useQuery({
     queryKey: [
       'products',
+      company?.id ?? null,
       store?.id ?? null,
       filters.q,
       filters.category,
@@ -128,7 +127,7 @@ export const ProductPage: React.FC = () => {
   });
 
   const categoriesQuery = useQuery({
-    queryKey: ['categories'],
+    queryKey: ['categories', company?.id ?? null],
     queryFn: async () => {
       const res = await api.get<{ success: boolean; data: Category[] }>('/categories');
       return res.data?.data ?? [];
@@ -140,7 +139,6 @@ export const ProductPage: React.FC = () => {
   const categories = categoriesQuery.data ?? [];
   const loading = productQuery.isLoading;
 
-  // If a filter shrinks the result set below the current page, snap back.
   useEffect(() => {
     if (meta && filters.page > meta.total_pages) {
       setFilters({ page: meta.total_pages });
@@ -179,7 +177,6 @@ export const ProductPage: React.FC = () => {
     Boolean(filters.to) ||
     filters.sort !== 'name_asc';
 
-  // Modals state
   const [formModalMode, setFormModalMode] = useState<'add' | 'edit' | null>(null);
   const [showRestockModal, setShowRestockModal] = useState(false);
   const [currentProduct, setCurrentProduct] = useState<Product | null>(null);
@@ -395,7 +392,6 @@ export const ProductPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-[#18181B] tracking-tight">Katalog Master Produk</h1>
@@ -412,7 +408,6 @@ export const ProductPage: React.FC = () => {
         </button>
       </div>
 
-      {/* Alert Notification */}
       {message && (
         <div
           className={`p-4 rounded-xl flex items-center justify-between text-sm ${
@@ -435,7 +430,6 @@ export const ProductPage: React.FC = () => {
         </div>
       )}
 
-      {/* Filter and Search Bar */}
       <div className="bg-white p-3 sm:p-4 rounded-xl border border-[#E5E7EB] space-y-3">
         <div className="flex items-center gap-2 md:gap-3">
           <div className="relative flex-1 min-w-0">
@@ -449,7 +443,6 @@ export const ProductPage: React.FC = () => {
             />
           </div>
 
-          {/* Mobile Filter Trigger */}
           <button
             type="button"
             onClick={() => setMobileFiltersOpen(true)}
@@ -460,7 +453,6 @@ export const ProductPage: React.FC = () => {
             {hasActiveFilters && <span className="w-2 h-2 rounded-full bg-[#15803D]" />}
           </button>
 
-          {/* Desktop/Tablet Inline Filters */}
           <div className="hidden md:flex md:flex-wrap lg:flex-nowrap items-center gap-2.5">
             <DateRangePicker value={dateRange} onChange={handleDateRangeChange} className="w-auto" />
 
@@ -550,7 +542,6 @@ export const ProductPage: React.FC = () => {
         )}
       </div>
 
-      {/* Table */}
       <div className="bg-white rounded-xl border border-[#E5E7EB] overflow-hidden">
         {productQuery.isError ? (
           <div className="p-10 text-center space-y-3">
@@ -568,7 +559,6 @@ export const ProductPage: React.FC = () => {
           </div>
         ) : (
           <>
-            {/* Mobile Card List */}
             <div className="md:hidden divide-y divide-[#E5E7EB]">
               {loading ? (
                 Array.from({ length: 4 }).map((_, idx) => (
@@ -697,7 +687,6 @@ export const ProductPage: React.FC = () => {
               )}
             </div>
 
-            {/* Desktop/Tablet Table */}
             <div className="hidden md:block overflow-x-auto">
               <table className="min-w-full divide-y divide-[#E5E7EB] text-left text-sm">
                 <thead className="bg-[#F9FAFB] text-[#71717A] font-semibold uppercase text-xs tracking-wider">

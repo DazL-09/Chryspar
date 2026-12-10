@@ -204,7 +204,6 @@ export async function verifyTotpMfa(req: Request, res: Response): Promise<void> 
   }
 }
 
-
 export async function getMe(req: Request, res: Response): Promise<void> {
   if (!req.user) {
     res.status(401).json({ success: false, message: 'Unauthenticated' });
@@ -228,7 +227,6 @@ export async function getMe(req: Request, res: Response): Promise<void> {
 
     const user = userRes.rows[0];
 
-    // Get stores for this company
     const storesRes = await pool.query(
       'SELECT id, name, address, phone, is_default FROM stores WHERE company_id = $1 ORDER BY is_default DESC, created_at ASC',
       [req.user.companyId]
@@ -434,65 +432,56 @@ export async function loginCashier(req: Request, res: Response): Promise<void> {
   }
 
   try {
-    let query = `
-      SELECT u.id, u.company_id, u.store_id, u.name, u.role, u.pin_hash, u.is_active,
-             u.failed_attempts, u.cooldown_count, u.locked_until, u.is_banned,
-             s.name AS store_name, c.name AS company_name
-      FROM users u
-      JOIN stores s ON s.id = u.store_id
-      JOIN companies c ON c.id = u.company_id
-      WHERE u.store_id = $1 AND u.is_active = true AND u.pin_hash IS NOT NULL
-    `;
-    const params: any[] = [store_id];
+    const outcome = await withTransaction(async (client) => {
+      const result = await client.query(
+        `SELECT u.id, u.company_id, u.store_id, u.name, u.role, u.pin_hash, u.is_active,
+                u.failed_attempts, u.cooldown_count, u.locked_until, u.is_banned,
+                s.name AS store_name, c.name AS company_name
+         FROM users u
+         JOIN stores s ON s.id = u.store_id
+         JOIN companies c ON c.id = u.company_id
+         WHERE u.store_id = $1 AND u.id = $2 AND u.is_active = true AND u.pin_hash IS NOT NULL
+         FOR UPDATE OF u`,
+        [store_id, cashier_id]
+      );
 
-    if (cashier_id) {
-      query += ` AND u.id = $2`;
-      params.push(cashier_id);
-    }
+      if (result.rows.length === 0) {
+        return {
+          status: 401,
+          body: { success: false, message: 'PIN Kasir tidak cocok atau akun tidak aktif' },
+        };
+      }
 
-    const result = await pool.query(query, params);
-
-    if (cashier_id && result.rows.length === 1) {
       const targetUser = result.rows[0];
       if (targetUser.is_banned) {
-        res.status(403).json({
-          success: false,
-          code: 'PIN_BANNED',
-          message: 'Akun diblokir karena terlalu banyak kesalahan PIN. Hubungi Owner/Manager untuk membuka kunci.',
-        });
-        return;
+        return {
+          status: 403,
+          body: {
+            success: false,
+            code: 'PIN_BANNED',
+            message: 'Akun diblokir karena terlalu banyak kesalahan PIN. Hubungi Owner/Manager untuk membuka kunci.',
+          },
+        };
       }
       if (targetUser.locked_until && new Date(targetUser.locked_until) > new Date()) {
-        res.status(403).json({
-          success: false,
-          code: 'PIN_LOCKED',
-          message: 'Akun kasir terkunci 15 menit karena 3x kesalahan PIN.',
-          locked_until: targetUser.locked_until,
-        });
-        return;
+        return {
+          status: 403,
+          body: {
+            success: false,
+            code: 'PIN_LOCKED',
+            message: 'Akun kasir terkunci 15 menit karena 3x kesalahan PIN.',
+            locked_until: targetUser.locked_until,
+          },
+        };
       }
-    }
 
-    let matchedUser: any = null;
-    for (const row of result.rows) {
-      if (row.is_banned || (row.locked_until && new Date(row.locked_until) > new Date())) {
-        continue;
-      }
-      const isMatch = await verifyPinHash(pinStr, row.pin_hash);
-      if (isMatch) {
-        matchedUser = row;
-        break;
-      }
-    }
-
-    if (!matchedUser) {
-      if (cashier_id && result.rows.length === 1) {
-        const targetUser = result.rows[0];
+      const isMatch = await verifyPinHash(pinStr, targetUser.pin_hash);
+      if (!isMatch) {
         const nextAttempts = (targetUser.failed_attempts || 0) + 1;
         if (nextAttempts >= 3) {
           const nextCooldowns = (targetUser.cooldown_count || 0) + 1;
           if (nextCooldowns > 2) {
-            await pool.query(
+            await client.query(
               `UPDATE users
                SET failed_attempts = 0,
                    cooldown_count = $1,
@@ -502,15 +491,17 @@ export async function loginCashier(req: Request, res: Response): Promise<void> {
                WHERE id = $2`,
               [nextCooldowns, targetUser.id]
             );
-            res.status(403).json({
-              success: false,
-              code: 'PIN_BANNED',
-              message: 'Akun diblokir karena terlalu banyak kesalahan PIN. Hubungi Owner/Manager untuk membuka kunci.',
-            });
-            return;
+            return {
+              status: 403,
+              body: {
+                success: false,
+                code: 'PIN_BANNED',
+                message: 'Akun diblokir karena terlalu banyak kesalahan PIN. Hubungi Owner/Manager untuk membuka kunci.',
+              },
+            };
           }
 
-          const lockRes = await pool.query(
+          const lockRes = await client.query(
             `UPDATE users
              SET failed_attempts = 0,
                  cooldown_count = $1,
@@ -520,51 +511,60 @@ export async function loginCashier(req: Request, res: Response): Promise<void> {
              RETURNING locked_until`,
             [nextCooldowns, targetUser.id]
           );
-          res.status(403).json({
-            success: false,
-            code: 'PIN_LOCKED',
-            message: 'Akun kasir terkunci 15 menit karena 3x kesalahan PIN.',
-            locked_until: lockRes.rows[0]?.locked_until,
-            cooldown_count: nextCooldowns,
-          });
-          return;
+          return {
+            status: 403,
+            body: {
+              success: false,
+              code: 'PIN_LOCKED',
+              message: 'Akun kasir terkunci 15 menit karena 3x kesalahan PIN.',
+              locked_until: lockRes.rows[0]?.locked_until,
+              cooldown_count: nextCooldowns,
+            },
+          };
         }
-        await pool.query(
+
+        await client.query(
           'UPDATE users SET failed_attempts = $1, updated_at = NOW() WHERE id = $2',
           [nextAttempts, targetUser.id]
         );
+        return {
+          status: 401,
+          body: { success: false, message: 'PIN Kasir tidak cocok atau akun tidak aktif' },
+        };
       }
 
-      res.status(401).json({ success: false, message: 'PIN Kasir tidak cocok atau akun tidak aktif' });
-      return;
-    }
+      if (targetUser.failed_attempts > 0 || targetUser.cooldown_count > 0 || targetUser.locked_until) {
+        await client.query(
+          'UPDATE users SET failed_attempts = 0, cooldown_count = 0, locked_until = NULL, updated_at = NOW() WHERE id = $1',
+          [targetUser.id]
+        );
+      }
 
-    if (matchedUser.failed_attempts > 0 || matchedUser.cooldown_count > 0 || matchedUser.locked_until) {
-      await pool.query(
-        'UPDATE users SET failed_attempts = 0, cooldown_count = 0, locked_until = NULL, updated_at = NOW() WHERE id = $1',
-        [matchedUser.id]
-      );
-    }
-
-    res.json({
-      success: true,
-      message: 'Login kasir berhasil',
-      data: {
-        user: {
-          id: matchedUser.id,
-          name: matchedUser.name,
-          role: matchedUser.role,
+      return {
+        status: 200,
+        body: {
+          success: true,
+          message: 'Login kasir berhasil',
+          data: {
+            user: {
+              id: targetUser.id,
+              name: targetUser.name,
+              role: targetUser.role,
+            },
+            store: {
+              id: targetUser.store_id,
+              name: targetUser.store_name,
+            },
+            company: {
+              id: targetUser.company_id,
+              name: targetUser.company_name,
+            },
+          },
         },
-        store: {
-          id: matchedUser.store_id,
-          name: matchedUser.store_name,
-        },
-        company: {
-          id: matchedUser.company_id,
-          name: matchedUser.company_name,
-        },
-      },
+      };
     });
+
+    res.status(outcome.status).json(outcome.body);
   } catch (error: any) {
     console.error('[AuthController.loginCashier] Error:', error);
     res.status(500).json({ success: false, message: 'Terjadi kesalahan internal server.' });
@@ -596,7 +596,6 @@ export async function getStoreSyncProfile(req: Request, res: Response): Promise<
 
     const store = storeRes.rows[0];
 
-    // Fetch active cashiers for offline PIN validation (ADR-008)
     const cashiersRes = await pool.query(
       `SELECT id, name, pin_hash, role
        FROM users

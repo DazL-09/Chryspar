@@ -108,8 +108,8 @@ class SyncRepository {
       'start_cash': startCash.toInt(),
       'actual_cash': actualCash?.toInt(),
       'status': status,
-      'opened_at': openedAt.toIso8601String(),
-      'closed_at': closedAt?.toIso8601String(),
+      'opened_at': openedAt.toUtc().toIso8601String(),
+      'closed_at': closedAt?.toUtc().toIso8601String(),
     };
 
     await database.into(database.syncOutbox).insert(
@@ -183,7 +183,7 @@ class SyncRepository {
           'qris_proof_url': qrisProofUrl,
         if (customerName != null && customerName.trim().isNotEmpty)
           'customer_name': customerName.trim(),
-        'created_at_client': createdAt.toIso8601String(),
+        'created_at_client': createdAt.toUtc().toIso8601String(),
         'items': items
             .map((i) => {
                   'id': i['id'] ?? generateUUID(),
@@ -260,9 +260,45 @@ class SyncRepository {
       final duplicate = List<String>.from(data['duplicate'] ?? []);
       final rejected = List<Map<String, dynamic>>.from(data['rejected'] ?? []);
 
-      final recordsToRemove = [...accepted, ...duplicate];
-      for (final recId in recordsToRemove) {
-        await database.removeOutboxRecord(recId);
+      final acceptedOrDuplicateSet = <String>{...accepted, ...duplicate};
+      final rejectedRecordIds = rejected
+          .map((r) => r['id']?.toString())
+          .whereType<String>()
+          .where((id) => id.isNotEmpty)
+          .toSet();
+
+      final outboxIdsToRemove = <int>[];
+      final outboxIdsToReject = <int>[];
+
+      for (final item in chunk) {
+        if (rejectedRecordIds.contains(item.recordId) &&
+            !acceptedOrDuplicateSet.contains(item.recordId)) {
+          outboxIdsToReject.add(item.id);
+        } else if (acceptedOrDuplicateSet.contains(item.recordId)) {
+          if (rejectedRecordIds.contains(item.recordId) && item.recordType == 'SHIFT') {
+            bool isClosed = false;
+            try {
+              final decoded = jsonDecode(item.payloadJson) as Map<String, dynamic>;
+              isClosed = decoded['status'] == 'CLOSED' || decoded['actual_cash'] != null;
+            } catch (_) {}
+            if (isClosed) {
+              outboxIdsToReject.add(item.id);
+            } else {
+              outboxIdsToRemove.add(item.id);
+            }
+          } else {
+            outboxIdsToRemove.add(item.id);
+          }
+        }
+      }
+
+      await database.removeOutboxRecordsByIds(outboxIdsToRemove);
+      await database.markOutboxRecordsRejected(outboxIdsToReject);
+
+      for (final recId in acceptedOrDuplicateSet) {
+        if (rejectedRecordIds.contains(recId)) {
+          continue;
+        }
         final type = idToType[recId];
         if (type == 'ORDER') {
           await database.markOrderSynced(recId);

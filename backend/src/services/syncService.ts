@@ -16,6 +16,7 @@ export interface BatchSyncOrder {
   client_order_uuid?: string;
   store_id?: string;
   shift_id?: string;
+  cashier_id?: string | null;
   invoice_number?: string;
   total_amount: number;
   total_cogs?: number;
@@ -78,12 +79,84 @@ async function resolveStoreContext(
   return defaultStoreId;
 }
 
+function isDeviceAuthenticated(user: AuthPayload, deviceId: string | null): boolean {
+  return user.firebaseUid.startsWith('device:') || (deviceId !== null && user.userId === deviceId);
+}
+
+async function validateCompanyUser(
+  client: PoolClient,
+  userId: string,
+  companyId: string
+): Promise<string> {
+  const res = await client.query(
+    'SELECT id FROM users WHERE id = $1 AND company_id = $2',
+    [userId, companyId]
+  );
+  if (res.rows.length === 0) {
+    throw new Error(`User ID ${userId} tidak ditemukan pada Company ini`);
+  }
+  return res.rows[0].id;
+}
+
+async function getDeviceRegisteredBy(
+  client: PoolClient,
+  deviceId: string | null,
+  companyId: string
+): Promise<string | null> {
+  if (!deviceId) {
+    return null;
+  }
+  const res = await client.query(
+    'SELECT registered_by FROM devices WHERE id = $1 AND company_id = $2',
+    [deviceId, companyId]
+  );
+  return res.rows[0]?.registered_by || null;
+}
+
+async function resolveShiftUserId(
+  client: PoolClient,
+  user: AuthPayload,
+  clientUserId: string | undefined,
+  deviceId: string | null
+): Promise<string> {
+  const companyId = user.companyId;
+  if (clientUserId) {
+    return validateCompanyUser(client, clientUserId, companyId);
+  }
+  if (isDeviceAuthenticated(user, deviceId)) {
+    const effectiveDeviceId = deviceId || (user.firebaseUid.startsWith('device:') ? user.firebaseUid.slice(7) : null);
+    const registeredBy = await getDeviceRegisteredBy(client, effectiveDeviceId, companyId);
+    if (!registeredBy) {
+      throw new Error('User ID untuk shift tidak tersedia pada perangkat ini');
+    }
+    return registeredBy;
+  }
+  return user.userId;
+}
+
+async function resolveOrderCashierId(
+  client: PoolClient,
+  user: AuthPayload,
+  clientCashierId: string | null | undefined,
+  deviceId: string | null
+): Promise<string | null> {
+  const companyId = user.companyId;
+  if (clientCashierId) {
+    return validateCompanyUser(client, clientCashierId, companyId);
+  }
+  if (isDeviceAuthenticated(user, deviceId)) {
+    return null;
+  }
+  return user.userId;
+}
+
 async function processShiftRecord(
   client: PoolClient,
   user: AuthPayload,
   s: BatchSyncShift,
   defaultStoreId: string,
-  phase: 'OPEN' | 'CLOSE'
+  phase: 'OPEN' | 'CLOSE',
+  deviceId: string | null = null
 ): Promise<{ status: 'accepted' | 'duplicate'; id: string; needsReconciliation: boolean }> {
   if (!s.id) {
     throw new Error('Shift ID (UUID) wajib diisi');
@@ -92,7 +165,7 @@ async function processShiftRecord(
   const companyId = user.companyId;
   const storeId = await resolveStoreContext(client, companyId, user.storeId, s.store_id, defaultStoreId);
   const startCash = Math.max(0, Math.round(Number(s.start_cash ?? s.initial_cash ?? 0)));
-  const userId = user.userId; 
+  const userId = await resolveShiftUserId(client, user, s.user_id, deviceId);
   const openedAt = s.opened_at || new Date().toISOString();
 
   const existingShift = await client.query(
@@ -203,7 +276,7 @@ export function validateOrderPricing(
     if (isNaN(unitPrice) || unitPrice < 0) {
       throw new Error(`Harga satuan item produk ${productId} tidak valid`);
     }
-    if (catalogPrice > 0 && unitPrice !== catalogPrice) {
+    if (unitPrice !== catalogPrice) {
       throw new Error(`Harga satuan item produk ${productId} (${unitPrice}) tidak sesuai harga katalog (${catalogPrice})`);
     }
 
@@ -292,68 +365,34 @@ async function processOrderRecord(
 
   const pricing = validateOrderPricing(o.items, catalogPrices, o.total_amount, o.payment_amount);
   const { totalAmount, paymentAmount, changeAmount, normalizedItems } = pricing;
+  const cashierId = await resolveOrderCashierId(client, user, o.cashier_id, deviceId);
 
-  let insertRes;
-  try {
-    insertRes = await client.query(
-      `INSERT INTO orders (
-         id, company_id, store_id, cashier_id, shift_id, device_id, invoice_number,
-         total_amount, total_cogs, payment_method, payment_amount, change_amount,
-         qris_proof_url, customer_name, status, needs_review, created_at
-       )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 0, $9, $10, $11, $12, $13, 'COMPLETED', false, $14)
-       ON CONFLICT (id) DO NOTHING
-       RETURNING id`,
-      [
-        orderId,
-        companyId,
-        storeId,
-        user.userId,
-        o.shift_id || null,
-        deviceId,
-        invoiceNumber,
-        totalAmount,
-        paymentMethod,
-        paymentAmount,
-        changeAmount,
-        qrisProofUrl,
-        customerName,
-        createdAt,
-      ]
-    );
-  } catch (colErr: any) {
-    if (colErr?.code === '42703') {
-      await client.query('ALTER TABLE orders ADD COLUMN IF NOT EXISTS customer_name VARCHAR(255)');
-      insertRes = await client.query(
-        `INSERT INTO orders (
-           id, company_id, store_id, cashier_id, shift_id, device_id, invoice_number,
-           total_amount, total_cogs, payment_method, payment_amount, change_amount,
-           qris_proof_url, customer_name, status, needs_review, created_at
-         )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 0, $9, $10, $11, $12, $13, 'COMPLETED', false, $14)
-         ON CONFLICT (id) DO NOTHING
-         RETURNING id`,
-        [
-          orderId,
-          companyId,
-          storeId,
-          user.userId,
-          o.shift_id || null,
-          deviceId,
-          invoiceNumber,
-          totalAmount,
-          paymentMethod,
-          paymentAmount,
-          changeAmount,
-          qrisProofUrl,
-          customerName,
-          createdAt,
-        ]
-      );
-    } else {
-      throw colErr;
-    }
-  }
+  const insertRes = await client.query(
+    `INSERT INTO orders (
+       id, company_id, store_id, cashier_id, shift_id, device_id, invoice_number,
+       total_amount, total_cogs, payment_method, payment_amount, change_amount,
+       qris_proof_url, customer_name, status, needs_review, created_at
+     )
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 0, $9, $10, $11, $12, $13, 'COMPLETED', false, $14)
+     ON CONFLICT (id) DO NOTHING
+     RETURNING id`,
+    [
+      orderId,
+      companyId,
+      storeId,
+      cashierId,
+      o.shift_id || null,
+      deviceId,
+      invoiceNumber,
+      totalAmount,
+      paymentMethod,
+      paymentAmount,
+      changeAmount,
+      qrisProofUrl,
+      customerName,
+      createdAt,
+    ]
+  );
 
   if (insertRes.rows.length === 0) {
     const existing = await client.query('SELECT company_id FROM orders WHERE id = $1', [orderId]);
@@ -459,7 +498,7 @@ export async function processBatchSync(
       await client.query(`SAVEPOINT ${savepoint}`);
 
       try {
-        const result = await processShiftRecord(client, user, s, defaultStoreId, 'OPEN');
+        const result = await processShiftRecord(client, user, s, defaultStoreId, 'OPEN', deviceId);
         if (result.status === 'accepted') {
           accepted.push(result.id);
           acceptedShiftIds.add(result.id);
@@ -482,7 +521,7 @@ export async function processBatchSync(
       const savepoint = `sp_shift_preopen_${i}`;
       await client.query(`SAVEPOINT ${savepoint}`);
       try {
-        const result = await processShiftRecord(client, user, s, defaultStoreId, 'OPEN');
+        const result = await processShiftRecord(client, user, s, defaultStoreId, 'OPEN', deviceId);
         if (result.status === 'accepted') {
           accepted.push(result.id);
           acceptedShiftIds.add(result.id);
@@ -527,7 +566,7 @@ export async function processBatchSync(
       await client.query(`SAVEPOINT ${savepoint}`);
 
       try {
-        const result = await processShiftRecord(client, user, s, defaultStoreId, 'CLOSE');
+        const result = await processShiftRecord(client, user, s, defaultStoreId, 'CLOSE', deviceId);
         if (result.status === 'accepted') {
           if (!acceptedShiftIds.has(result.id)) {
             accepted.push(result.id);
@@ -548,7 +587,10 @@ export async function processBatchSync(
       }
     }
 
+    let reconcileIndex = 0;
     for (const shiftId of shiftsToReconcile) {
+      const savepoint = `sp_reconcile_${reconcileIndex++}`;
+      await client.query(`SAVEPOINT ${savepoint}`);
       try {
         const checkShift = await client.query(
           'SELECT status, actual_cash FROM cash_shifts WHERE id = $1 AND company_id = $2',
@@ -560,7 +602,9 @@ export async function processBatchSync(
             await reconcileShift(shiftId, shift.actual_cash, null, client);
           }
         }
+        await client.query(`RELEASE SAVEPOINT ${savepoint}`);
       } catch (e) {
+        await client.query(`ROLLBACK TO SAVEPOINT ${savepoint}`);
         console.warn(`[SyncService] Warning reconciling shift ${shiftId}:`, e);
       }
     }

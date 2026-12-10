@@ -31,6 +31,7 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
   String? _uploadedQrisProofUrl;
   String? _localQrisPhotoPath;
   bool _uploadingQrisProof = false;
+  bool _submitting = false;
 
   Future<void> _captureQrisPhoto() async {
     try {
@@ -139,6 +140,8 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
   }
 
   Future<void> _completeCheckout() async {
+    if (_submitting) return;
+
     final cart = ref.read(cartProvider);
     final totalBigInt = ref.read(cartProvider.notifier).totalAmount;
     final total = totalBigInt.toInt();
@@ -161,78 +164,85 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
       return;
     }
 
-    final change = _paymentMethod == 'CASH' ? (_receivedAmount - total) : 0;
-    final orderId = syncRepo.generateUUID();
-    final now = DateTime.now();
-    final invoiceNumber = 'INV/${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}/${orderId.substring(0, 8).toUpperCase()}';
+    setState(() => _submitting = true);
+    try {
+      final change = _paymentMethod == 'CASH' ? (_receivedAmount - total) : 0;
+      final orderId = syncRepo.generateUUID();
+      final now = DateTime.now();
+      final invoiceNumber = 'INV/${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}/${orderId.substring(0, 8).toUpperCase()}';
 
-    final itemsPayload = cart.values.map((c) {
-      return {
-        'id': syncRepo.generateUUID(),
-        'product_id': c.product.id,
-        'product_name': c.product.name,
-        'quantity': c.quantity,
-        'unit_price': c.product.sellingPrice.toInt(),
-        'subtotal': c.subtotal.toInt(),
-      };
-    }).toList();
+      final itemsPayload = cart.values.map((c) {
+        return {
+          'id': syncRepo.generateUUID(),
+          'product_id': c.product.id,
+          'product_name': c.product.name,
+          'quantity': c.quantity,
+          'unit_price': c.product.sellingPrice.toInt(),
+          'subtotal': c.subtotal.toInt(),
+        };
+      }).toList();
 
-    final cashier = ref.read(cashierProvider);
-    final paymentAmount = _paymentMethod == 'CASH' ? _receivedAmount : total;
-    final receiptData = ReceiptData(
-      storeName: ref.read(terminalIdentityProvider).outletLabel,
-      cashierName: cashier.name ?? 'Kasir',
-      customerName: widget.customerName,
-      invoiceNumber: invoiceNumber,
-      createdAt: now,
-      paymentMethod: _paymentMethod,
-      totalAmount: total,
-      paymentAmount: paymentAmount,
-      changeAmount: change,
-      items: cart.values
-          .map(
-            (c) => ReceiptLineItem(
-              name: c.product.name,
-              quantity: c.quantity,
-              unitPrice: c.product.sellingPrice.toInt(),
-              subtotal: c.subtotal.toInt(),
-            ),
-          )
-          .toList(),
-    );
+      final cashier = ref.read(cashierProvider);
+      final paymentAmount = _paymentMethod == 'CASH' ? _receivedAmount : total;
+      final receiptData = ReceiptData(
+        storeName: ref.read(terminalIdentityProvider).outletLabel,
+        cashierName: cashier.name ?? 'Kasir',
+        customerName: widget.customerName,
+        invoiceNumber: invoiceNumber,
+        createdAt: now,
+        paymentMethod: _paymentMethod,
+        totalAmount: total,
+        paymentAmount: paymentAmount,
+        changeAmount: change,
+        items: cart.values
+            .map(
+              (c) => ReceiptLineItem(
+                name: c.product.name,
+                quantity: c.quantity,
+                unitPrice: c.product.sellingPrice.toInt(),
+                subtotal: c.subtotal.toInt(),
+              ),
+            )
+            .toList(),
+      );
 
-    final qrisProof = _paymentMethod == 'QRIS'
-        ? (_uploadedQrisProofUrl ??
-            (_qrisProofController.text.trim().isNotEmpty
-                ? _qrisProofController.text.trim()
-                : null))
-        : null;
+      final qrisProof = _paymentMethod == 'QRIS'
+          ? (_uploadedQrisProofUrl ??
+              (_qrisProofController.text.trim().isNotEmpty
+                  ? _qrisProofController.text.trim()
+                  : null))
+          : null;
 
-    await syncRepo.saveAndEnqueueOrder(
-      orderId: orderId,
-      shiftId: activeShift.id,
-      invoiceNumber: invoiceNumber,
-      totalAmount: totalBigInt,
-      paymentMethod: _paymentMethod,
-      paymentAmount: BigInt.from(paymentAmount),
-      changeAmount: BigInt.from(change),
-      qrisProofUrl: qrisProof,
-      customerName: widget.customerName,
-      createdAt: now,
-      items: itemsPayload,
-    );
+      await syncRepo.saveAndEnqueueOrder(
+        orderId: orderId,
+        shiftId: activeShift.id,
+        invoiceNumber: invoiceNumber,
+        totalAmount: totalBigInt,
+        paymentMethod: _paymentMethod,
+        paymentAmount: BigInt.from(paymentAmount),
+        changeAmount: BigInt.from(change),
+        qrisProofUrl: qrisProof,
+        customerName: widget.customerName,
+        createdAt: now,
+        items: itemsPayload,
+      );
 
-    if (!ref.read(terminalIdentityProvider).isSolo) {
-      ref.read(syncWorkerProvider).flushOutbox();
+      if (!ref.read(terminalIdentityProvider).isSolo) {
+        ref.read(syncWorkerProvider).flushOutbox();
+      }
+
+      ref.read(cartProvider.notifier).clear();
+
+      if (!mounted) return;
+      navigator.pop();
+      navigator.pushReplacement(
+        MaterialPageRoute(builder: (_) => ReceiptScreen(receipt: receiptData)),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _submitting = false);
+      }
     }
-
-    ref.read(cartProvider.notifier).clear();
-
-    if (!mounted) return;
-    navigator.pop();
-    navigator.pushReplacement(
-      MaterialPageRoute(builder: (_) => ReceiptScreen(receipt: receiptData)),
-    );
   }
 
   @override
@@ -315,7 +325,7 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
                   controller: _cashController,
                   keyboardType: TextInputType.number,
                   decoration: const InputDecoration(prefixText: 'Rp ', labelText: 'Uang diterima'),
-                  onChanged: (val) => setState(() => _receivedAmount = int.tryParse(val) ?? 0),
+                  onChanged: (val) => setState(() => _receivedAmount = CurrencyFormatter.parse(val)),
                 ),
                 const SizedBox(height: 8),
                 Wrap(
@@ -420,7 +430,7 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
               ],
               const SizedBox(height: 16),
               ElevatedButton(
-                onPressed: _completeCheckout,
+                onPressed: _submitting ? null : _completeCheckout,
                 child: const Text('Selesaikan Transaksi'),
               ),
               const SizedBox(height: 8),

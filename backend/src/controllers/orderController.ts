@@ -12,6 +12,9 @@ export async function getOrders(req: Request, res: Response): Promise<void> {
   const from = req.query.from as string;
   const to = req.query.to as string;
   const search = (req.query.search as string || '').trim().toLowerCase();
+  const page = Math.max(1, parseInt(String(req.query.page || '1'), 10) || 1);
+  const pageSize = Math.min(200, Math.max(1, parseInt(String(req.query.page_size || '50'), 10) || 50));
+  const offset = (page - 1) * pageSize;
 
   try {
     const filterConditions: string[] = ['o.company_id = $1'];
@@ -62,27 +65,45 @@ export async function getOrders(req: Request, res: Response): Promise<void> {
 
     const whereClause = filterConditions.join(' AND ');
     const queryText = `
-      SELECT o.id, o.company_id, o.store_id, o.cashier_id, o.shift_id, o.device_id,
-             o.invoice_number, o.total_amount::text AS total_amount,
-             o.total_cogs::text AS total_cogs,
-             o.payment_method, o.payment_amount::text AS payment_amount,
-             o.change_amount::text AS change_amount,
-             o.qris_proof_url,
-             o.status, o.needs_review, o.void_reason, o.void_at, o.created_at,
+      WITH filtered_orders AS (
+        SELECT o.id, o.company_id, o.store_id, o.cashier_id, o.shift_id, o.device_id,
+               o.void_by,
+               o.invoice_number, o.total_amount::text AS total_amount,
+               o.total_cogs::text AS total_cogs,
+               o.payment_method, o.payment_amount::text AS payment_amount,
+               o.change_amount::text AS change_amount,
+               o.qris_proof_url,
+               o.status, o.needs_review, o.void_reason, o.void_at, o.created_at
+        FROM orders o
+        WHERE ${whereClause}
+        ORDER BY o.created_at DESC
+        LIMIT $${paramIndex} OFFSET $${paramIndex + 1}
+      )
+      SELECT fo.id, fo.company_id, fo.store_id, fo.cashier_id, fo.shift_id, fo.device_id,
+             fo.invoice_number, fo.total_amount, fo.total_cogs,
+             fo.payment_method, fo.payment_amount, fo.change_amount,
+             fo.qris_proof_url,
+             fo.status, fo.needs_review, fo.void_reason, fo.void_at, fo.created_at,
              s.name AS store_name,
              u.name AS cashier_name,
              uv.name AS void_by_name,
-             (SELECT COUNT(oi.id) FROM order_items oi WHERE oi.order_id = o.id) AS item_count
-      FROM orders o
-      JOIN stores s ON s.id = o.store_id
-      LEFT JOIN users u ON u.id = o.cashier_id
-      LEFT JOIN users uv ON uv.id = o.void_by
-      WHERE ${whereClause}
-      ORDER BY o.created_at DESC
+             COALESCE(oi.item_count, 0) AS item_count
+      FROM filtered_orders fo
+      JOIN stores s ON s.id = fo.store_id
+      LEFT JOIN users u ON u.id = fo.cashier_id
+      LEFT JOIN users uv ON uv.id = fo.void_by
+      LEFT JOIN (
+        SELECT order_id, COUNT(*)::int AS item_count
+        FROM order_items
+        WHERE order_id IN (SELECT id FROM filtered_orders)
+        GROUP BY order_id
+      ) oi ON oi.order_id = fo.id
+      ORDER BY fo.created_at DESC
     `;
 
     const summaryQuery = `
       SELECT
+        COUNT(*)::int AS total_count,
         COALESCE(SUM(CASE WHEN o.status NOT IN ('VOID', 'VOIDED') THEN o.total_amount ELSE 0 END), 0)::text AS completed_revenue,
         COUNT(CASE WHEN o.status NOT IN ('VOID', 'VOIDED') THEN 1 END)::int AS completed_count,
         COALESCE(SUM(CASE WHEN o.status IN ('VOID', 'VOIDED') THEN o.total_amount ELSE 0 END), 0)::text AS void_amount
@@ -90,11 +111,13 @@ export async function getOrders(req: Request, res: Response): Promise<void> {
       WHERE ${whereClause}
     `;
 
+    const queryParams = [...params, pageSize, offset];
     const [result, summaryRes] = await Promise.all([
-      pool.query(queryText, params),
+      pool.query(queryText, queryParams),
       pool.query(summaryQuery, params),
     ]);
     const sRow = summaryRes.rows[0] || {};
+    const total = Number(sRow.total_count || 0);
 
     res.json({
       success: true,
@@ -110,6 +133,12 @@ export async function getOrders(req: Request, res: Response): Promise<void> {
         completed_revenue: parseInt(sRow.completed_revenue || '0', 10),
         completed_count: Number(sRow.completed_count || 0),
         void_amount: parseInt(sRow.void_amount || '0', 10),
+      },
+      pagination: {
+        page,
+        page_size: pageSize,
+        total,
+        total_pages: Math.max(1, Math.ceil(total / pageSize)),
       },
     });
   } catch (error: any) {
@@ -189,7 +218,6 @@ export async function voidOrder(req: Request, res: Response): Promise<void> {
   const { id } = req.params;
   const { reason, items, order_items, item_ids } = req.body || {};
 
-  // Full-order reversal only: reject any partial void payload
   if (items !== undefined || order_items !== undefined || item_ids !== undefined) {
     res.status(400).json({
       success: false,

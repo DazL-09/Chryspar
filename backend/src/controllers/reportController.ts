@@ -39,7 +39,6 @@ export async function getSummaryReport(req: Request, res: Response): Promise<voi
   const endDate = (req.query.to as string) || (req.query.end_date as string);
 
   try {
-    // ADR-003 & T-REP-02: Verify store ownership if store_id is specified
     if (storeIdParam) {
       const storeCheck = await pool.query(
         'SELECT id, name FROM stores WHERE id = $1 AND company_id = $2',
@@ -79,7 +78,6 @@ export async function getSummaryReport(req: Request, res: Response): Promise<voi
     const grossProfit = grossSales - totalCogs;
     const profitMarginPct = grossSales > 0 ? Number(((grossProfit / grossSales) * 100).toFixed(1)) : 0;
 
-    // Payment methods breakdown
     const pmQuery = `
       SELECT payment_method,
              COUNT(id) AS count,
@@ -90,7 +88,6 @@ export async function getSummaryReport(req: Request, res: Response): Promise<voi
     `;
     const pmRes = await pool.query(pmQuery, unaliasedFilter.params);
 
-    // Top selling SKUs
     const topQuery = `
       SELECT p.id, p.name AS product_name, p.barcode,
              COALESCE(SUM(oi.quantity), 0)::text AS total_quantity,
@@ -105,7 +102,6 @@ export async function getSummaryReport(req: Request, res: Response): Promise<voi
     `;
     const topRes = await pool.query(topQuery, aliasedFilter.params);
 
-    // Shifts variance summary
     let varQuery = `
       SELECT COALESCE(SUM(variance), 0)::text AS total_variance,
              COUNT(id) AS closed_shifts_count
@@ -119,7 +115,6 @@ export async function getSummaryReport(req: Request, res: Response): Promise<voi
     }
     const varRes = await pool.query(varQuery, varParams);
 
-    // Negative stock orders count
     const needsReviewQuery = storeIdParam
       ? `SELECT COUNT(id) AS count FROM orders WHERE company_id = $1 AND store_id = $2 AND needs_review = true`
       : `SELECT COUNT(id) AS count FROM orders WHERE company_id = $1 AND needs_review = true`;
@@ -185,6 +180,9 @@ export async function getSummaryReport(req: Request, res: Response): Promise<voi
 
 export async function getNeedsReviewOrders(req: Request, res: Response): Promise<void> {
   const companyId = req.user!.companyId;
+  const page = Math.max(1, parseInt(String(req.query.page || '1'), 10) || 1);
+  const pageSize = Math.min(100, Math.max(1, parseInt(String(req.query.page_size || '100'), 10) || 100));
+  const offset = (page - 1) * pageSize;
 
   try {
     const ordersRes = await pool.query(
@@ -196,41 +194,67 @@ export async function getNeedsReviewOrders(req: Request, res: Response): Promise
        JOIN stores s ON s.id = o.store_id
        LEFT JOIN users u ON u.id = o.cashier_id
        WHERE o.company_id = $1 AND o.needs_review = true
-       ORDER BY o.created_at DESC`,
-      [companyId]
+       ORDER BY o.created_at DESC
+       LIMIT $2 OFFSET $3`,
+      [companyId, pageSize, offset]
     );
 
-    // For each order, fetch items and current inventory stock scoped strictly to o.store_id
-    const ordersWithItems = [];
-    for (const order of ordersRes.rows) {
-      const itemsRes = await pool.query(
-        `SELECT oi.id, oi.product_id, oi.quantity, oi.unit_price::text AS unit_price,
-                p.name AS product_name, p.barcode, p.min_stock,
-                COALESCE(psc.average_cost::text, '0') AS average_cost,
-                COALESCE((
-                  SELECT SUM(il.quantity)
-                  FROM inventory_ledger il
-                  WHERE il.product_id = oi.product_id AND il.store_id = $2
-                ), 0) AS current_stock
-         FROM order_items oi
-         JOIN products p ON p.id = oi.product_id
-         LEFT JOIN product_store_costs psc ON psc.product_id = oi.product_id AND psc.store_id = $2
-         WHERE oi.order_id = $1`,
-        [order.id, order.store_id]
-      );
-
-      ordersWithItems.push({
-        ...order,
-        total_amount: parseInt(order.total_amount, 10),
-        items: itemsRes.rows.map((item) => ({
-          ...item,
-          unit_price: parseInt(item.unit_price, 10),
-          min_stock: parseInt(item.min_stock, 10),
-          average_cost: parseInt(item.average_cost, 10),
-          current_stock: parseInt(item.current_stock, 10),
-        })),
+    if (ordersRes.rows.length === 0) {
+      res.json({
+        success: true,
+        data: [],
       });
+      return;
     }
+
+    const orderIds = ordersRes.rows.map((order) => order.id);
+    const itemsRes = await pool.query(
+      `WITH target_items AS (
+         SELECT oi.id, oi.order_id, oi.product_id, oi.quantity, oi.unit_price::text AS unit_price,
+                o.store_id
+         FROM order_items oi
+         JOIN orders o ON o.id = oi.order_id
+         WHERE oi.order_id = ANY($1::uuid[])
+       ),
+       stock_totals AS (
+         SELECT il.product_id, il.store_id, SUM(il.quantity) AS current_stock
+         FROM inventory_ledger il
+         WHERE (il.product_id, il.store_id) IN (SELECT DISTINCT product_id, store_id FROM target_items)
+         GROUP BY il.product_id, il.store_id
+       )
+       SELECT ti.id, ti.order_id, ti.product_id, ti.quantity, ti.unit_price,
+              p.name AS product_name, p.barcode, p.min_stock,
+              COALESCE(psc.average_cost::text, '0') AS average_cost,
+              COALESCE(st.current_stock, 0)::text AS current_stock
+       FROM target_items ti
+       JOIN products p ON p.id = ti.product_id
+       LEFT JOIN product_store_costs psc ON psc.product_id = ti.product_id AND psc.store_id = ti.store_id
+       LEFT JOIN stock_totals st ON st.product_id = ti.product_id AND st.store_id = ti.store_id`,
+      [orderIds]
+    );
+
+    const itemsByOrderId = new Map<string, any[]>();
+    for (const item of itemsRes.rows) {
+      const list = itemsByOrderId.get(item.order_id) || [];
+      list.push({
+        id: item.id,
+        product_id: item.product_id,
+        quantity: item.quantity,
+        unit_price: parseInt(item.unit_price, 10),
+        product_name: item.product_name,
+        barcode: item.barcode,
+        min_stock: parseInt(item.min_stock, 10),
+        average_cost: parseInt(item.average_cost, 10),
+        current_stock: parseInt(item.current_stock, 10),
+      });
+      itemsByOrderId.set(item.order_id, list);
+    }
+
+    const ordersWithItems = ordersRes.rows.map((order) => ({
+      ...order,
+      total_amount: parseInt(order.total_amount, 10),
+      items: itemsByOrderId.get(order.id) || [],
+    }));
 
     res.json({
       success: true,

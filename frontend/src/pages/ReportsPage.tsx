@@ -3,7 +3,8 @@ import { useQuery } from '@tanstack/react-query';
 import { parseAsString, useQueryStates } from 'nuqs';
 import { format, subDays } from 'date-fns';
 import api from '../api/client';
-import { fromDateRange, toDateRange, toIsoEnd, toIsoStart } from '../lib/utils';
+import { useAuth } from '../context/AuthContext';
+import { formatRupiah, fromDateRange, toDateRange, toIsoEnd, toIsoStart } from '../lib/utils';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SortableHeader } from '@/components/ui/sortable-header';
 import { useTableSort } from '@/hooks/useTableSort';
@@ -65,6 +66,7 @@ interface StoreItem {
 }
 
 export const ReportsPage: React.FC = () => {
+  const { company } = useAuth();
   const defaultFrom = useMemo(() => format(new Date(), 'yyyy-MM-dd'), []);
   const defaultTo = useMemo(() => format(new Date(), 'yyyy-MM-dd'), []);
 
@@ -86,7 +88,7 @@ export const ReportsPage: React.FC = () => {
   }, [filters.from, filters.to]);
 
   const reportQuery = useQuery({
-    queryKey: ['reports', 'summary', filters.store, filters.from, filters.to],
+    queryKey: ['reports', 'summary', company?.id ?? null, filters.store, filters.from, filters.to],
     enabled: Boolean(filters.from && filters.to),
     queryFn: async () => {
       const params: Record<string, string> = {};
@@ -105,7 +107,7 @@ export const ReportsPage: React.FC = () => {
   });
 
   const storesQuery = useQuery({
-    queryKey: ['stores'],
+    queryKey: ['stores', company?.id ?? null],
     queryFn: async () => {
       const res = await api.get<{ success: boolean; data: StoreItem[] }>('/stores');
       return res.data?.data ?? [];
@@ -143,18 +145,8 @@ export const ReportsPage: React.FC = () => {
     setFilters(fromDateRange(range));
   };
 
-  const formatCurrency = (val: number | string) => {
-    const num = typeof val === 'string' ? parseFloat(val) : val;
-    return new Intl.NumberFormat('id-ID', {
-      style: 'currency',
-      currency: 'IDR',
-      maximumFractionDigits: 0,
-    }).format(num || 0);
-  };
-
   return (
     <div className="space-y-6">
-      {/* Page Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-[#18181B] flex items-center gap-2">
@@ -175,9 +167,7 @@ export const ReportsPage: React.FC = () => {
         </button>
       </div>
 
-      {/* Filter Bar */}
       <div className="bg-white p-4 rounded-xl border border-[#E5E7EB] flex flex-wrap items-center justify-between gap-4">
-        {/* Quick Date Presets */}
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs font-semibold text-[#71717A] uppercase tracking-wider mr-1">
             Periode:
@@ -219,7 +209,6 @@ export const ReportsPage: React.FC = () => {
           )}
         </div>
 
-        {/* Date range & Store dropdown */}
         <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 w-full lg:w-auto">
           <div className="flex items-center gap-2 w-full sm:w-auto">
             <Calendar className="w-4 h-4 text-[#71717A] flex-shrink-0" />
@@ -254,9 +243,7 @@ export const ReportsPage: React.FC = () => {
         </div>
       )}
 
-      {/* 4 Financial KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Omzet Kotor */}
         <div className="bg-white p-5 rounded-xl border border-[#E5E7EB]">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-[#71717A] uppercase tracking-wider">
@@ -275,7 +262,7 @@ export const ReportsPage: React.FC = () => {
             ) : (
               <>
                 <p className="text-2xl font-bold text-[#18181B] tabular-nums">
-                  {formatCurrency(data?.gross_sales || 0)}
+                  {formatRupiah(data?.gross_sales || 0)}
                 </p>
                 <p className="text-xs text-[#71717A] mt-1 tabular-nums">
                   Dari {data?.total_orders || 0} transaksi berhasil
@@ -285,7 +272,6 @@ export const ReportsPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Total HPP */}
         <div className="bg-white p-5 rounded-xl border border-[#E5E7EB]">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-[#71717A] uppercase tracking-wider">
@@ -300,7 +286,7 @@ export const ReportsPage: React.FC = () => {
               <Skeleton className="h-7 w-28" />
             ) : (
               <p className="text-2xl font-bold text-[#18181B] tabular-nums">
-                {formatCurrency(data?.total_cogs || 0)}
+                {formatRupiah(data?.total_cogs || 0)}
               </p>
             )}
             <p className="text-xs text-[#71717A] mt-1">
@@ -309,7 +295,6 @@ export const ReportsPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Laba Kotor */}
         <div className="bg-white p-5 rounded-xl border border-[#E5E7EB]">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-[#71717A] uppercase tracking-wider">
@@ -324,7 +309,7 @@ export const ReportsPage: React.FC = () => {
               <Skeleton className="h-7 w-28" />
             ) : (
               <p className={`text-2xl font-bold tabular-nums ${(data?.gross_profit || 0) >= 0 ? 'text-[#18181B]' : 'text-[#B91C1C]'}`}>
-                {formatCurrency(data?.gross_profit || 0)}
+                {formatRupiah(data?.gross_profit || 0)}
               </p>
             )}
             <p className="text-xs text-[#71717A] mt-1">
@@ -333,7 +318,6 @@ export const ReportsPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Margin Laba */}
         <div className="bg-white p-5 rounded-xl border border-[#E5E7EB]">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-[#71717A] uppercase tracking-wider">
@@ -355,7 +339,7 @@ export const ReportsPage: React.FC = () => {
                   {(data?.profit_margin_pct ?? 0).toFixed(1)}%
                 </p>
                 <p className="text-xs text-[#71717A] mt-1 tabular-nums">
-                  Rata-rata: {formatCurrency(data?.averageOrderValue || 0)}/order
+                  Rata-rata: {formatRupiah(data?.averageOrderValue || 0)}/order
                 </p>
               </>
             )}
@@ -363,7 +347,6 @@ export const ReportsPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Operational Analytics Chart (Recharts) */}
       <div className="bg-white p-6 rounded-xl border border-[#E5E7EB]">
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-base font-bold text-[#18181B]">
@@ -403,19 +386,18 @@ export const ReportsPage: React.FC = () => {
                   axisLine={false}
                   tickLine={false}
                   allowDecimals={false}
-                  domain={[0, (dataMax: number) => (dataMax > 0 ? dataMax : 100000)]}
-                  tickFormatter={(v) =>
-                    v === 0
-                      ? 'Rp 0'
-                      : v >= 1_000_000
-                      ? `${(v / 1_000_000).toFixed(1)}jt`
-                      : v >= 1000
-                      ? `${Math.round(v / 1000)}rb`
-                      : String(v)
-                  }
+                  domain={['auto', 'auto']}
+                  tickFormatter={(v) => {
+                    if (v === 0) return 'Rp 0';
+                    const abs = Math.abs(v);
+                    const sign = v < 0 ? '-' : '';
+                    if (abs >= 1_000_000) return `${sign}${(abs / 1_000_000).toFixed(1)}jt`;
+                    if (abs >= 1000) return `${sign}${Math.round(abs / 1000)}rb`;
+                    return String(v);
+                  }}
                 />
                 <Tooltip
-                  formatter={(value) => [formatCurrency(Number(value ?? 0)), 'Nilai']}
+                  formatter={(value) => [formatRupiah(Number(value ?? 0)), 'Nilai']}
                   contentStyle={{
                     borderRadius: '0.75rem',
                     border: '1px solid #E5E7EB',
@@ -437,9 +419,7 @@ export const ReportsPage: React.FC = () => {
         )}
       </div>
 
-      {/* Payment Method Breakdown & Top SKUs */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Payment Breakdown Card */}
         <div className="bg-white p-6 rounded-xl border border-[#E5E7EB] lg:col-span-1">
           <h2 className="text-base font-bold text-[#18181B] mb-4 flex items-center gap-2">
             <CreditCard className="w-5 h-5 text-[#15803D]" />
@@ -477,7 +457,7 @@ export const ReportsPage: React.FC = () => {
                     </div>
                     <div className="text-right">
                       <p className="text-sm font-bold text-[#18181B] tabular-nums">
-                        {formatCurrency(pm.total)}
+                        {formatRupiah(pm.total)}
                       </p>
                       <p className="text-xs text-[#71717A] tabular-nums">
                         {data.gross_sales > 0 ? ((pm.total / data.gross_sales) * 100).toFixed(1) : 0}%
@@ -490,14 +470,12 @@ export const ReportsPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Top Selling SKUs */}
         <div className="bg-white p-6 rounded-xl border border-[#E5E7EB] lg:col-span-2">
           <h2 className="text-base font-bold text-[#18181B] mb-4 flex items-center gap-2">
             <Award className="w-5 h-5 text-[#15803D]" />
             5 Produk Terlaris (Top Selling SKUs)
           </h2>
 
-          {/* Mobile Card List (Top SKUs) */}
           <div className="md:hidden divide-y divide-[#E5E7EB]">
             {loading && !data ? (
               Array.from({ length: 4 }).map((_, idx) => (
@@ -526,7 +504,7 @@ export const ReportsPage: React.FC = () => {
                     </div>
                   </div>
                   <span className="text-sm font-bold text-[#18181B] tabular-nums flex-shrink-0">
-                    {formatCurrency(p.total_revenue)}
+                    {formatRupiah(Number(p.total_revenue || 0))}
                   </span>
                 </div>
               ))
@@ -581,7 +559,7 @@ export const ReportsPage: React.FC = () => {
                         {p.total_quantity}
                       </td>
                       <td className="py-3 px-4 text-right font-bold text-[#18181B] tabular-nums">
-                        {formatCurrency(p.total_revenue)}
+                        {formatRupiah(Number(p.total_revenue || 0))}
                       </td>
                     </tr>
                   ))

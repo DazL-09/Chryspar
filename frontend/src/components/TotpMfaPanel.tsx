@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ShieldCheck, KeyRound, AlertCircle } from 'lucide-react';
 import { MfaSetupData, useAuth } from '../context/AuthContext';
 import { Button } from '@/components/ui/button';
@@ -16,13 +16,14 @@ export const TotpMfaPanel: React.FC<TotpMfaPanelProps> = ({ mfaAlreadyEnabled = 
   const [code, setCode] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const setupInitiatedRef = useRef(false);
 
   useEffect(() => {
-    if (!mfaAlreadyEnabled) {
-      setupTotpMfa()
-        .then(setSetupData)
-        .catch(() => setError('Gagal menyiapkan TOTP MFA. Coba lagi.'));
-    }
+    if (mfaAlreadyEnabled || setupInitiatedRef.current) return;
+    setupInitiatedRef.current = true;
+    setupTotpMfa()
+      .then(setSetupData)
+      .catch(() => setError('Gagal menyiapkan TOTP MFA. Coba lagi.'));
   }, [mfaAlreadyEnabled]);
 
   const handleVerify = async (e: React.FormEvent) => {

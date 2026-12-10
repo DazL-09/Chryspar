@@ -115,6 +115,7 @@ export class MockFirebaseAuthService implements FirebaseAuthService {
       mfaVerified: storedClaims.mfaVerified ?? (Boolean(decoded.mfaVerified) || secondFactor === 'totp'),
       userId: storedClaims.userId ?? decoded.userId,
       signInSecondFactor: secondFactor,
+      authTime: typeof decoded.auth_time === 'number' ? decoded.auth_time : undefined,
     };
   }
 
@@ -159,7 +160,7 @@ export class MockFirebaseAuthService implements FirebaseAuthService {
 
 let activeFirebaseAuthService: FirebaseAuthService | null = null;
 
-export function setFirebaseAuthService(service: FirebaseAuthService): void {
+export function setFirebaseAuthService(service: FirebaseAuthService | null): void {
   activeFirebaseAuthService = service;
 }
 
@@ -181,6 +182,9 @@ export function getFirebaseAuthService(): FirebaseAuthService {
   if (mode !== 'mock' && useProduction) {
     activeFirebaseAuthService = new ProductionFirebaseAuthService();
   } else {
+    if (config.nodeEnv === 'production') {
+      throw new Error('MockFirebaseAuthService cannot be used in production');
+    }
     activeFirebaseAuthService = new MockFirebaseAuthService();
   }
 

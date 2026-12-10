@@ -20,18 +20,6 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
   String _query = '';
 
   Future<void> _openSoloProductModal(AppDatabase db, {LocalProduct? existing}) async {
-    final nameCtrl = TextEditingController(text: existing?.name ?? '');
-    final barcodeCtrl = TextEditingController(text: existing?.barcode ?? '');
-    final categoryCtrl = TextEditingController(text: existing?.categoryName ?? '');
-    final priceCtrl = TextEditingController(
-      text: existing != null ? '${existing.sellingPrice}' : '',
-    );
-    final stockCtrl = TextEditingController(
-      text: existing != null ? '${existing.currentStock}' : '0',
-    );
-    String? imagePath = existing?.imageUrl;
-    String? errorMsg;
-
     await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -39,196 +27,14 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(AppTheme.radiusSheet)),
       ),
-      builder: (sheetCtx) => StatefulBuilder(
-        builder: (sheetCtx, setSheetState) {
-          return Padding(
-            padding: EdgeInsets.fromLTRB(
-              20,
-              20,
-              20,
-              MediaQuery.of(sheetCtx).viewInsets.bottom + 20,
-            ),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    existing == null ? 'Tambah Produk Lokal' : 'Edit Produk',
-                    style: AppTheme.pageTitle,
-                  ),
-                  const SizedBox(height: 12),
-                  if (errorMsg != null) ...[
-                    Text(
-                      errorMsg!,
-                      style: AppTheme.body.copyWith(color: AppTheme.danger),
-                    ),
-                    const SizedBox(height: 8),
-                  ],
-                  TextField(
-                    controller: nameCtrl,
-                    decoration: const InputDecoration(labelText: 'Nama Produk'),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: categoryCtrl,
-                    decoration: const InputDecoration(labelText: 'Kategori (Opsional)'),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: barcodeCtrl,
-                    decoration: const InputDecoration(labelText: 'Barcode (Opsional)'),
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: priceCtrl,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(labelText: 'Harga Jual (Rp)'),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: TextField(
-                          controller: stockCtrl,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(labelText: 'Stok'),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      ProductThumb(size: 56, imageUrl: imagePath),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: () async {
-                            final picked = await ImagePicker().pickImage(
-                              source: ImageSource.gallery,
-                              imageQuality: 80,
-                            );
-                            if (picked != null) {
-                              setSheetState(() => imagePath = picked.path);
-                            }
-                          },
-                          icon: const Icon(Icons.photo_library_outlined, size: 18),
-                          label: Text(imagePath == null ? 'Pilih Foto Produk' : 'Ganti Foto'),
-                        ),
-                      ),
-                      if (imagePath != null)
-                        IconButton(
-                          onPressed: () => setSheetState(() => imagePath = null),
-                          icon: const Icon(Icons.close, color: AppTheme.danger),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  ElevatedButton(
-                    onPressed: () async {
-                      final name = nameCtrl.text.trim();
-                      final price = int.tryParse(priceCtrl.text.trim());
-                      final stock = int.tryParse(stockCtrl.text.trim()) ?? 0;
-                      if (name.isEmpty || price == null || price < 0) {
-                        setSheetState(() => errorMsg = 'Nama produk dan harga valid wajib diisi.');
-                        return;
-                      }
-                      final catName = categoryCtrl.text.trim();
-                      if (catName.isNotEmpty) {
-                        await db.upsertLocalCategory(
-                          id: 'cat-${catName.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-')}',
-                          name: catName,
-                        );
-                      }
-                      await db.upsertLocalProduct(
-                        id: existing?.id ?? const Uuid().v4(),
-                        name: name,
-                        barcode: barcodeCtrl.text,
-                        sellingPrice: price,
-                        categoryName: catName,
-                        currentStock: stock,
-                        imageUrl: imagePath,
-                      );
-                      if (sheetCtx.mounted) Navigator.of(sheetCtx).pop();
-                    },
-                    child: Text(existing == null ? 'Simpan Produk' : 'Simpan Perubahan'),
-                  ),
-                  if (existing != null) ...[
-                    const SizedBox(height: 8),
-                    TextButton(
-                      onPressed: () async {
-                        await db.deactivateLocalProduct(existing.id);
-                        if (sheetCtx.mounted) Navigator.of(sheetCtx).pop();
-                      },
-                      child: Text(
-                        'Hapus Produk',
-                        style: AppTheme.label.copyWith(color: AppTheme.danger),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          );
-        },
-      ),
+      builder: (_) => _SoloProductModal(db: db, existing: existing),
     );
   }
 
   Future<void> _openSoloStockModal(AppDatabase db, LocalProduct product) async {
-    final deltaCtrl = TextEditingController(text: '1');
-    bool isAdd = true;
-
     await showDialog(
       context: context,
-      builder: (dialogCtx) => StatefulBuilder(
-        builder: (dialogCtx, setDialogState) => AlertDialog(
-          title: Text('Sesuaikan Stok · ${product.name}'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('Stok saat ini: ${product.currentStock}', style: AppTheme.meta),
-              const SizedBox(height: 12),
-              SegmentedButton<bool>(
-                segments: const [
-                  ButtonSegment(value: true, label: Text('Tambah (+)')),
-                  ButtonSegment(value: false, label: Text('Kurang (-)')),
-                ],
-                selected: {isAdd},
-                onSelectionChanged: (s) => setDialogState(() => isAdd = s.first),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: deltaCtrl,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Jumlah'),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogCtx).pop(),
-              child: const Text('Batal'),
-            ),
-            ElevatedButton(
-              onPressed: () async {
-                final qty = int.tryParse(deltaCtrl.text.trim()) ?? 0;
-                if (qty > 0) {
-                  await db.adjustLocalStock(
-                    productId: product.id,
-                    delta: isAdd ? qty : -qty,
-                  );
-                }
-                if (dialogCtx.mounted) Navigator.of(dialogCtx).pop();
-              },
-              child: const Text('Simpan'),
-            ),
-          ],
-        ),
-      ),
+      builder: (_) => _SoloStockDialog(db: db, product: product),
     );
   }
 
@@ -387,6 +193,247 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
           ],
         );
       },
+    );
+  }
+}
+
+class _SoloProductModal extends StatefulWidget {
+  const _SoloProductModal({required this.db, this.existing});
+
+  final AppDatabase db;
+  final LocalProduct? existing;
+
+  @override
+  State<_SoloProductModal> createState() => _SoloProductModalState();
+}
+
+class _SoloProductModalState extends State<_SoloProductModal> {
+  late final TextEditingController _nameCtrl = TextEditingController(text: widget.existing?.name ?? '');
+  late final TextEditingController _barcodeCtrl = TextEditingController(text: widget.existing?.barcode ?? '');
+  late final TextEditingController _categoryCtrl = TextEditingController(text: widget.existing?.categoryName ?? '');
+  late final TextEditingController _priceCtrl = TextEditingController(
+    text: widget.existing != null ? '${widget.existing!.sellingPrice}' : '',
+  );
+  late final TextEditingController _stockCtrl = TextEditingController(
+    text: widget.existing != null ? '${widget.existing!.currentStock}' : '0',
+  );
+  late String? _imagePath = widget.existing?.imageUrl;
+  String? _errorMsg;
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _barcodeCtrl.dispose();
+    _categoryCtrl.dispose();
+    _priceCtrl.dispose();
+    _stockCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final existing = widget.existing;
+    final db = widget.db;
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        20,
+        20,
+        20,
+        MediaQuery.of(context).viewInsets.bottom + 20,
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              existing == null ? 'Tambah Produk Lokal' : 'Edit Produk',
+              style: AppTheme.pageTitle,
+            ),
+            const SizedBox(height: 12),
+            if (_errorMsg != null) ...[
+              Text(
+                _errorMsg!,
+                style: AppTheme.body.copyWith(color: AppTheme.danger),
+              ),
+              const SizedBox(height: 8),
+            ],
+            TextField(
+              controller: _nameCtrl,
+              decoration: const InputDecoration(labelText: 'Nama Produk'),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _categoryCtrl,
+              decoration: const InputDecoration(labelText: 'Kategori (Opsional)'),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _barcodeCtrl,
+              decoration: const InputDecoration(labelText: 'Barcode (Opsional)'),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _priceCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: 'Harga Jual (Rp)'),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextField(
+                    controller: _stockCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: 'Stok'),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                ProductThumb(size: 56, imageUrl: _imagePath),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () async {
+                      final picked = await ImagePicker().pickImage(
+                        source: ImageSource.gallery,
+                        imageQuality: 80,
+                      );
+                      if (picked != null && mounted) {
+                        setState(() => _imagePath = picked.path);
+                      }
+                    },
+                    icon: const Icon(Icons.photo_library_outlined, size: 18),
+                    label: Text(_imagePath == null ? 'Pilih Foto Produk' : 'Ganti Foto'),
+                  ),
+                ),
+                if (_imagePath != null)
+                  IconButton(
+                    onPressed: () => setState(() => _imagePath = null),
+                    icon: const Icon(Icons.close, color: AppTheme.danger),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            ElevatedButton(
+              onPressed: () async {
+                final name = _nameCtrl.text.trim();
+                final price = int.tryParse(_priceCtrl.text.trim());
+                final stock = int.tryParse(_stockCtrl.text.trim()) ?? 0;
+                if (name.isEmpty || price == null || price < 0) {
+                  setState(() => _errorMsg = 'Nama produk dan harga valid wajib diisi.');
+                  return;
+                }
+                final catName = _categoryCtrl.text.trim();
+                if (catName.isNotEmpty) {
+                  await db.upsertLocalCategory(
+                    id: 'cat-${catName.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-')}',
+                    name: catName,
+                  );
+                }
+                await db.upsertLocalProduct(
+                  id: existing?.id ?? const Uuid().v4(),
+                  name: name,
+                  barcode: _barcodeCtrl.text,
+                  sellingPrice: price,
+                  categoryName: catName,
+                  currentStock: stock,
+                  imageUrl: _imagePath,
+                );
+                if (context.mounted) Navigator.of(context).pop();
+              },
+              child: Text(existing == null ? 'Simpan Produk' : 'Simpan Perubahan'),
+            ),
+            if (existing != null) ...[
+              const SizedBox(height: 8),
+              TextButton(
+                onPressed: () async {
+                  await db.deactivateLocalProduct(existing.id);
+                  if (context.mounted) Navigator.of(context).pop();
+                },
+                child: Text(
+                  'Hapus Produk',
+                  style: AppTheme.label.copyWith(color: AppTheme.danger),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SoloStockDialog extends StatefulWidget {
+  const _SoloStockDialog({required this.db, required this.product});
+
+  final AppDatabase db;
+  final LocalProduct product;
+
+  @override
+  State<_SoloStockDialog> createState() => _SoloStockDialogState();
+}
+
+class _SoloStockDialogState extends State<_SoloStockDialog> {
+  final TextEditingController _deltaCtrl = TextEditingController(text: '1');
+  bool _isAdd = true;
+
+  @override
+  void dispose() {
+    _deltaCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text('Sesuaikan Stok · ${widget.product.name}'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text('Stok saat ini: ${widget.product.currentStock}', style: AppTheme.meta),
+          const SizedBox(height: 12),
+          SegmentedButton<bool>(
+            segments: const [
+              ButtonSegment(value: true, label: Text('Tambah (+)')),
+              ButtonSegment(value: false, label: Text('Kurang (-)')),
+            ],
+            selected: {_isAdd},
+            onSelectionChanged: (s) => setState(() => _isAdd = s.first),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _deltaCtrl,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(labelText: 'Jumlah'),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Batal'),
+        ),
+        ElevatedButton(
+          onPressed: () async {
+            final qty = int.tryParse(_deltaCtrl.text.trim()) ?? 0;
+            if (qty > 0) {
+              await widget.db.adjustLocalStock(
+                productId: widget.product.id,
+                delta: _isAdd ? qty : -qty,
+              );
+            }
+            if (context.mounted) Navigator.of(context).pop();
+          },
+          child: const Text('Simpan'),
+        ),
+      ],
     );
   }
 }

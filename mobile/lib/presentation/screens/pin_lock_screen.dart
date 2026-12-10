@@ -32,11 +32,15 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
   @override
   void initState() {
     super.initState();
-    _loadCashiers();
-    _checkLockoutStatus();
+    _initLockScreen();
     if (ref.read(terminalIdentityProvider).isTeam) {
       _refreshTeamStaff(silent: true);
     }
+  }
+
+  Future<void> _initLockScreen() async {
+    await _loadCashiers();
+    await _checkLockoutStatus();
   }
 
   Future<void> _loadCashiers() async {
@@ -59,8 +63,11 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
 
   Future<void> _checkLockoutStatus() async {
     final security = ref.read(pinSecurityProvider);
-    final banned = await security.isBanned();
+    final cashierId = _selectedCashierId;
+    final banned = await security.isBanned(cashierId: cashierId);
+    if (!mounted) return;
     if (banned) {
+      _lockoutTimer?.cancel();
       setState(() {
         _isBanned = true;
         _isLockedOut = true;
@@ -70,9 +77,11 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
       return;
     }
 
-    final locked = await security.isLockedOut();
+    final locked = await security.isLockedOut(cashierId: cashierId);
+    if (!mounted) return;
     if (locked) {
-      final rem = await security.getRemainingLockout();
+      final rem = await security.getRemainingLockout(cashierId: cashierId);
+      if (!mounted) return;
       setState(() {
         _isBanned = false;
         _isLockedOut = true;
@@ -81,6 +90,7 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
       });
       _startLockoutCountdown();
     } else {
+      _lockoutTimer?.cancel();
       setState(() {
         _isBanned = false;
         _isLockedOut = false;
@@ -92,6 +102,10 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
   void _startLockoutCountdown() {
     _lockoutTimer?.cancel();
     _lockoutTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
       if (_remainingLockout.inSeconds <= 1) {
         timer.cancel();
         _checkLockoutStatus();
@@ -154,6 +168,7 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
 
     if (matchedCashier != null) {
       final deviceToken = await security.getDeviceToken();
+      if (!mounted) return;
 
       ref.read(cashierProvider.notifier).setLoggedInCashier(
             id: matchedCashier['id'],
@@ -165,15 +180,15 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
             token: deviceToken,
           );
 
-      if (mounted) {
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute(builder: (_) => const PosShell()),
-        );
-      }
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(builder: (_) => const PosShell()),
+      );
     } else {
       await _checkLockoutStatus();
+      if (!mounted) return;
       if (!_isLockedOut) {
-        final failed = await security.getFailedAttempts();
+        final failed = await security.getFailedAttempts(cashierId: _selectedCashierId);
+        if (!mounted) return;
         final remaining = PinSecurityService.maxFailedAttempts - failed;
         setState(() {
           _enteredPin = '';
@@ -195,7 +210,7 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
         '$serverUrl${ApiConstants.userById(targetId)}',
         data: {'unlock': true},
       );
-      await security.resetFailedAttempts();
+      await security.resetFailedAttempts(cashierId: targetId);
       await _checkLockoutStatus();
       if (mounted) {
         setState(() {
@@ -272,12 +287,17 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
           };
         }).toList();
         await security.saveCashiers(cashiers);
-        if (await security.isBanned() &&
-            cashiers.any((c) => c['is_banned'] != true && (c['failed_attempts'] ?? 0) == 0)) {
-          await security.resetFailedAttempts();
-          await _checkLockoutStatus();
+        for (final c in cashiers) {
+          final id = c['id'] as String?;
+          if (id == null) continue;
+          if (await security.isBanned(cashierId: id) &&
+              c['is_banned'] != true &&
+              (c['failed_attempts'] ?? 0) == 0) {
+            await security.resetFailedAttempts(cashierId: id);
+          }
         }
         await _loadCashiers();
+        await _checkLockoutStatus();
         return true;
       }
       return false;
@@ -417,13 +437,14 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
                       children: _cashiers.map((c) {
                         final selected = c['id'] == _selectedCashierId;
                         return GestureDetector(
-                          onTap: _isLockedOut
-                              ? null
-                              : () => setState(() {
-                                    _selectedCashierId = c['id'] as String?;
-                                    _enteredPin = '';
-                                    _errorMessage = null;
-                                  }),
+                          onTap: () {
+                            setState(() {
+                              _selectedCashierId = c['id'] as String?;
+                              _enteredPin = '';
+                              _errorMessage = null;
+                            });
+                            _checkLockoutStatus();
+                          },
                           child: Container(
                             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                             decoration: BoxDecoration(

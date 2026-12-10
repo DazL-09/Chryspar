@@ -102,11 +102,11 @@ export async function applyMovingAverageRestock(
   client?: PoolClient
 ): Promise<{ newStock: number; newAvgCost: number }> {
   const db = client || pool;
+  await db.query('SELECT id FROM products WHERE id = $1 FOR UPDATE', [params.productId]);
   const rawStock = await getCurrentStock(params.productId, params.storeId, client);
   const currentStock = Math.max(0, rawStock);
   const prevAvgCost = await getMovingAverageCost(params.productId, params.storeId, client);
 
-  // Moving average formula: (currentStock * prevAvgCost + qty * cost) / (currentStock + qty)
   const newTotalForAvg = currentStock + params.quantity;
   const newAvgCost =
     newTotalForAvg > 0
@@ -152,6 +152,7 @@ export async function recordStockAdjustment(
   client?: PoolClient
 ): Promise<{ oldStock: number; newStock: number; delta: number }> {
   const db = client || pool;
+  await db.query('SELECT id FROM products WHERE id = $1 FOR UPDATE', [params.productId]);
   const currentStock = await getCurrentStock(params.productId, params.storeId, client);
   const targetStock =
     params.actualQuantity !== undefined
@@ -176,7 +177,6 @@ export async function recordStockAdjustment(
     );
   }
 
-  // Audit log for STOCK_ADJUSTMENT (Spec plan_antigravity.md:38)
   await recordAuditLog(
     {
       companyId: params.companyId,

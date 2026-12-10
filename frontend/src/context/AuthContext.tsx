@@ -68,7 +68,6 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 const ACTIVE_STORE_STORAGE_KEY = 'chryspar_active_store_id';
 
 function clearLocalSession() {
-  localStorage.removeItem('chryspar_token');
   localStorage.removeItem('chryspar_refresh_token');
   localStorage.removeItem('chryspar_user');
   localStorage.removeItem(ACTIVE_STORE_STORAGE_KEY);
@@ -83,7 +82,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [company, setCompany] = useState<Company | null>(null);
   const [store, setStore] = useState<Store | null>(null);
   const [stores, setStores] = useState<Store[]>([]);
-  const [token, setToken] = useState<string | null>(localStorage.getItem('chryspar_token'));
+  const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [needsOnboarding, setNeedsOnboarding] = useState<boolean>(false);
   const [mfaRequired, setMfaRequired] = useState<boolean>(false);
@@ -94,18 +93,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     const run = async (): Promise<{ mfaRequired: boolean; needsOnboarding: boolean }> => {
-      const savedToken = localStorage.getItem('chryspar_token');
-      if (!savedToken && !auth.currentUser) {
+      if (!auth.currentUser) {
+        setToken(null);
         setIsLoading(false);
         return { mfaRequired: false, needsOnboarding: false };
       }
 
       try {
-        if (auth.currentUser) {
-          const freshToken = await auth.currentUser.getIdToken(false);
-          localStorage.setItem('chryspar_token', freshToken);
-          setToken(freshToken);
-        }
+        const freshToken = await auth.currentUser.getIdToken(false);
+        setToken(freshToken);
 
         const response = await api.get('/auth/me');
         if (response.data.success) {
@@ -164,7 +160,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   useEffect(() => {
     if (!isFirebaseConfigured) {
-      refreshProfile();
+      setIsLoading(false);
       return;
     }
 
@@ -174,7 +170,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
       if (fbUser) {
         const idToken = await fbUser.getIdToken();
-        localStorage.setItem('chryspar_token', idToken);
         setToken(idToken);
         await refreshProfile();
       } else {
@@ -191,7 +186,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     newStore: Store,
     newRefreshToken?: string
   ) => {
-    localStorage.setItem('chryspar_token', newToken);
     if (newRefreshToken) {
       localStorage.setItem('chryspar_refresh_token', newRefreshToken);
     }
@@ -221,33 +215,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     email: string,
     password: string
   ): Promise<{ mfaRequired: boolean; needsOnboarding: boolean }> => {
-    if (isFirebaseConfigured) {
-      authActionInFlightRef.current = true;
-      try {
-        const cred = await signInWithEmailAndPassword(auth, email, password);
-        const idToken = await cred.user.getIdToken(true);
-        localStorage.setItem('chryspar_token', idToken);
-        setToken(idToken);
-        return await refreshProfile();
-      } finally {
-        authActionInFlightRef.current = false;
-      }
+    if (!isFirebaseConfigured) {
+      throw new Error('Firebase authentication is not configured.');
     }
-
-    const response = await api.post('/auth/login', { email, password });
-    const { token: accessToken, refreshToken, user: u, company: c, store: s, mfa_verified } = response.data.data;
-    login(accessToken, u, c, s, refreshToken);
-    const requiresMfa = (u.role === 'OWNER' || u.role === 'MANAGER') && !mfa_verified;
-    setMfaRequired(requiresMfa);
-    return { mfaRequired: requiresMfa, needsOnboarding: false };
+    authActionInFlightRef.current = true;
+    try {
+      const cred = await signInWithEmailAndPassword(auth, email, password);
+      const idToken = await cred.user.getIdToken(true);
+      setToken(idToken);
+      return await refreshProfile();
+    } finally {
+      authActionInFlightRef.current = false;
+    }
   };
 
   const loginWithGoogle = async (): Promise<{ mfaRequired: boolean; needsOnboarding: boolean }> => {
+    if (!isFirebaseConfigured) {
+      throw new Error('Firebase authentication is not configured.');
+    }
     authActionInFlightRef.current = true;
     try {
       const cred = await signInWithPopup(auth, googleProvider);
       const idToken = await cred.user.getIdToken(true);
-      localStorage.setItem('chryspar_token', idToken);
       setToken(idToken);
       return await refreshProfile();
     } finally {
@@ -262,30 +251,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     email: string;
     password: string;
   }): Promise<{ mfaRequired: boolean }> => {
-    if (isFirebaseConfigured) {
-      authActionInFlightRef.current = true;
-      try {
-        const cred = await createUserWithEmailAndPassword(auth, input.email, input.password);
-        await updateProfile(cred.user, { displayName: input.name });
-        const idToken = await cred.user.getIdToken();
-        localStorage.setItem('chryspar_token', idToken);
-        setToken(idToken);
-        await completeOnboarding({
-          company_name: input.company_name,
-          store_name: input.store_name,
-          name: input.name,
-        });
-        return { mfaRequired: true };
-      } finally {
-        authActionInFlightRef.current = false;
-      }
+    if (!isFirebaseConfigured) {
+      throw new Error('Firebase authentication is not configured.');
     }
-
-    const response = await api.post('/auth/register-owner', input);
-    const { token: accessToken, refreshToken, user: u, company: c, store: s } = response.data.data;
-    login(accessToken, u, c, s, refreshToken);
-    setMfaRequired(true);
-    return { mfaRequired: true };
+    authActionInFlightRef.current = true;
+    try {
+      const cred = await createUserWithEmailAndPassword(auth, input.email, input.password);
+      await updateProfile(cred.user, { displayName: input.name });
+      const idToken = await cred.user.getIdToken();
+      setToken(idToken);
+      await completeOnboarding({
+        company_name: input.company_name,
+        store_name: input.store_name,
+        name: input.name,
+      });
+      return { mfaRequired: true };
+    } finally {
+      authActionInFlightRef.current = false;
+    }
   };
 
   const completeOnboarding = async (input: {
@@ -296,7 +279,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     await api.post('/auth/onboard', input);
     if (auth.currentUser) {
       const freshToken = await auth.currentUser.getIdToken(true);
-      localStorage.setItem('chryspar_token', freshToken);
       setToken(freshToken);
     }
     await refreshProfile();
@@ -311,7 +293,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     await api.post('/auth/mfa/verify', { code });
     if (auth.currentUser) {
       const freshToken = await auth.currentUser.getIdToken(true);
-      localStorage.setItem('chryspar_token', freshToken);
       setToken(freshToken);
     }
     setMfaRequired(false);

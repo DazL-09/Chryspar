@@ -97,6 +97,26 @@ class AppDatabase extends _$AppDatabase {
     return (delete(syncOutbox)..where((tbl) => tbl.recordId.equals(recordId))).go();
   }
 
+  Future<int> removeOutboxRecordsByIds(List<int> ids) {
+    if (ids.isEmpty) return Future.value(0);
+    return (delete(syncOutbox)..where((tbl) => tbl.id.isIn(ids))).go();
+  }
+
+  Future<void> markOutboxRecordsRejected(List<int> ids) async {
+    if (ids.isEmpty) return;
+    await transaction(() async {
+      final rows = await (select(syncOutbox)..where((tbl) => tbl.id.isIn(ids))).get();
+      for (final row in rows) {
+        await (update(syncOutbox)..where((tbl) => tbl.id.equals(row.id))).write(
+          SyncOutboxCompanion(
+            status: const Value('REJECTED'),
+            retryCount: Value(row.retryCount + 1),
+          ),
+        );
+      }
+    });
+  }
+
   Future<void> markOrderSynced(String orderId) {
     return (update(localOrders)..where((tbl) => tbl.id.equals(orderId)))
         .write(const LocalOrdersCompanion(isSynced: Value(true)));

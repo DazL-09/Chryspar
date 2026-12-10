@@ -27,19 +27,26 @@ class AuthInterceptor extends Interceptor {
     RequestOptions options,
     RequestInterceptorHandler handler,
   ) async {
-    String? token;
-    final user = _auth?.currentUser;
-    if (user != null) {
-      token = await user.getIdToken(false);
-      if (token != null) {
-        await pinSecurityService.saveDeviceToken(token);
-      }
-    } else {
-      token = await pinSecurityService.getDeviceToken();
-    }
+    final existingAuth = options.headers['Authorization']?.toString().trim();
+    final hasExplicitAuth = options.headers.containsKey('Authorization') &&
+        existingAuth != null &&
+        existingAuth.isNotEmpty;
 
-    if (token != null && token.isNotEmpty) {
-      options.headers['Authorization'] = 'Bearer $token';
+    if (!hasExplicitAuth) {
+      String? token;
+      final user = _auth?.currentUser;
+      if (user != null) {
+        token = await user.getIdToken(false);
+        if (token != null) {
+          await pinSecurityService.saveDeviceToken(token);
+        }
+      } else {
+        token = await pinSecurityService.getDeviceToken();
+      }
+
+      if (token != null && token.isNotEmpty) {
+        options.headers['Authorization'] = 'Bearer $token';
+      }
     }
     final deviceFingerprint = await pinSecurityService.getOrCreateDeviceFingerprint();
     options.headers['X-Device-Fingerprint'] = deviceFingerprint;
@@ -68,7 +75,6 @@ class AuthInterceptor extends Interceptor {
           return;
         }
       } catch (_) {
-        // Fall through to standard error handling
       }
     }
 

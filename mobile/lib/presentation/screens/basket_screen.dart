@@ -38,30 +38,9 @@ class _BasketScreenState extends ConsumerState<BasketScreen> {
   }
 
   Future<void> _editCustomerName() async {
-    final ctrl = TextEditingController(text: _customerName ?? '');
     final result = await showDialog<String>(
       context: context,
-      builder: (dialogCtx) => AlertDialog(
-        title: const Text('Nama Pelanggan'),
-        content: TextField(
-          controller: ctrl,
-          autofocus: true,
-          decoration: const InputDecoration(
-            labelText: 'Nama Pelanggan (Opsional)',
-            hintText: 'Contoh: Budi / Meja 4',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogCtx).pop(),
-            child: const Text('Batal'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(dialogCtx).pop(ctrl.text.trim()),
-            child: const Text('Simpan'),
-          ),
-        ],
-      ),
+      builder: (_) => _CustomerNameDialog(initialName: _customerName ?? ''),
     );
     if (result != null && mounted) {
       setState(() => _customerName = result.isEmpty ? null : result);
@@ -319,6 +298,50 @@ class _SheetRow extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _CustomerNameDialog extends StatefulWidget {
+  const _CustomerNameDialog({required this.initialName});
+
+  final String initialName;
+
+  @override
+  State<_CustomerNameDialog> createState() => _CustomerNameDialogState();
+}
+
+class _CustomerNameDialogState extends State<_CustomerNameDialog> {
+  late final TextEditingController _ctrl = TextEditingController(text: widget.initialName);
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Nama Pelanggan'),
+      content: TextField(
+        controller: _ctrl,
+        autofocus: true,
+        decoration: const InputDecoration(
+          labelText: 'Nama Pelanggan (Opsional)',
+          hintText: 'Contoh: Budi / Meja 4',
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Batal'),
+        ),
+        ElevatedButton(
+          onPressed: () => Navigator.of(context).pop(_ctrl.text.trim()),
+          child: const Text('Simpan'),
+        ),
+      ],
     );
   }
 }

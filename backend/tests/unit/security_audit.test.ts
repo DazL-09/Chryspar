@@ -179,6 +179,116 @@ test('Ticket #56: buildOrderFilterClause builds parameterized SQL filters consis
   assert.deepEqual(params, ['comp-1', 'store-1', '2026-12-01T00:00:00+07:00', '2026-12-09T23:59:59+07:00']);
 });
 
+test('Issue #63: getFirebaseAuthService throws in production when mock or non-production mode is configured', async () => {
+  const { config } = await import('../../src/config/env.ts');
+  const { getFirebaseAuthService, setFirebaseAuthService } = await import('../../src/services/firebaseAuthService.ts');
+
+  const prevNodeEnv = config.nodeEnv;
+  const prevMode = config.firebaseAuthMode;
+  const prevSaJson = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+  const prevGac = process.env.GOOGLE_APPLICATION_CREDENTIALS;
+
+  try {
+    setFirebaseAuthService(null);
+    config.nodeEnv = 'production';
+    config.firebaseAuthMode = 'mock';
+    assert.throws(() => getFirebaseAuthService(), /production/i);
+
+    setFirebaseAuthService(null);
+    config.firebaseAuthMode = 'auto';
+    delete process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+    delete process.env.GOOGLE_APPLICATION_CREDENTIALS;
+    assert.throws(() => getFirebaseAuthService(), /production/i);
+  } finally {
+    setFirebaseAuthService(null);
+    config.nodeEnv = prevNodeEnv;
+    config.firebaseAuthMode = prevMode;
+    if (prevSaJson !== undefined) process.env.FIREBASE_SERVICE_ACCOUNT_JSON = prevSaJson;
+    if (prevGac !== undefined) process.env.GOOGLE_APPLICATION_CREDENTIALS = prevGac;
+  }
+});
+
+test('Issue #63: MockFirebaseAuthService.verifyIdToken returns authTime from numeric auth_time claim', async () => {
+  const jwt = (await import('jsonwebtoken')).default;
+  const { config } = await import('../../src/config/env.ts');
+  const { MockFirebaseAuthService } = await import('../../src/services/firebaseAuthService.ts');
+
+  const svc = new MockFirebaseAuthService();
+  const withAuthTime = jwt.sign({ uid: 'u-1', auth_time: 1733788800 }, config.jwtSecret);
+  const withoutAuthTime = jwt.sign({ uid: 'u-2', auth_time: 'not-a-number' }, config.jwtSecret);
+
+  const verified1 = await svc.verifyIdToken(withAuthTime);
+  assert.equal(verified1.authTime, 1733788800);
+
+  const verified2 = await svc.verifyIdToken(withoutAuthTime);
+  assert.equal(verified2.authTime, undefined);
+});
+
+test('Issue #63: shiftRoutes enforces requireMfa on read routes and requireRole on reconcile', async () => {
+  const shiftRoutesModule = await import('../../src/routes/shiftRoutes.ts');
+  const router = shiftRoutesModule.default as any;
+
+  const getListLayer = router.stack.find((l: any) => l.route?.path === '/' && l.route?.methods?.get);
+  assert.ok(getListLayer, 'GET / route must exist on shiftRoutes');
+  const getListHandlers = getListLayer.route.stack.map((s: any) => s.handle?.name);
+  assert.ok(getListHandlers.includes('requireMfa'), `Expected requireMfa on GET /shifts, got ${getListHandlers.join(', ')}`);
+
+  const getByIdLayer = router.stack.find((l: any) => l.route?.path === '/:id' && l.route?.methods?.get);
+  assert.ok(getByIdLayer, 'GET /:id route must exist on shiftRoutes');
+  const getByIdHandlers = getByIdLayer.route.stack.map((s: any) => s.handle?.name);
+  assert.ok(getByIdHandlers.includes('requireMfa'), `Expected requireMfa on GET /shifts/:id, got ${getByIdHandlers.join(', ')}`);
+
+  const reconcileLayer = router.stack.find((l: any) => l.route?.path === '/:id/reconcile' && l.route?.methods?.post);
+  assert.ok(reconcileLayer, 'POST /:id/reconcile route must exist on shiftRoutes');
+  const reconcileHandlers = reconcileLayer.route.stack.map((s: any) => s.handle?.name);
+  assert.ok(reconcileHandlers.includes('requireMfa'), `Expected requireMfa on POST /shifts/:id/reconcile, got ${reconcileHandlers.join(', ')}`);
+  assert.ok(reconcileHandlers.some((n: string) => n !== 'requireMfa' && n !== 'reconcileShiftEndpoint'), 'Expected requireRole middleware on POST /shifts/:id/reconcile');
+});
+
+test('Issue #63: inventoryService locks product row with FOR UPDATE before restock and adjustment', async () => {
+  const { applyMovingAverageRestock, recordStockAdjustment } = await import('../../src/services/inventoryService.ts');
+
+  const restockQueries: string[] = [];
+  const fakeClient1 = {
+    async query(sql: string) {
+      restockQueries.push(sql);
+      if (sql.includes('AS stock')) return { rows: [{ stock: '10' }] };
+      if (sql.includes('FROM product_store_costs')) return { rows: [{ average_cost: '5000' }] };
+      if (sql.includes('INSERT INTO inventory_ledger')) return { rows: [{ id: 'ledger-1' }] };
+      return { rows: [] };
+    },
+  } as any;
+
+  await applyMovingAverageRestock(
+    { companyId: 'c1', storeId: 's1', productId: 'p1', quantity: 5, unitCost: 6000 },
+    fakeClient1
+  );
+  assert.ok(
+    restockQueries[0]?.includes('FROM products') && restockQueries[0]?.includes('FOR UPDATE'),
+    `Expected first query in applyMovingAverageRestock to lock products row, got: ${restockQueries[0]}`
+  );
+
+  const adjustQueries: string[] = [];
+  const fakeClient2 = {
+    async query(sql: string) {
+      adjustQueries.push(sql);
+      if (sql.includes('AS stock')) return { rows: [{ stock: '10' }] };
+      if (sql.includes('FROM product_store_costs')) return { rows: [{ average_cost: '5000' }] };
+      if (sql.includes('INSERT INTO inventory_ledger')) return { rows: [{ id: 'ledger-1' }] };
+      return { rows: [] };
+    },
+  } as any;
+
+  await recordStockAdjustment(
+    { companyId: 'c1', storeId: 's1', productId: 'p1', actualQuantity: 8, userId: 'u1' },
+    fakeClient2
+  );
+  assert.ok(
+    adjustQueries[0]?.includes('FROM products') && adjustQueries[0]?.includes('FOR UPDATE'),
+    `Expected first query in recordStockAdjustment to lock products row, got: ${adjustQueries[0]}`
+  );
+});
+
 
 
 

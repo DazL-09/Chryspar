@@ -64,7 +64,7 @@ void main() {
     // =========================================================================
     // Gate 2: T-MOB-02 - Cashier PIN 6-Digit & Lockout Enforcement (ADR-008)
     // =========================================================================
-    test('[T-MOB-02] Validates Cashier PIN Offline Verification & 5-Attempt Lockout', () async {
+    test('[T-MOB-02] Validates Cashier PIN Offline Verification & 3-Attempt Lockout', () async {
       final testStorage = <String, String>{};
       final securityService = PinSecurityService(inMemory: testStorage);
 
@@ -87,17 +87,18 @@ void main() {
       expect(match, isNotNull);
       expect(match!['name'], 'Siti Rahma');
 
-      // 2. 4 wrong attempts -> Not yet locked out
-      for (int i = 0; i < 4; i++) {
+      for (int i = 0; i < PinSecurityService.maxFailedAttempts - 1; i++) {
         final wrong = await securityService.verifyPinOffline('999999');
         expect(wrong, isNull);
         expect(await securityService.isLockedOut(), isFalse);
       }
-      expect(await securityService.getFailedAttempts(), 4);
+      expect(
+        await securityService.getFailedAttempts(),
+        PinSecurityService.maxFailedAttempts - 1,
+      );
 
-      // 3. 5th wrong attempt -> Triggers lockout
-      final fifthWrong = await securityService.verifyPinOffline('999999');
-      expect(fifthWrong, isNull);
+      final lockoutWrong = await securityService.verifyPinOffline('999999');
+      expect(lockoutWrong, isNull);
       expect(await securityService.isLockedOut(), isTrue);
 
       // 4. Attempt while locked out is rejected immediately (15-minute cooldown)

@@ -1,0 +1,325 @@
+import 'dart:convert';
+import 'dart:typed_data';
+import 'package:chryspar_mobile/core/network/auth_interceptor.dart';
+import 'package:chryspar_mobile/core/security/pin_security_service.dart';
+import 'package:chryspar_mobile/data/local/database.dart';
+import 'package:chryspar_mobile/data/repositories/sync_repository.dart';
+import 'package:dio/dio.dart';
+import 'package:drift/native.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+class FakeHttpClientAdapter implements HttpClientAdapter {
+  final ResponseBody Function(RequestOptions options) handler;
+
+  FakeHttpClientAdapter(this.handler);
+
+  @override
+  void close({bool force = false}) {}
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    return handler(options);
+  }
+}
+
+class FakeFirebaseUser implements User {
+  final String tokenToReturn;
+  int getIdTokenCalls = 0;
+
+  FakeFirebaseUser(this.tokenToReturn);
+
+  @override
+  Future<String?> getIdToken([bool forceRefresh = false]) async {
+    getIdTokenCalls++;
+    return tokenToReturn;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class FakeFirebaseAuth implements FirebaseAuth {
+  final User? _user;
+
+  FakeFirebaseAuth(this._user);
+
+  @override
+  User? get currentUser => _user;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class SpyPinSecurityService extends PinSecurityService {
+  int saveDeviceTokenCalls = 0;
+
+  SpyPinSecurityService({super.inMemory});
+
+  @override
+  Future<void> saveDeviceToken(String token) async {
+    saveDeviceTokenCalls++;
+    await super.saveDeviceToken(token);
+  }
+}
+
+void main() {
+  test('syncChunk deletes synced OPEN shift by outbox id and preserves pending CLOSED shift with same recordId', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    final dio = Dio();
+    dio.httpClientAdapter = FakeHttpClientAdapter((options) {
+      return ResponseBody.fromString(
+        jsonEncode({
+          'success': true,
+          'processed': 1,
+          'accepted': ['shift-1'],
+          'duplicate': [],
+          'rejected': [],
+        }),
+        200,
+        headers: {
+          Headers.contentTypeHeader: [Headers.jsonContentType],
+        },
+      );
+    });
+
+    final repo = SyncRepository(database: db, client: dio, baseUrl: 'https://example.test');
+    final openedAt = DateTime(2026, 12, 10, 8, 0, 0);
+
+    await repo.saveAndEnqueueShift(
+      shiftId: 'shift-1',
+      storeId: 'store-1',
+      userId: 'user-1',
+      cashierName: 'Kasir A',
+      startCash: BigInt.from(100000),
+      status: 'OPEN',
+      openedAt: openedAt,
+    );
+
+    final pendingBeforeClose = await db.getPendingOutbox();
+    expect(pendingBeforeClose.length, 1);
+
+    await repo.saveAndEnqueueShift(
+      shiftId: 'shift-1',
+      storeId: 'store-1',
+      userId: 'user-1',
+      cashierName: 'Kasir A',
+      startCash: BigInt.from(100000),
+      actualCash: BigInt.from(250000),
+      status: 'CLOSED',
+      openedAt: openedAt,
+      closedAt: DateTime(2026, 12, 10, 17, 0, 0),
+    );
+
+    final allPending = await db.getPendingOutbox();
+    expect(allPending.length, 2);
+
+    final openChunk = [allPending.first];
+    final result = await repo.syncChunk(chunk: openChunk, token: 'test-token');
+
+    expect(result.success, isTrue);
+    expect(result.accepted, ['shift-1']);
+
+    final remainingPending = await db.getPendingOutbox();
+    expect(remainingPending.length, 1);
+    expect(remainingPending.first.id, allPending.last.id);
+    expect(remainingPending.first.recordId, 'shift-1');
+    final decodedRemaining = jsonDecode(remainingPending.first.payloadJson) as Map<String, dynamic>;
+    expect(decodedRemaining['status'], 'CLOSED');
+
+    await db.close();
+  });
+
+  test('syncChunk marks rejected records as REJECTED with incremented retryCount and excludes them from getPendingOutbox', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    final dio = Dio();
+    dio.httpClientAdapter = FakeHttpClientAdapter((options) {
+      return ResponseBody.fromString(
+        jsonEncode({
+          'success': true,
+          'processed': 0,
+          'accepted': [],
+          'duplicate': [],
+          'rejected': [
+            {'id': 'order-bad', 'reason': 'Invalid product_id'},
+          ],
+        }),
+        200,
+        headers: {
+          Headers.contentTypeHeader: [Headers.jsonContentType],
+        },
+      );
+    });
+
+    final repo = SyncRepository(database: db, client: dio, baseUrl: 'https://example.test');
+    await repo.saveAndEnqueueOrder(
+      orderId: 'order-bad',
+      shiftId: 'shift-1',
+      invoiceNumber: 'INV/001',
+      totalAmount: BigInt.from(15000),
+      paymentMethod: 'CASH',
+      paymentAmount: BigInt.from(20000),
+      changeAmount: BigInt.from(5000),
+      createdAt: DateTime(2026, 12, 10, 9, 30, 0),
+      items: [
+        {
+          'id': 'item-1',
+          'product_id': 'prod-missing',
+          'product_name': 'Kopi',
+          'quantity': 1,
+          'unit_price': 15000,
+          'subtotal': 15000,
+        },
+      ],
+    );
+
+    final pendingBefore = await db.getPendingOutbox();
+    expect(pendingBefore.length, 1);
+
+    final result = await repo.syncChunk(chunk: pendingBefore, token: 'test-token');
+    expect(result.success, isTrue);
+    expect(result.rejected.length, 1);
+
+    final pendingAfter = await db.getPendingOutbox();
+    expect(pendingAfter, isEmpty);
+
+    final allRows = await db.select(db.syncOutbox).get();
+    expect(allRows.length, 1);
+    expect(allRows.first.status, 'REJECTED');
+    expect(allRows.first.retryCount, 1);
+
+    await db.close();
+  });
+
+  test('saveAndEnqueueShift and saveAndEnqueueOrder serialize timestamps in UTC', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    final repo = SyncRepository(database: db, client: Dio(), baseUrl: 'https://example.test');
+
+    final localOpened = DateTime(2026, 12, 10, 10, 0, 0);
+    final localClosed = DateTime(2026, 12, 10, 18, 0, 0);
+    await repo.saveAndEnqueueShift(
+      shiftId: 'shift-utc',
+      storeId: 'store-1',
+      userId: 'user-1',
+      cashierName: 'Kasir UTC',
+      startCash: BigInt.from(50000),
+      actualCash: BigInt.from(150000),
+      status: 'CLOSED',
+      openedAt: localOpened,
+      closedAt: localClosed,
+    );
+
+    await repo.saveAndEnqueueOrder(
+      orderId: 'order-utc',
+      shiftId: 'shift-utc',
+      invoiceNumber: 'INV/UTC/1',
+      totalAmount: BigInt.from(10000),
+      paymentMethod: 'CASH',
+      paymentAmount: BigInt.from(10000),
+      changeAmount: BigInt.zero,
+      createdAt: localOpened,
+      items: [
+        {
+          'id': 'item-utc',
+          'product_id': 'prod-1',
+          'product_name': 'Teh',
+          'quantity': 1,
+          'unit_price': 10000,
+          'subtotal': 10000,
+        },
+      ],
+    );
+
+    final outbox = await db.getPendingOutbox();
+    expect(outbox.length, 2);
+
+    final shiftPayload = jsonDecode(outbox[0].payloadJson) as Map<String, dynamic>;
+    expect((shiftPayload['opened_at'] as String).endsWith('Z'), isTrue);
+    expect((shiftPayload['closed_at'] as String).endsWith('Z'), isTrue);
+
+    final orderPayload = jsonDecode(outbox[1].payloadJson) as Map<String, dynamic>;
+    expect((orderPayload['created_at_client'] as String).endsWith('Z'), isTrue);
+
+    await db.close();
+  });
+
+  test('AuthInterceptor preserves explicit Authorization Bearer chrdev_ header without overwriting or saving token', () async {
+    final dio = Dio(BaseOptions(baseUrl: 'https://example.test'));
+    RequestOptions? capturedOptions;
+    dio.httpClientAdapter = FakeHttpClientAdapter((options) {
+      capturedOptions = options;
+      return ResponseBody.fromString(
+        '{"ok":true}',
+        200,
+        headers: {
+          Headers.contentTypeHeader: [Headers.jsonContentType],
+        },
+      );
+    });
+
+    final spyPinService = SpyPinSecurityService(inMemory: {});
+    final fakeUser = FakeFirebaseUser('firebase_id_token_should_not_be_used');
+    final fakeAuth = FakeFirebaseAuth(fakeUser);
+
+    dio.interceptors.add(
+      AuthInterceptor(
+        dio: dio,
+        pinSecurityService: spyPinService,
+        firebaseAuth: fakeAuth,
+      ),
+    );
+
+    await dio.get(
+      '/api/v1/sync/batch',
+      options: Options(
+        headers: {'Authorization': 'Bearer chrdev_device_token_123'},
+      ),
+    );
+
+    expect(capturedOptions, isNotNull);
+    expect(capturedOptions!.headers['Authorization'], 'Bearer chrdev_device_token_123');
+    expect(capturedOptions!.headers['X-Device-Fingerprint'], isNotEmpty);
+    expect(fakeUser.getIdTokenCalls, 0);
+    expect(spyPinService.saveDeviceTokenCalls, 0);
+    expect(await spyPinService.getDeviceToken(), isNull);
+  });
+
+  test('AuthInterceptor attaches Firebase ID token and saves it when Authorization header is absent', () async {
+    final dio = Dio(BaseOptions(baseUrl: 'https://example.test'));
+    RequestOptions? capturedOptions;
+    dio.httpClientAdapter = FakeHttpClientAdapter((options) {
+      capturedOptions = options;
+      return ResponseBody.fromString(
+        '{"ok":true}',
+        200,
+        headers: {
+          Headers.contentTypeHeader: [Headers.jsonContentType],
+        },
+      );
+    });
+
+    final spyPinService = SpyPinSecurityService(inMemory: {});
+    final fakeUser = FakeFirebaseUser('firebase_id_token_abc');
+    final fakeAuth = FakeFirebaseAuth(fakeUser);
+
+    dio.interceptors.add(
+      AuthInterceptor(
+        dio: dio,
+        pinSecurityService: spyPinService,
+        firebaseAuth: fakeAuth,
+      ),
+    );
+
+    await dio.get('/api/v1/auth/me');
+
+    expect(capturedOptions, isNotNull);
+    expect(capturedOptions!.headers['Authorization'], 'Bearer firebase_id_token_abc');
+    expect(fakeUser.getIdTokenCalls, 1);
+    expect(spyPinService.saveDeviceTokenCalls, 1);
+    expect(await spyPinService.getDeviceToken(), 'firebase_id_token_abc');
+  });
+}

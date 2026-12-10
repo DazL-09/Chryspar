@@ -16,6 +16,7 @@ class ShiftModal extends ConsumerStatefulWidget {
 class _ShiftModalState extends ConsumerState<ShiftModal> {
   final TextEditingController _amountController = TextEditingController();
   int _amount = 0;
+  bool _submitting = false;
 
   @override
   void dispose() {
@@ -24,73 +25,81 @@ class _ShiftModalState extends ConsumerState<ShiftModal> {
   }
 
   Future<void> _handleShiftAction() async {
+    if (_submitting) return;
     final cashier = ref.read(cashierProvider);
     final activeShift = ref.read(activeShiftProvider);
     final syncRepo = ref.read(syncRepositoryProvider);
 
-    if (widget.isOpening) {
-      final shiftId = syncRepo.generateUUID();
-      final now = DateTime.now();
+    if (!widget.isOpening && activeShift == null) return;
 
-      await syncRepo.saveAndEnqueueShift(
-        shiftId: shiftId,
-        storeId: cashier.storeId ?? 'default-store',
-        userId: cashier.id ?? 'unknown-cashier',
-        cashierName: cashier.name ?? 'Kasir',
-        startCash: BigInt.from(_amount),
-        status: 'OPEN',
-        openedAt: now,
-      );
+    setState(() => _submitting = true);
+    try {
+      if (widget.isOpening) {
+        final shiftId = syncRepo.generateUUID();
+        final now = DateTime.now();
 
-      await ref.read(activeShiftProvider.notifier).refreshActiveShift();
-      final isSolo = ref.read(terminalIdentityProvider).isSolo;
-      if (!isSolo) {
-        ref.read(syncWorkerProvider).flushOutbox();
-      }
-
-      if (mounted) {
-        Navigator.of(context).pop();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            backgroundColor: AppTheme.primaryEmerald,
-            content: Text('Shift berhasil dibuka dengan modal ${CurrencyFormatter.format(_amount)}'),
-          ),
+        await syncRepo.saveAndEnqueueShift(
+          shiftId: shiftId,
+          storeId: cashier.storeId ?? 'default-store',
+          userId: cashier.id ?? 'unknown-cashier',
+          cashierName: cashier.name ?? 'Kasir',
+          startCash: BigInt.from(_amount),
+          status: 'OPEN',
+          openedAt: now,
         );
-      }
-    } else {
-      if (activeShift == null) return;
 
-      final now = DateTime.now();
-      await syncRepo.saveAndEnqueueShift(
-        shiftId: activeShift.id,
-        storeId: activeShift.storeId,
-        userId: activeShift.userId,
-        cashierName: activeShift.cashierName,
-        startCash: activeShift.startCash,
-        actualCash: BigInt.from(_amount),
-        status: 'CLOSED',
-        openedAt: activeShift.openedAt,
-        closedAt: now,
-      );
+        await ref.read(activeShiftProvider.notifier).refreshActiveShift();
+        final isSolo = ref.read(terminalIdentityProvider).isSolo;
+        if (!isSolo) {
+          ref.read(syncWorkerProvider).flushOutbox();
+        }
 
-      await ref.read(activeShiftProvider.notifier).refreshActiveShift();
-      final isSolo = ref.read(terminalIdentityProvider).isSolo;
-      if (!isSolo) {
-        ref.read(syncWorkerProvider).flushOutbox();
-      }
-
-      if (mounted) {
-        Navigator.of(context).pop();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            backgroundColor: AppTheme.primaryEmerald,
-            content: Text(
-              isSolo
-                  ? 'Shift berhasil ditutup dengan kas fisik ${CurrencyFormatter.format(_amount)}.'
-                  : 'Shift berhasil ditutup dengan kas fisik ${CurrencyFormatter.format(_amount)} (Blind Count). Mengirim ke Web CMS...',
+        if (mounted) {
+          Navigator.of(context).pop();
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              backgroundColor: AppTheme.primaryEmerald,
+              content: Text('Shift berhasil dibuka dengan modal ${CurrencyFormatter.format(_amount)}'),
             ),
-          ),
+          );
+        }
+      } else {
+        final now = DateTime.now();
+        await syncRepo.saveAndEnqueueShift(
+          shiftId: activeShift!.id,
+          storeId: activeShift.storeId,
+          userId: activeShift.userId,
+          cashierName: activeShift.cashierName,
+          startCash: activeShift.startCash,
+          actualCash: BigInt.from(_amount),
+          status: 'CLOSED',
+          openedAt: activeShift.openedAt,
+          closedAt: now,
         );
+
+        await ref.read(activeShiftProvider.notifier).refreshActiveShift();
+        final isSolo = ref.read(terminalIdentityProvider).isSolo;
+        if (!isSolo) {
+          ref.read(syncWorkerProvider).flushOutbox();
+        }
+
+        if (mounted) {
+          Navigator.of(context).pop();
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              backgroundColor: AppTheme.primaryEmerald,
+              content: Text(
+                isSolo
+                    ? 'Shift berhasil ditutup dengan kas fisik ${CurrencyFormatter.format(_amount)}.'
+                    : 'Shift berhasil ditutup dengan kas fisik ${CurrencyFormatter.format(_amount)} (Blind Count). Mengirim ke Web CMS...',
+              ),
+            ),
+          );
+        }
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _submitting = false);
       }
     }
   }
@@ -172,7 +181,7 @@ class _ShiftModalState extends ConsumerState<ShiftModal> {
               ),
               onChanged: (val) {
                 setState(() {
-                  _amount = int.tryParse(val) ?? 0;
+                  _amount = CurrencyFormatter.parse(val);
                 });
               },
             ),
@@ -228,7 +237,7 @@ class _ShiftModalState extends ConsumerState<ShiftModal> {
                 style: ElevatedButton.styleFrom(
                   backgroundColor: widget.isOpening ? AppTheme.primaryEmerald : AppTheme.accentAmber,
                 ),
-                onPressed: _handleShiftAction,
+                onPressed: _submitting ? null : _handleShiftAction,
                 child: Text(widget.isOpening ? 'Buka Shift Sekarang' : 'Tutup Shift Sekarang'),
               ),
             ),

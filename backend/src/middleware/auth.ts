@@ -47,10 +47,6 @@ function extractBearerToken(req: Request): string | null {
   return token || null;
 }
 
-/**
- * Verifies Firebase ID token without requiring Company Custom Claims.
- * Used exclusively by POST /api/v1/auth/onboard before company/store claims exist.
- */
 export async function authenticateFirebaseIdentity(
   req: Request,
   res: Response,
@@ -75,9 +71,6 @@ export async function authenticateFirebaseIdentity(
   }
 }
 
-/**
- * Verifies Firebase ID Token and extracts companyId, storeId, role exclusively from JWT claims.
- */
 export async function authenticateToken(req: Request, res: Response, next: NextFunction): Promise<void> {
   const token = extractBearerToken(req);
   if (!token) {
@@ -85,7 +78,6 @@ export async function authenticateToken(req: Request, res: Response, next: NextF
     return;
   }
 
-  // Scoped Device Token authentication (ADR-0003)
   if (token.startsWith('chrdev_')) {
     const rawFp = req.headers['x-device-fingerprint'];
     const deviceFingerprint = typeof rawFp === 'string' ? rawFp.trim() : '';
@@ -96,29 +88,13 @@ export async function authenticateToken(req: Request, res: Response, next: NextF
 
     try {
       const tokenHash = hashDeviceToken(token);
-      let devRes;
-      try {
-        devRes = await pool.query(
-          `SELECT id, company_id, store_id, device_fingerprint, device_name, is_active
-           FROM devices
-           WHERE device_token_hash = $1 AND device_fingerprint = $2
-           LIMIT 1`,
-          [tokenHash, deviceFingerprint]
-        );
-      } catch (colErr: any) {
-        if (colErr?.code === '42703') {
-          await pool.query('ALTER TABLE devices ADD COLUMN IF NOT EXISTS device_token_hash VARCHAR(255)');
-          devRes = await pool.query(
-            `SELECT id, company_id, store_id, device_fingerprint, device_name, is_active
-             FROM devices
-             WHERE device_token_hash = $1 AND device_fingerprint = $2
-             LIMIT 1`,
-            [tokenHash, deviceFingerprint]
-          );
-        } else {
-          throw colErr;
-        }
-      }
+      const devRes = await pool.query(
+        `SELECT id, company_id, store_id, device_fingerprint, device_name, is_active
+         FROM devices
+         WHERE device_token_hash = $1 AND device_fingerprint = $2
+         LIMIT 1`,
+        [tokenHash, deviceFingerprint]
+      );
 
       const device = devRes.rows[0];
       if (!device || !device.is_active) {
@@ -171,23 +147,10 @@ export async function authenticateToken(req: Request, res: Response, next: NextF
     let mfaVerifiedFromDb = false;
 
     if (decoded.uid) {
-      let userRes;
-      try {
-        userRes = await pool.query(
-          'SELECT id, name, mfa_verified_at, is_active FROM users WHERE firebase_uid = $1 AND company_id = $2 LIMIT 1',
-          [decoded.uid, decoded.companyId]
-        );
-      } catch (colErr: any) {
-        if (colErr?.code === '42703') {
-          await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS mfa_verified_at TIMESTAMPTZ');
-          userRes = await pool.query(
-            'SELECT id, name, mfa_verified_at, is_active FROM users WHERE firebase_uid = $1 AND company_id = $2 LIMIT 1',
-            [decoded.uid, decoded.companyId]
-          );
-        } else {
-          throw colErr;
-        }
-      }
+      const userRes = await pool.query(
+        'SELECT id, name, mfa_verified_at, is_active FROM users WHERE firebase_uid = $1 AND company_id = $2 LIMIT 1',
+        [decoded.uid, decoded.companyId]
+      );
       if (userRes.rows.length > 0) {
         if (userRes.rows[0].is_active === false) {
           res.status(401).json({ success: false, message: 'Akun telah dinonaktifkan' });
@@ -268,11 +231,6 @@ export function requireRole(allowedRoles: string[]) {
   };
 }
 
-/**
- * Registers a POS terminal from the verified claims on its first authenticated
- * OWNER/MANAGER request (ADR-0003). Returns the device row, or null when the
- * claims name no store or another request won the concurrent insert.
- */
 async function registerDeviceFromClaims(req: Request, deviceFingerprint: string) {
   if (!req.user || (req.user.role !== 'OWNER' && req.user.role !== 'MANAGER') || !req.user.storeId) {
     return null;
@@ -301,7 +259,6 @@ async function registerDeviceFromClaims(req: Request, deviceFingerprint: string)
     return insertRes.rows[0];
   }
 
-  // Lost the race: the other request inserted the row first, so reuse it.
   const raceRes = await pool.query(
     `SELECT id, company_id, store_id, device_fingerprint, device_name, is_active
      FROM devices
@@ -312,11 +269,6 @@ async function registerDeviceFromClaims(req: Request, deviceFingerprint: string)
   return raceRes.rows[0] ?? null;
 }
 
-/**
- * Verifies X-Device-Fingerprint header against active bound devices for (company_id, store_id).
- * An OWNER/MANAGER request with an unknown fingerprint registers that device from its claims.
- * Returns HTTP 403 if header is missing, inactive, or bound to a different store.
- */
 export async function requireBoundDevice(req: Request, res: Response, next: NextFunction): Promise<void> {
   if (!req.user) {
     res.status(401).json({ success: false, message: 'Kredensial tidak valid atau sesi kedaluwarsa' });

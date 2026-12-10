@@ -14,7 +14,6 @@ import 'setup_mode_screen.dart';
 import 'shift_modal.dart';
 import 'sync_status_sheet.dart';
 
-/// Settings hub: shift, local JSON backup (Solo) or sync/pairing (Team), and lock screen.
 class MoreScreen extends ConsumerWidget {
   const MoreScreen({super.key});
 
@@ -39,29 +38,9 @@ class MoreScreen extends ConsumerWidget {
   }
 
   Future<void> _importJsonBackup(BuildContext context, WidgetRef ref, AppDatabase db) async {
-    final controller = TextEditingController();
     final raw = await showDialog<String>(
       context: context,
-      builder: (dialogCtx) => AlertDialog(
-        title: const Text('Restore Backup JSON'),
-        content: TextField(
-          controller: controller,
-          maxLines: 8,
-          decoration: const InputDecoration(
-            hintText: 'Tempel isi file JSON backup di sini...',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogCtx).pop(),
-            child: const Text('Batal'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(dialogCtx).pop(controller.text.trim()),
-            child: const Text('Restore'),
-          ),
-        ],
-      ),
+      builder: (_) => const _ImportJsonDialog(),
     );
     if (raw == null || raw.isEmpty) return;
 
@@ -310,6 +289,47 @@ class _MenuRow extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _ImportJsonDialog extends StatefulWidget {
+  const _ImportJsonDialog();
+
+  @override
+  State<_ImportJsonDialog> createState() => _ImportJsonDialogState();
+}
+
+class _ImportJsonDialogState extends State<_ImportJsonDialog> {
+  final TextEditingController _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Restore Backup JSON'),
+      content: TextField(
+        controller: _controller,
+        maxLines: 8,
+        decoration: const InputDecoration(
+          hintText: 'Tempel isi file JSON backup di sini...',
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Batal'),
+        ),
+        ElevatedButton(
+          onPressed: () => Navigator.of(context).pop(_controller.text.trim()),
+          child: const Text('Restore'),
+        ),
+      ],
     );
   }
 }

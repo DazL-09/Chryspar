@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:isolate';
 import 'package:bcrypt/bcrypt.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:uuid/uuid.dart';
@@ -18,6 +19,7 @@ class PinSecurityService {
   static const String _keyServerUrl = 'chryspar_server_url';
   static const String _keyStoreInfo = 'chryspar_store_info';
   static const String _keyAppMode = 'chryspar_app_mode';
+  static const String defaultCashierScope = '__default__';
   static const String modeSolo = 'solo';
   static const String modeTeam = 'team';
   static const int maxFailedAttempts = 3;
@@ -140,6 +142,7 @@ class PinSecurityService {
         'company_name': trimmedStore,
       },
     ]);
+    await resetFailedAttempts(cashierId: 'solo-owner');
     await resetFailedAttempts();
   }
 
@@ -159,18 +162,23 @@ class PinSecurityService {
     }
   }
 
-  Future<bool> isBanned() async {
-    return (await _read(_keyIsBanned)) == 'true';
+  String _scopedKey(String baseKey, String? cashierId) {
+    final scope = (cashierId == null || cashierId.isEmpty) ? defaultCashierScope : cashierId;
+    return '${baseKey}_$scope';
   }
 
-  Future<int> getCooldownCount() async {
-    final raw = await _read(_keyCooldownCount);
+  Future<bool> isBanned({String? cashierId}) async {
+    return (await _read(_scopedKey(_keyIsBanned, cashierId))) == 'true';
+  }
+
+  Future<int> getCooldownCount({String? cashierId}) async {
+    final raw = await _read(_scopedKey(_keyCooldownCount, cashierId));
     return int.tryParse(raw ?? '0') ?? 0;
   }
 
-  Future<bool> isLockedOut() async {
-    if (await isBanned()) return true;
-    final lockoutStr = await _read(_keyLockoutUntil);
+  Future<bool> isLockedOut({String? cashierId}) async {
+    if (await isBanned(cashierId: cashierId)) return true;
+    final lockoutStr = await _read(_scopedKey(_keyLockoutUntil, cashierId));
     if (lockoutStr == null) return false;
     final lockoutUntil = DateTime.tryParse(lockoutStr);
     if (lockoutUntil == null) return false;
@@ -178,14 +186,14 @@ class PinSecurityService {
     if (DateTime.now().isBefore(lockoutUntil)) {
       return true;
     } else {
-      await _delete(_keyFailedAttempts);
-      await _delete(_keyLockoutUntil);
+      await _delete(_scopedKey(_keyFailedAttempts, cashierId));
+      await _delete(_scopedKey(_keyLockoutUntil, cashierId));
       return false;
     }
   }
 
-  Future<Duration> getRemainingLockout() async {
-    final lockoutStr = await _read(_keyLockoutUntil);
+  Future<Duration> getRemainingLockout({String? cashierId}) async {
+    final lockoutStr = await _read(_scopedKey(_keyLockoutUntil, cashierId));
     if (lockoutStr == null) return Duration.zero;
     final lockoutUntil = DateTime.tryParse(lockoutStr);
     if (lockoutUntil == null) return Duration.zero;
@@ -194,39 +202,39 @@ class PinSecurityService {
     return diff.isNegative ? Duration.zero : diff;
   }
 
-  Future<int> getFailedAttempts() async {
-    final raw = await _read(_keyFailedAttempts);
+  Future<int> getFailedAttempts({String? cashierId}) async {
+    final raw = await _read(_scopedKey(_keyFailedAttempts, cashierId));
     return int.tryParse(raw ?? '0') ?? 0;
   }
 
-  Future<int> registerFailedAttempt() async {
-    final current = await getFailedAttempts();
+  Future<int> registerFailedAttempt({String? cashierId}) async {
+    final current = await getFailedAttempts(cashierId: cashierId);
     final next = current + 1;
 
     if (next >= maxFailedAttempts) {
-      final cooldowns = (await getCooldownCount()) + 1;
-      await _write(_keyCooldownCount, cooldowns.toString());
-      await _delete(_keyFailedAttempts);
+      final cooldowns = (await getCooldownCount(cashierId: cashierId)) + 1;
+      await _write(_scopedKey(_keyCooldownCount, cashierId), cooldowns.toString());
+      await _delete(_scopedKey(_keyFailedAttempts, cashierId));
 
       if (cooldowns > maxCooldownsBeforeBan) {
-        await _write(_keyIsBanned, 'true');
-        await _delete(_keyLockoutUntil);
+        await _write(_scopedKey(_keyIsBanned, cashierId), 'true');
+        await _delete(_scopedKey(_keyLockoutUntil, cashierId));
       } else {
         final lockoutUntil = DateTime.now().add(lockoutDuration);
-        await _write(_keyLockoutUntil, lockoutUntil.toIso8601String());
+        await _write(_scopedKey(_keyLockoutUntil, cashierId), lockoutUntil.toIso8601String());
       }
       return maxFailedAttempts;
     }
 
-    await _write(_keyFailedAttempts, next.toString());
+    await _write(_scopedKey(_keyFailedAttempts, cashierId), next.toString());
     return next;
   }
 
-  Future<void> resetFailedAttempts() async {
-    await _delete(_keyFailedAttempts);
-    await _delete(_keyLockoutUntil);
-    await _delete(_keyCooldownCount);
-    await _delete(_keyIsBanned);
+  Future<void> resetFailedAttempts({String? cashierId}) async {
+    await _delete(_scopedKey(_keyFailedAttempts, cashierId));
+    await _delete(_scopedKey(_keyLockoutUntil, cashierId));
+    await _delete(_scopedKey(_keyCooldownCount, cashierId));
+    await _delete(_scopedKey(_keyIsBanned, cashierId));
   }
 
   Future<void> clearSessionToken() async {
@@ -247,7 +255,7 @@ class PinSecurityService {
   }
 
   Future<Map<String, dynamic>?> verifyPinOffline(String pin, {String? cashierId}) async {
-    if (await isBanned() || await isLockedOut()) {
+    if (await isBanned(cashierId: cashierId) || await isLockedOut(cashierId: cashierId)) {
       return null;
     }
 
@@ -265,12 +273,12 @@ class PinSecurityService {
         try {
           bool isMatch = false;
           if (pinHash.startsWith(r'$argon2id$')) {
-            isMatch = verifyArgon2idPhc(pin, pinHash);
+            isMatch = await Isolate.run(() => verifyArgon2idPhc(pin, pinHash));
           } else {
             isMatch = BCrypt.checkpw(pin, pinHash);
           }
           if (isMatch) {
-            await resetFailedAttempts();
+            await resetFailedAttempts(cashierId: cashierId);
             return cashier;
           }
         } catch (_) {
@@ -278,7 +286,7 @@ class PinSecurityService {
       }
     }
 
-    await registerFailedAttempt();
+    await registerFailedAttempt(cashierId: cashierId);
     return null;
   }
 }

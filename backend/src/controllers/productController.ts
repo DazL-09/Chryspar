@@ -163,6 +163,9 @@ export async function getProducts(req: Request, res: Response): Promise<void> {
         page_size: pageSize,
         total_pages: Math.max(1, Math.ceil(total / pageSize)),
       };
+    } else {
+      queryText += ` LIMIT $${paramIndex}`;
+      params.push(500);
     }
 
     const result = await pool.query(queryText, params);
@@ -366,7 +369,6 @@ export async function updateProduct(req: Request, res: Response): Promise<void> 
     const oldProduct = existingRes.rows[0];
     const oldPrice = parseInt(oldProduct.selling_price, 10);
 
-    // Check barcode conflict with other products
     if (cleanBarcode) {
       const barcodeCheck = await pool.query(
         'SELECT id FROM products WHERE company_id = $1 AND barcode = $2 AND id <> $3 AND is_active = true',
@@ -415,7 +417,6 @@ export async function updateProduct(req: Request, res: Response): Promise<void> 
       return;
     }
 
-    // T-AUDT-01: Audit log on PRICE_CHANGE (old_value / new_value per SPEC)
     if (oldPrice !== numericPrice) {
       await recordAuditLog({
         companyId,
@@ -449,7 +450,6 @@ export async function deleteProduct(req: Request, res: Response): Promise<void> 
   const { id } = req.params;
 
   try {
-    // ADR-009: Soft delete to preserve historical integrity
     const result = await pool.query(
       `UPDATE products
        SET is_active = false, updated_at = NOW()

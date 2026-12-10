@@ -43,9 +43,7 @@ dependencies:
   dio: ^5.11.1
   intl: ^0.20.3
   uuid: ^4.6.0
-  crypto: ^3.0.8
   bcrypt: ^1.2.0
-  sqlite3: ^3.9.0
   firebase_core: ^3.12.1
   firebase_auth: ^5.5.1
   google_sign_in: ^6.2.2

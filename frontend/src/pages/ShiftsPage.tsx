@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../api/client';
 import { formatRupiah, toIsoStart, toIsoEnd } from '../lib/utils';
@@ -70,6 +70,16 @@ export const ShiftsPage: React.FC = () => {
   const [reconcileCash, setReconcileCash] = useState('');
   const [reconcileError, setReconcileError] = useState('');
   const [reconcileSuccess, setReconcileSuccess] = useState('');
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const reconcileTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (reconcileTimeoutRef.current) {
+        clearTimeout(reconcileTimeoutRef.current);
+      }
+    };
+  }, []);
 
   const storesQuery = useQuery({
     queryKey: ['stores', company?.id ?? null],
@@ -138,9 +148,13 @@ export const ShiftsPage: React.FC = () => {
     },
     onSuccess: () => {
       setReconcileSuccess('Rekonsiliasi kas shift berhasil disimpan');
-      setTimeout(() => {
+      if (reconcileTimeoutRef.current) {
+        clearTimeout(reconcileTimeoutRef.current);
+      }
+      reconcileTimeoutRef.current = setTimeout(() => {
         setShowReconcileModal(false);
         queryClient.invalidateQueries({ queryKey: ['shifts', company?.id ?? null] });
+        queryClient.invalidateQueries({ queryKey: ['dashboard'] });
       }, 800);
     },
     onError: (err: any) => {
@@ -151,14 +165,15 @@ export const ShiftsPage: React.FC = () => {
   const reconciling = reconcileMutation.isPending;
 
   const viewShiftDetail = async (shift: ShiftItem) => {
+    setErrorMessage(null);
     try {
       const res = await api.get(`/shifts/${shift.id}`);
       if (res.data.success) {
         setSelectedShift(res.data.data);
         setShowDetailModal(true);
       }
-    } catch (err) {
-      console.error('Failed to get shift detail:', err);
+    } catch (err: any) {
+      setErrorMessage(err.response?.data?.message || 'Gagal memuat rincian shift.');
     }
   };
 
@@ -206,10 +221,22 @@ export const ShiftsPage: React.FC = () => {
         </button>
       </div>
 
+      {errorMessage && (
+        <div className="p-4 bg-[#FEF2F2] border border-[#FECACA] rounded-xl flex items-center justify-between gap-3 text-sm text-[#B91C1C]">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 flex-shrink-0" />
+            <span>{errorMessage}</span>
+          </div>
+          <button onClick={() => setErrorMessage(null)} className="text-[#B91C1C] hover:text-[#991B1B] p-1">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       <div className="bg-white p-3 sm:p-4 rounded-xl border border-[#E5E7EB] flex items-center justify-between gap-3">
         <div className="flex md:hidden items-center justify-between w-full gap-2">
           <span className="text-xs text-[#71717A] tabular-nums">
-            Total shift: <strong className="text-[#18181B]">{shifts.length}</strong>
+            Total shift: <strong className="text-[#18181B]">{pagination.total}</strong>
           </span>
           <button
             type="button"
@@ -274,7 +301,7 @@ export const ShiftsPage: React.FC = () => {
             />
           </div>
           <div className="text-xs text-[#71717A] tabular-nums flex-shrink-0">
-            Total shift terdaftar: <span className="font-semibold text-[#18181B]">{shifts.length}</span>
+            Total shift terdaftar: <span className="font-semibold text-[#18181B]">{pagination.total}</span>
           </div>
         </div>
       </div>

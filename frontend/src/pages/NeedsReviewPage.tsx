@@ -64,7 +64,6 @@ export const NeedsReviewPage: React.FC = () => {
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [showInfoBanner, setShowInfoBanner] = useState(true);
 
-  // Resolution Modal State
   const [resolvingOrder, setResolvingOrder] = useState<ReviewOrder | null>(null);
   const [resolutionAction, setResolutionAction] = useState<'ADJUSTMENT' | 'RESTOCK' | 'ACKNOWLEDGE'>('ADJUSTMENT');
   const [resolutionReason, setResolutionReason] = useState('Stock opname fisik & rekonsiliasi anomali');
@@ -128,6 +127,8 @@ export const NeedsReviewPage: React.FC = () => {
         queryClient.invalidateQueries({ queryKey: ['needs-review', company?.id ?? null] }),
         queryClient.invalidateQueries({ queryKey: ['inventory', 'stock', company?.id ?? null] }),
         queryClient.invalidateQueries({ queryKey: ['products'] }),
+        queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
+        queryClient.invalidateQueries({ queryKey: ['orders'] }),
       ]);
     },
     onError: (err: any) => {
@@ -189,7 +190,6 @@ export const NeedsReviewPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-[#18181B] flex items-center gap-2">
@@ -251,7 +251,6 @@ export const NeedsReviewPage: React.FC = () => {
         </div>
       )}
 
-      {/* Low Stock (min_stock) Alerts */}
       {lowStockItems.length > 0 && (
         <div className="bg-white border border-[#FECACA] rounded-xl p-5 space-y-3">
           <div className="flex items-center justify-between">
@@ -290,7 +289,6 @@ export const NeedsReviewPage: React.FC = () => {
         </div>
       )}
 
-      {/* Orders List */}
       <div className="space-y-4">
         {loading ? (
           <div className="space-y-4">
@@ -343,7 +341,6 @@ export const NeedsReviewPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Items Breakdown */}
               <div className="space-y-2">
                 <div className="text-xs font-semibold uppercase tracking-wider text-[#71717A]">
                   Item yang Terjual Melebihi Stok Sistem:
@@ -381,7 +378,6 @@ export const NeedsReviewPage: React.FC = () => {
         )}
       </div>
 
-      {/* Resolve Modal */}
       {resolvingOrder && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
           <div className="bg-white rounded-xl border border-[#E5E7EB] max-w-lg w-full p-6 space-y-4">

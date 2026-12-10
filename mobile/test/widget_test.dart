@@ -40,7 +40,7 @@ void main() {
       (WidgetTester tester) async {
     await _pumpPinLock(tester);
 
-    expect(find.text('Terminal belum dipairing'), findsOneWidget);
+    expect(find.text('Terminal belum diatur'), findsOneWidget);
     expect(find.textContaining('Device Bound'), findsNothing);
     expect(find.textContaining('Outlet'), findsNothing);
   });

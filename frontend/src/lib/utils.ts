@@ -17,7 +17,11 @@ export function formatRupiah(val: number | null | undefined): string {
 }
 
 export function formatRupiahInput(val: string | number | null | undefined): string {
-  if (val === null || val === undefined) return '';
+  if (val === null || val === undefined || val === '') return '';
+  if (typeof val === 'number') {
+    if (!Number.isFinite(val)) return '';
+    return new Intl.NumberFormat('id-ID').format(Math.round(val));
+  }
   const digits = String(val).replace(/\D/g, '');
   if (!digits) return '';
   return new Intl.NumberFormat('id-ID').format(Number(digits));
