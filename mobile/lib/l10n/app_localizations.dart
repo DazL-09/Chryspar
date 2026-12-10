@@ -602,12 +602,6 @@ abstract class AppLocalizations {
   /// **'Edit Profil'**
   String get accountEditProfile;
 
-  /// No description provided for @accountAddCashier.
-  ///
-  /// In id, this message translates to:
-  /// **'Tambah / Daftar Kasir'**
-  String get accountAddCashier;
-
   /// No description provided for @accountRePairDevice.
   ///
   /// In id, this message translates to:

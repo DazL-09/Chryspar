@@ -27,7 +27,18 @@ const app = express();
 
 app.use(requestIdMiddleware);
 app.use(helmet());
-app.use(cors());
+const allowedOrigins = config.corsOrigins.length > 0 ? config.corsOrigins : config.defaultCorsOrigins;
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      if (!origin || allowedOrigins.includes(origin)) {
+        callback(null, true);
+        return;
+      }
+      callback(null, false);
+    },
+  })
+);
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use('/uploads', express.static(path.resolve(process.cwd(), 'uploads')));

@@ -144,28 +144,24 @@ export async function authenticateToken(req: Request, res: Response, next: NextF
 
     let userId = decoded.userId || '';
     let userName = decoded.name || 'User';
-    let mfaVerifiedFromDb = false;
 
     if (decoded.uid) {
       const userRes = await pool.query(
-        'SELECT id, name, mfa_verified_at, is_active FROM users WHERE firebase_uid = $1 AND company_id = $2 LIMIT 1',
+        'SELECT id, name, is_active FROM users WHERE firebase_uid = $1 AND company_id = $2 LIMIT 1',
         [decoded.uid, decoded.companyId]
       );
-      if (userRes.rows.length > 0) {
-        if (userRes.rows[0].is_active === false) {
-          res.status(401).json({ success: false, message: 'Akun telah dinonaktifkan' });
-          return;
-        }
-        if (!userId) {
-          userId = userRes.rows[0].id;
-        }
-        userName = userRes.rows[0].name || userName;
-        const mfaVerifiedAt = userRes.rows[0].mfa_verified_at;
-        if (mfaVerifiedAt) {
-          const verifiedSec = Math.floor(new Date(mfaVerifiedAt).getTime() / 1000);
-          mfaVerifiedFromDb = !decoded.authTime || verifiedSec >= decoded.authTime;
-        }
+      if (userRes.rows.length === 0) {
+        res.status(401).json({ success: false, message: 'Kredensial tidak valid atau sesi kedaluwarsa' });
+        return;
       }
+      if (userRes.rows[0].is_active === false) {
+        res.status(401).json({ success: false, message: 'Akun telah dinonaktifkan' });
+        return;
+      }
+      if (!userId) {
+        userId = userRes.rows[0].id;
+      }
+      userName = userRes.rows[0].name || userName;
     }
 
     req.user = {
@@ -176,30 +172,13 @@ export async function authenticateToken(req: Request, res: Response, next: NextF
       role: decoded.role,
       email: decoded.email,
       name: userName,
-      mfaVerified: Boolean(decoded.mfaVerified) || mfaVerifiedFromDb,
+      mfaVerified: Boolean(decoded.mfaVerified),
     };
 
     next();
   } catch {
     res.status(401).json({ success: false, message: 'Kredensial tidak valid atau sesi kedaluwarsa' });
   }
-}
-
-export function assertMfaVerified(req: Request, res: Response): boolean {
-  if (!req.user) {
-    res.status(401).json({ success: false, message: 'Kredensial tidak valid atau sesi kedaluwarsa' });
-    return false;
-  }
-
-  return true;
-}
-
-export function requireMfa(req: Request, res: Response, next: NextFunction): void {
-  if (!assertMfaVerified(req, res)) {
-    return;
-  }
-
-  next();
 }
 
 export function requireRole(allowedRoles: string[]) {
@@ -214,50 +193,8 @@ export function requireRole(allowedRoles: string[]) {
       return;
     }
 
-    if (!assertMfaVerified(req, res)) {
-      return;
-    }
-
     next();
   };
-}
-
-async function registerDeviceFromClaims(req: Request, deviceFingerprint: string) {
-  if (!req.user || (req.user.role !== 'OWNER' && req.user.role !== 'MANAGER') || !req.user.storeId) {
-    return null;
-  }
-
-  const registeredBy = await pool.query(
-    'SELECT id FROM users WHERE firebase_uid = $1 AND company_id = $2 LIMIT 1',
-    [req.user.firebaseUid, req.user.companyId]
-  );
-
-  const insertRes = await pool.query(
-    `INSERT INTO devices (company_id, store_id, device_fingerprint, device_name, registered_by, is_active, last_sync_at)
-     VALUES ($1, $2, $3, $4, $5, true, NOW())
-     ON CONFLICT (company_id, device_fingerprint) DO NOTHING
-     RETURNING id, company_id, store_id, device_fingerprint, device_name, is_active`,
-    [
-      req.user.companyId,
-      req.user.storeId,
-      deviceFingerprint,
-      'POS Terminal',
-      registeredBy.rows[0]?.id ?? null,
-    ]
-  );
-
-  if (insertRes.rows.length > 0) {
-    return insertRes.rows[0];
-  }
-
-  const raceRes = await pool.query(
-    `SELECT id, company_id, store_id, device_fingerprint, device_name, is_active
-     FROM devices
-     WHERE company_id = $1 AND device_fingerprint = $2
-     LIMIT 1`,
-    [req.user.companyId, deviceFingerprint]
-  );
-  return raceRes.rows[0] ?? null;
 }
 
 export async function requireBoundDevice(req: Request, res: Response, next: NextFunction): Promise<void> {
@@ -287,8 +224,7 @@ export async function requireBoundDevice(req: Request, res: Response, next: Next
       [req.user.companyId, deviceFingerprint]
     );
 
-    const device =
-      devRes.rows[0] ?? (await registerDeviceFromClaims(req, deviceFingerprint));
+    const device = devRes.rows[0];
 
     if (!device || !device.is_active) {
       res.status(403).json({

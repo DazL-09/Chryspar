@@ -275,9 +275,6 @@ class AppLocalizationsId extends AppLocalizations {
   String get accountEditProfile => 'Edit Profil';
 
   @override
-  String get accountAddCashier => 'Tambah / Daftar Kasir';
-
-  @override
   String get accountRePairDevice => 'Pasang Ulang Perangkat';
 
   @override

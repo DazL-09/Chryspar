@@ -211,7 +211,7 @@ export async function deleteUser(req: Request, res: Response): Promise<void> {
 
       if (refsExist) {
         await client.query(
-          'UPDATE users SET is_active = false, mfa_verified_at = NULL, updated_at = NOW() WHERE id = $1 AND company_id = $2',
+          'UPDATE users SET is_active = false, updated_at = NOW() WHERE id = $1 AND company_id = $2',
           [id, companyId]
         );
       } else {

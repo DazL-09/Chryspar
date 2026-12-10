@@ -6,15 +6,12 @@ import 'package:chryspar_mobile/data/local/database.dart';
 import 'package:chryspar_mobile/l10n/app_localizations.dart';
 import 'package:chryspar_mobile/presentation/providers/app_providers.dart';
 import 'package:chryspar_mobile/presentation/screens/account_screen.dart';
-import 'package:chryspar_mobile/presentation/screens/email_verification_screen.dart';
 import 'package:drift/native.dart';
 import 'package:chryspar_mobile/presentation/screens/onboarding_screen.dart';
 import 'package:chryspar_mobile/presentation/screens/pair_device_screen.dart';
 import 'package:chryspar_mobile/presentation/screens/pin_lock_screen.dart';
 import 'package:chryspar_mobile/presentation/screens/setup_mode_screen.dart';
 import 'package:chryspar_mobile/presentation/screens/setup_pin_screen.dart';
-import 'package:chryspar_mobile/presentation/screens/sign_in_screen.dart';
-import 'package:chryspar_mobile/presentation/screens/sign_up_screen.dart';
 
 Widget _app(Widget home, {Map<String, dynamic>? storeInfo, String? mode}) {
   return ProviderScope(
@@ -157,54 +154,7 @@ void main() {
     expect(find.byType(SetupModeScreen), findsOneWidget);
   });
 
-  testWidgets('[T-AUTH-UI-12] AuthField toggles password peek and SignUpScreen checks password confirmation', (tester) async {
-    await tester.pumpWidget(_app(const SignUpScreen()));
-
-    expect(find.widgetWithText(TextField, 'Konfirmasi Password'), findsOneWidget);
-    expect(find.byIcon(Icons.visibility_outlined), findsNWidgets(2));
-
-    await tester.tap(find.byIcon(Icons.visibility_outlined).first);
-    await tester.pump();
-    expect(find.byIcon(Icons.visibility_off_outlined), findsOneWidget);
-
-    await tester.enterText(find.widgetWithText(TextField, 'Nama Kasir'), 'Budi');
-    await tester.enterText(find.widgetWithText(TextField, 'Email'), 'budi@toko.id');
-    await tester.enterText(find.widgetWithText(TextField, 'Password'), 'secret123');
-    await tester.enterText(find.widgetWithText(TextField, 'Konfirmasi Password'), 'different123');
-    final submitBtn = find.widgetWithText(ElevatedButton, 'Daftar Kasir');
-    await tester.ensureVisible(submitBtn);
-    await tester.tap(submitBtn);
-    await tester.pump();
-
-    expect(find.text('Konfirmasi password tidak cocok.'), findsOneWidget);
-  });
-
-  testWidgets('[T-AUTH-UI-13] EmailVerificationScreen renders email, verify CTA, and resend cooldown', (tester) async {
-    await tester.pumpWidget(_app(const EmailVerificationScreen(email: 'kasir@toko.id')));
-
-    expect(find.text('Verifikasi Email'), findsOneWidget);
-    expect(find.text('kasir@toko.id'), findsOneWidget);
-    expect(find.text('Saya Sudah Verifikasi'), findsOneWidget);
-    expect(find.text('Kirim Ulang Email (30d)'), findsOneWidget);
-
-    await tester.pump(const Duration(seconds: 30));
-    expect(find.text('Kirim Ulang Email Verifikasi'), findsOneWidget);
-  });
-
-  testWidgets('[T-AUTH-UI-14] SignInScreen Lupa Password opens dialog and validates email', (tester) async {
-    await tester.pumpWidget(_app(const SignInScreen()));
-
-    await tester.tap(find.text('Lupa Password?'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Reset Password'), findsOneWidget);
-    await tester.tap(find.widgetWithText(ElevatedButton, 'Kirim Tautan'));
-    await tester.pump();
-
-    expect(find.text('Format email tidak valid.'), findsOneWidget);
-  });
-
-  testWidgets('[T-AUTH-UI-15] PinLockScreen top-left Account icon opens AccountScreen with Tambah Kasir and full storage Log Out', (tester) async {
+  testWidgets('[T-AUTH-UI-15] PinLockScreen top-left Account icon opens AccountScreen with full storage Log Out', (tester) async {
     final db = AppDatabase(NativeDatabase.memory());
     final security = PinSecurityService(inMemory: <String, String>{});
     await security.saveAppMode(PinSecurityService.modeTeam);
@@ -248,7 +198,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
 
     expect(find.byType(AccountScreen), findsOneWidget);
-    expect(find.text('Tambah / Daftar Kasir'), findsOneWidget);
+    expect(find.text('Tambah / Daftar Kasir'), findsNothing);
 
     final logOutBtn = find.text('Keluar');
     await tester.ensureVisible(logOutBtn);
@@ -264,5 +214,21 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(milliseconds: 10));
     await db.close();
+  });
+
+  testWidgets('[T-AUTH-UI-16] PairDeviceScreen hides device name input and extracts opaque pairing tokens only', (tester) async {
+    expect(
+      extractPairingToken('https://chryspar-cms.vercel.app/pair?code=AbCdEfGhIjKlMnOpQrStUvWx'),
+      'AbCdEfGhIjKlMnOpQrStUvWx',
+    );
+    expect(
+      extractPairingToken('chryspar://pair?code=AbCdEfGhIjKlMnOpQrStUvWx'),
+      'AbCdEfGhIjKlMnOpQrStUvWx',
+    );
+    expect(extractPairingToken('123456'), isNull);
+
+    await tester.pumpWidget(_app(const PairDeviceScreen()));
+    expect(find.text('Link Pairing'), findsOneWidget);
+    expect(find.text('Nama Perangkat (Opsional)'), findsNothing);
   });
 }

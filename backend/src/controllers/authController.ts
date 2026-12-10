@@ -49,9 +49,9 @@ export async function onboardOwner(req: Request, res: Response): Promise<void> {
       const store = storeResult.rows[0];
 
       const userResult = await client.query(
-        `INSERT INTO users (company_id, store_id, firebase_uid, name, email, auth_provider, role, mfa_enabled, is_active)
-         VALUES ($1, $2, $3, $4, $5, 'FIREBASE', 'OWNER', false, true)
-         RETURNING id, name, email, role, mfa_enabled, created_at`,
+        `INSERT INTO users (company_id, store_id, firebase_uid, name, email, auth_provider, role, is_active)
+         VALUES ($1, $2, $3, $4, $5, 'FIREBASE', 'OWNER', true)
+         RETURNING id, name, email, role, created_at`,
         [company.id, store.id, firebaseUid, ownerName, normalizedEmail]
       );
       const user = userResult.rows[0];
@@ -73,17 +73,14 @@ export async function onboardOwner(req: Request, res: Response): Promise<void> {
         storeId: store.id,
         role: 'OWNER',
         userId: user.id,
-        mfaVerified: false,
       });
 
       return {
-        mfa_required: true,
         user: {
           id: user.id,
           name: user.name,
           email: user.email,
           role: user.role,
-          mfa_enabled: user.mfa_enabled,
         },
         company: {
           id: company.id,
@@ -119,7 +116,7 @@ export async function getMe(req: Request, res: Response): Promise<void> {
 
   try {
     const userRes = await pool.query(
-      `SELECT u.id, u.name, u.email, u.role, u.mfa_enabled, u.avatar_url, u.company_id, u.store_id,
+      `SELECT u.id, u.name, u.email, u.role, u.avatar_url, u.company_id, u.store_id,
               c.name AS company_name
        FROM users u
        JOIN companies c ON c.id = u.company_id
@@ -147,10 +144,8 @@ export async function getMe(req: Request, res: Response): Promise<void> {
           name: user.name,
           email: user.email,
           role: user.role,
-          mfa_enabled: Boolean(user.mfa_enabled),
           avatar_url: user.avatar_url || null,
         },
-        mfa_verified: req.user.mfaVerified,
         company: {
           id: user.company_id,
           name: user.company_name,
@@ -212,7 +207,7 @@ export async function updateMe(req: Request, res: Response): Promise<void> {
       }
 
       const updatedRes = await client.query(
-        `SELECT u.id, u.name, u.email, u.role, u.mfa_enabled, u.avatar_url, u.company_id,
+        `SELECT u.id, u.name, u.email, u.role, u.avatar_url, u.company_id,
                 c.name AS company_name
          FROM users u
          JOIN companies c ON c.id = u.company_id
@@ -234,7 +229,6 @@ export async function updateMe(req: Request, res: Response): Promise<void> {
           name: row.name,
           email: row.email,
           role: row.role,
-          mfa_enabled: Boolean(row.mfa_enabled),
           avatar_url: row.avatar_url || null,
         },
         company: {
@@ -264,7 +258,7 @@ export async function deleteMe(req: Request, res: Response): Promise<void> {
     await withTransaction(async (client) => {
       const userRes = await client.query(
         `UPDATE users
-         SET is_active = false, mfa_verified_at = NULL, updated_at = NOW()
+         SET is_active = false, updated_at = NOW()
          WHERE id = $1 AND company_id = $2
          RETURNING id, name, role, email`,
         [authUser.userId, authUser.companyId]
@@ -318,7 +312,6 @@ export async function logout(req: Request, res: Response): Promise<void> {
     } catch {
       // Ignore if mock/legacy uid is not registered in Firebase
     }
-    await pool.query('UPDATE users SET mfa_verified_at = NULL, updated_at = NOW() WHERE id = $1', [req.user.userId]);
     await pool.query('UPDATE refresh_tokens SET revoked = true WHERE user_id = $1', [req.user.userId]);
   }
   res.json({ success: true, message: 'Logout berhasil' });

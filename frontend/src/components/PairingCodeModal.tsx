@@ -35,24 +35,23 @@ export const PairingCodeModal: React.FC<PairingCodeModalProps> = ({ store, onClo
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [countdownSec, setCountdownSec] = useState(0);
-  const [copiedCode, setCopiedCode] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
 
-  const fetchPairingCode = useCallback(async (storeId: string, forceNew = false) => {
+  const fetchPairingCode = useCallback(async (storeId: string) => {
     setLoading(true);
     setError(null);
     try {
       const res = await api.post<{ success: boolean; data: PairingCodeResponse; message?: string }>(
         '/devices/pairing-codes',
-        forceNew ? { store_id: storeId, force_new: true } : { store_id: storeId }
+        { store_id: storeId }
       );
       if (!res.data?.success || !res.data?.data?.code) {
-        throw new Error(res.data?.message || 'Gagal membuat kode pairing.');
+        throw new Error(res.data?.message || 'Gagal membuat pairing link.');
       }
       setData(res.data.data);
     } catch (err: any) {
       setData(null);
-      setError(err?.response?.data?.message || err?.message || 'Gagal membuat kode pairing.');
+      setError(err?.response?.data?.message || err?.message || 'Gagal membuat pairing link.');
     } finally {
       setLoading(false);
     }
@@ -63,7 +62,6 @@ export const PairingCodeModal: React.FC<PairingCodeModalProps> = ({ store, onClo
       setData(null);
       setError(null);
       setCountdownSec(0);
-      setCopiedCode(false);
       setCopiedLink(false);
       return;
     }
@@ -86,16 +84,9 @@ export const PairingCodeModal: React.FC<PairingCodeModalProps> = ({ store, onClo
 
   const pairingLink = data ? `${window.location.origin}/pair?code=${encodeURIComponent(data.code)}` : '';
   const whatsappText = data
-    ? `Halo, gunakan link berikut untuk menghubungkan perangkat kasir ${store?.name ?? ''} ke Chryspar:\n${pairingLink}\n\nAtau masukkan kode 6-digit: ${data.code}`
+    ? `Halo, buka link berikut di perangkat kasir ${store?.name ?? ''} untuk menghubungkan ke Chryspar:\n${pairingLink}`
     : '';
   const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(whatsappText)}`;
-
-  const handleCopyCode = () => {
-    if (!data) return;
-    navigator.clipboard?.writeText(data.code);
-    setCopiedCode(true);
-    setTimeout(() => setCopiedCode(false), 1500);
-  };
 
   const handleCopyLink = () => {
     if (!pairingLink) return;
@@ -108,7 +99,7 @@ export const PairingCodeModal: React.FC<PairingCodeModalProps> = ({ store, onClo
     <Dialog open={Boolean(store)} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader className="border-b border-[#E5E7EB] pb-3">
-          <DialogTitle>Pairing Link &amp; Kode Kasir</DialogTitle>
+          <DialogTitle>Pairing Link Kasir</DialogTitle>
           <DialogDescription>{store?.name}</DialogDescription>
         </DialogHeader>
 
@@ -145,30 +136,11 @@ export const PairingCodeModal: React.FC<PairingCodeModalProps> = ({ store, onClo
               <QRCodeSVG value={data.qr_payload || pairingLink} size={176} level="M" />
             </div>
 
-            <div className="text-center">
-              <p className="text-[11px] uppercase tracking-wider text-[#71717A] font-semibold">Kode 6-Digit</p>
-              <div className="flex items-center justify-center space-x-2 mt-1">
-                <span className="text-3xl font-bold tracking-[0.25em] text-[#18181B] tabular-nums">
-                  {data.code}
-                </span>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  onClick={handleCopyCode}
-                  title="Salin Kode"
-                  className="text-[#71717A] hover:text-[#15803D] hover:bg-[#F0FDF4]"
-                >
-                  {copiedCode ? <Check className="w-4 h-4 text-[#15803D]" /> : <Copy className="w-4 h-4" />}
-                </Button>
-              </div>
-            </div>
-
             <Badge variant="warning" className="px-3 py-1">
               <Clock className="w-3.5 h-3.5 mr-1.5" />
               {countdownSec > 0
                 ? `Berlaku ${Math.floor(countdownSec / 60)}:${String(countdownSec % 60).padStart(2, '0')}`
-                : 'Kode kedaluwarsa'}
+                : 'Link kedaluwarsa'}
             </Badge>
 
             <div className="w-full space-y-2 pt-1">
@@ -219,16 +191,16 @@ export const PairingCodeModal: React.FC<PairingCodeModalProps> = ({ store, onClo
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => fetchPairingCode(store.id, true)}
+                onClick={() => fetchPairingCode(store.id)}
                 className="w-full"
               >
                 <RefreshCw className="w-3.5 h-3.5 mr-1.5" />
-                Buat Kode Baru
+                Buat Link Baru
               </Button>
             )}
 
             <p className="text-xs text-center text-[#71717A]">
-              Berlaku satu kali. Pindai QR, buka link pairing, atau masukkan 6 digit di aplikasi kasir.
+              Berlaku satu kali. Pindai QR atau buka Pairing Link di perangkat kasir.
             </p>
           </div>
         )}

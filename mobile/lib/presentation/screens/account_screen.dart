@@ -12,7 +12,6 @@ import '../widgets/app_ui.dart';
 import '../widgets/auth_ui.dart';
 import 'edit_profile_screen.dart';
 import 'setup_mode_screen.dart';
-import 'sign_in_screen.dart';
 
 /// Account & terminal status screen matching Figma node 472:933.
 class AccountScreen extends ConsumerWidget {
@@ -214,14 +213,6 @@ class AccountScreen extends ConsumerWidget {
                                                 ref.read(localeProvider.notifier).setLocale(code),
                                           ),
                                         ),
-                                        if (!identity.isSolo)
-                                          _actionRow(
-                                            icon: Icons.person_add_outlined,
-                                            label: l10n.accountAddCashier,
-                                            onTap: () => Navigator.of(context).push(
-                                              smoothRoute(const SignInScreen()),
-                                            ),
-                                          ),
                                         _actionRow(
                                           icon: Icons.swap_horiz,
                                           label: l10n.moreSwitchSetupMode,

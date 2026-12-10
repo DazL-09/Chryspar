@@ -7,7 +7,6 @@ export const PairRedirectPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const code = (searchParams.get('code') || '').trim();
   const [copiedLink, setCopiedLink] = useState(false);
-  const [copiedCode, setCopiedCode] = useState(false);
 
   const deepLink = code ? `chryspar://pair?code=${encodeURIComponent(code)}` : '';
   const currentLink = window.location.href;
@@ -16,13 +15,6 @@ export const PairRedirectPage: React.FC = () => {
     navigator.clipboard?.writeText(currentLink);
     setCopiedLink(true);
     setTimeout(() => setCopiedLink(false), 1500);
-  };
-
-  const handleCopyCode = () => {
-    if (!code) return;
-    navigator.clipboard?.writeText(code);
-    setCopiedCode(true);
-    setTimeout(() => setCopiedCode(false), 1500);
   };
 
   return (
@@ -77,27 +69,6 @@ export const PairRedirectPage: React.FC = () => {
                 </>
               )}
             </Button>
-
-            <div className="pt-3 border-t border-[#E5E7EB] text-center space-y-2">
-              <p className="text-[11px] uppercase tracking-wider text-[#71717A] font-semibold">
-                Atau Masukkan Kode 6-Digit Secara Manual
-              </p>
-              <div className="flex items-center justify-center gap-2">
-                <span className="text-2xl font-bold tracking-[0.25em] text-[#18181B] tabular-nums">
-                  {code}
-                </span>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  onClick={handleCopyCode}
-                  title="Salin Kode"
-                  className="text-[#71717A] hover:text-[#15803D] hover:bg-[#F0FDF4]"
-                >
-                  {copiedCode ? <Check className="w-4 h-4 text-[#15803D]" /> : <Copy className="w-4 h-4" />}
-                </Button>
-              </div>
-            </div>
           </div>
         )}
 

@@ -42,48 +42,22 @@ export async function createPairingCode(req: Request, res: Response): Promise<vo
       return;
     }
 
-    const forceNew = req.body?.force_new === true;
-
-    if (!forceNew) {
-      const existingRes = await pool.query(
-        `SELECT id, company_id, store_id, code, expires_at, created_at
-         FROM device_pairing_codes
-         WHERE company_id = $1 AND store_id = $2 AND used_at IS NULL AND expires_at > NOW()
-         ORDER BY created_at DESC
-         LIMIT 1`,
-        [companyId, targetStoreId]
-      );
-
-      if (existingRes.rows.length > 0) {
-        const existing = existingRes.rows[0];
-        res.status(200).json({
-          success: true,
-          message: 'Menggunakan kode pairing aktif yang tersedia.',
-          data: {
-            code: existing.code,
-            store_id: existing.store_id,
-            expires_at: existing.expires_at,
-          },
-        });
-        return;
-      }
-    }
-
-    const code = crypto.randomInt(0, 1_000_000).toString().padStart(6, '0');
+    const rawToken = crypto.randomBytes(24).toString('base64url');
+    const tokenHash = hashDeviceToken(rawToken);
     const insertRes = await pool.query(
       `INSERT INTO device_pairing_codes (company_id, store_id, code, created_by, expires_at)
        VALUES ($1, $2, $3, $4, NOW() + INTERVAL '60 minutes')
-       RETURNING id, company_id, store_id, code, expires_at, created_at`,
-      [companyId, targetStoreId, code, userId]
+       RETURNING id, company_id, store_id, expires_at, created_at`,
+      [companyId, targetStoreId, tokenHash, userId]
     );
 
     const row = insertRes.rows[0];
 
     res.status(201).json({
       success: true,
-      message: 'Kode pairing kasir berhasil dibuat (berlaku 60 menit).',
+      message: 'Pairing link berhasil dibuat (berlaku 60 menit).',
       data: {
-        code: row.code,
+        code: rawToken,
         store_id: row.store_id,
         expires_at: row.expires_at,
       },
@@ -100,15 +74,15 @@ export async function pairDevice(req: Request, res: Response): Promise<void> {
   const deviceFingerprint = typeof rawFp === 'string' ? rawFp.trim() : '';
   const code = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
   const storeId = typeof req.body?.store_id === 'string' ? req.body.store_id.trim() : '';
-  const deviceName = typeof req.body?.device_name === 'string' ? req.body.device_name.trim() || 'POS Terminal' : 'POS Terminal';
+  const deviceName = typeof req.body?.device_name === 'string' ? req.body.device_name.trim() || 'POS Kasir' : 'POS Kasir';
 
   if (deviceFingerprint.length < 8) {
     res.status(400).json({ success: false, message: 'device_fingerprint minimal 8 karakter' });
     return;
   }
 
-  if (!/^\d{6}$/.test(code)) {
-    res.status(400).json({ success: false, message: 'Kode pairing harus berupa 6 digit angka' });
+  if (code.length < 16 || code.length > 128 || !/^[A-Za-z0-9_-]+$/.test(code)) {
+    res.status(400).json({ success: false, message: 'Token pairing tidak valid' });
     return;
   }
 
@@ -117,11 +91,12 @@ export async function pairDevice(req: Request, res: Response): Promise<void> {
     return;
   }
 
+  const codeHash = hashDeviceToken(code);
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
 
-    const claimParams: any[] = [code];
+    const claimParams: any[] = [codeHash];
     const storeFilter = storeId ? 'AND store_id = $2' : '';
     if (storeId) claimParams.push(storeId);
 

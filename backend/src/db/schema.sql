@@ -141,13 +141,15 @@ CREATE TABLE IF NOT EXISTS device_pairing_codes (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     company_id UUID NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
     store_id UUID NOT NULL REFERENCES stores(id) ON DELETE CASCADE,
-    code VARCHAR(12) NOT NULL,
+    code VARCHAR(128) NOT NULL,
     created_by UUID REFERENCES users(id) ON DELETE SET NULL,
     expires_at TIMESTAMPTZ NOT NULL,
     used_at TIMESTAMPTZ,
     used_by_device_id UUID REFERENCES devices(id) ON DELETE SET NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE device_pairing_codes ALTER COLUMN code TYPE VARCHAR(128);
 
 CREATE INDEX IF NOT EXISTS idx_device_pairing_codes_code ON device_pairing_codes(code);
 CREATE INDEX IF NOT EXISTS idx_device_pairing_codes_company_id ON device_pairing_codes(company_id);

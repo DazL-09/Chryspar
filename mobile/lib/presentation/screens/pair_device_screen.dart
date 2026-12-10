@@ -116,8 +116,33 @@ Future<void> completePairingSession(
   }
 }
 
+String? extractPairingToken(String rawValue) {
+  final trimmed = rawValue.trim();
+  if (RegExp(r'^[A-Za-z0-9_-]{16,128}$').hasMatch(trimmed)) {
+    return trimmed;
+  }
+  final uri = Uri.tryParse(trimmed);
+  final uriCode = uri?.queryParameters['code']?.trim();
+  if (uriCode != null && RegExp(r'^[A-Za-z0-9_-]{16,128}$').hasMatch(uriCode)) {
+    return uriCode;
+  }
+  try {
+    final decoded = jsonDecode(trimmed);
+    if (decoded is Map && decoded['code'] != null) {
+      final codeStr = decoded['code'].toString().trim();
+      if (RegExp(r'^[A-Za-z0-9_-]{16,128}$').hasMatch(codeStr)) {
+        return codeStr;
+      }
+    }
+  } catch (_) {
+  }
+  return null;
+}
+
 class PairDeviceScreen extends ConsumerStatefulWidget {
-  const PairDeviceScreen({super.key});
+  final String? initialPairingLink;
+
+  const PairDeviceScreen({super.key, this.initialPairingLink});
 
   @override
   ConsumerState<PairDeviceScreen> createState() => _PairDeviceScreenState();
@@ -125,7 +150,6 @@ class PairDeviceScreen extends ConsumerStatefulWidget {
 
 class _PairDeviceScreenState extends ConsumerState<PairDeviceScreen> {
   final TextEditingController _codeController = TextEditingController();
-  final TextEditingController _deviceNameController = TextEditingController(text: 'POS Kasir');
   bool _loading = false;
   String? _error;
 
@@ -141,7 +165,15 @@ class _PairDeviceScreenState extends ConsumerState<PairDeviceScreen> {
   @override
   void initState() {
     super.initState();
-    if (_isReviewerAccount) {
+    final initialLink = widget.initialPairingLink;
+    if (initialLink != null && extractPairingToken(initialLink) != null) {
+      _codeController.text = initialLink;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_loading) {
+          _submitPair();
+        }
+      });
+    } else if (_isReviewerAccount) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && !_loading) {
           _submitDemoPair();
@@ -153,37 +185,13 @@ class _PairDeviceScreenState extends ConsumerState<PairDeviceScreen> {
   @override
   void dispose() {
     _codeController.dispose();
-    _deviceNameController.dispose();
     super.dispose();
-  }
-
-  String? _extractCodeFromScan(String rawValue) {
-    final trimmed = rawValue.trim();
-    if (RegExp(r'^\d{6}$').hasMatch(trimmed)) {
-      return trimmed;
-    }
-    final uri = Uri.tryParse(trimmed);
-    final uriCode = uri?.queryParameters['code']?.trim();
-    if (uriCode != null && RegExp(r'^\d{6}$').hasMatch(uriCode)) {
-      return uriCode;
-    }
-    try {
-      final decoded = jsonDecode(trimmed);
-      if (decoded is Map && decoded['code'] != null) {
-        final codeStr = decoded['code'].toString().trim();
-        if (RegExp(r'^\d{6}$').hasMatch(codeStr)) {
-          return codeStr;
-        }
-      }
-    } catch (_) {
-    }
-    return null;
   }
 
   Future<void> _openQrScanner() async {
     final scanned = await showDialog<String>(
       context: context,
-      builder: (_) => _QrScannerDialog(extractCode: _extractCodeFromScan),
+      builder: (_) => _QrScannerDialog(extractCode: extractPairingToken),
     );
 
     if (scanned != null && mounted) {
@@ -193,9 +201,9 @@ class _PairDeviceScreenState extends ConsumerState<PairDeviceScreen> {
   }
 
   Future<void> _submitPair() async {
-    final code = _extractCodeFromScan(_codeController.text);
+    final code = extractPairingToken(_codeController.text);
     if (code == null) {
-      setState(() => _error = 'Masukkan link pairing atau kode 6 digit angka dari Web CMS.');
+      setState(() => _error = 'Masukkan Link Pairing yang valid dari Web CMS.');
       return;
     }
 
@@ -226,10 +234,6 @@ class _PairDeviceScreenState extends ConsumerState<PairDeviceScreen> {
       final dio = ref.read(dioProvider);
       final serverUrl = await security.getServerUrl() ?? ApiConstants.defaultBaseUrl;
       final fingerprint = await security.getOrCreateDeviceFingerprint();
-      final deviceName = _deviceNameController.text.trim().isEmpty
-          ? 'POS Kasir'
-          : _deviceNameController.text.trim();
-
       final pairHeaders = <String, dynamic>{
         'X-Device-Fingerprint': fingerprint,
       };
@@ -243,13 +247,12 @@ class _PairDeviceScreenState extends ConsumerState<PairDeviceScreen> {
         }
       } catch (_) {
       }
-
       final pairRes = await dio.post(
         '$serverUrl$endpoint',
         options: Options(headers: pairHeaders),
         data: {
           ...payloadBuilder(fingerprint),
-          'device_name': deviceName,
+          'device_name': 'POS Kasir',
         },
       );
 
@@ -293,7 +296,7 @@ class _PairDeviceScreenState extends ConsumerState<PairDeviceScreen> {
 
     return AuthScaffold(
       title: 'Pasangkan Perangkat POS',
-      subtitle: 'Tempel Link Pairing, masukkan kode 6-digit, atau scan QR dari Owner/Manager di Web CMS.',
+      subtitle: 'Tempel Link Pairing atau scan QR dari Owner/Manager di Web CMS.',
       children: [
         if (_error != null) ...[
           AuthErrorBanner(message: _error!),
@@ -301,16 +304,9 @@ class _PairDeviceScreenState extends ConsumerState<PairDeviceScreen> {
         ],
         AuthField(
           controller: _codeController,
-          label: 'Link atau Kode Pairing (6 Digit)',
-          icon: Icons.pin_outlined,
-          keyboardType: TextInputType.text,
-          enabled: !_loading,
-        ),
-        const SizedBox(height: 12),
-        AuthField(
-          controller: _deviceNameController,
-          label: 'Nama Perangkat (Opsional)',
-          icon: Icons.tablet_android_outlined,
+          label: 'Link Pairing',
+          icon: Icons.link_outlined,
+          keyboardType: TextInputType.url,
           enabled: !_loading,
         ),
         const SizedBox(height: 16),

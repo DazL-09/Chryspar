@@ -275,9 +275,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get accountEditProfile => 'Edit Profile';
 
   @override
-  String get accountAddCashier => 'Add / Register Cashier';
-
-  @override
   String get accountRePairDevice => 'Re-Pair Device';
 
   @override

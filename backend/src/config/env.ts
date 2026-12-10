@@ -31,4 +31,15 @@ export const config = {
   supabaseServiceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY || '',
   reviewerDemoEmail: (process.env.REVIEWER_DEMO_EMAIL || '').trim().toLowerCase(),
   reviewerDemoStoreId: (process.env.REVIEWER_DEMO_STORE_ID || '').trim(),
+  corsOrigins: (process.env.CORS_ORIGIN || process.env.FRONTEND_URL || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean),
+  defaultCorsOrigins:
+    (process.env.NODE_ENV || 'development') === 'production'
+      ? [
+          process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : '',
+          process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : '',
+        ].filter(Boolean)
+      : ['http://localhost:5173', 'http://localhost:3000', 'http://127.0.0.1:5173'],
 };

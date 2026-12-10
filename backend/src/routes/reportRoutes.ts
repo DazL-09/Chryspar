@@ -5,12 +5,11 @@ import {
   resolveNeedsReviewOrder,
   getAuditLogs,
 } from '../controllers/reportController';
-import { authenticateToken, requireMfa, requireRole } from '../middleware/auth';
+import { authenticateToken, requireRole } from '../middleware/auth';
 
 const router = Router();
 
 router.use(authenticateToken);
-router.use(requireMfa);
 
 router.get('/summary', getSummaryReport);
 router.get('/needs-review', getNeedsReviewOrders);

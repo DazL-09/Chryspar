@@ -110,13 +110,15 @@ test('Ticket #48: resolveJwtSecret throws in production when secret is missing',
   assert.equal(resolveJwtSecret(undefined, 'dev-fallback', 'JWT_SECRET', 'development'), 'dev-fallback');
 });
 
-test('Ticket #49: userRoutes GET / enforces requireMfa', async () => {
+test('Ticket #49: userRoutes GET / enforces authenticateToken', async () => {
   const userRoutesModule = await import('../../src/routes/userRoutes.ts');
   const router = userRoutesModule.default as any;
+  const authLayer = router.stack.find((l: any) => !l.route && l.handle?.name === 'authenticateToken');
+  assert.ok(authLayer, 'Expected authenticateToken middleware on userRoutes');
   const getUsersLayer = router.stack.find((l: any) => l.route?.path === '/' && l.route?.methods?.get);
   assert.ok(getUsersLayer, 'GET / route must exist on userRoutes');
   const handlerNames = getUsersLayer.route.stack.map((s: any) => s.handle?.name);
-  assert.ok(handlerNames.includes('requireMfa'), `Expected requireMfa on GET /users, got ${handlerNames.join(', ')}`);
+  assert.ok(handlerNames.includes('getUsers'), `Expected getUsers on GET /users, got ${handlerNames.join(', ')}`);
 });
 
 test('Ticket #50: validateOrderPricing rejects tampered totals, underpayment, missing total, and flags catalog price mismatch', async () => {
@@ -253,25 +255,28 @@ test('Issue #63: MockFirebaseAuthService.verifyIdToken returns authTime from num
   assert.equal(verified2.authTime, undefined);
 });
 
-test('Issue #63: shiftRoutes enforces requireMfa on read routes and requireRole on reconcile', async () => {
+test('Issue #63: shiftRoutes enforces authenticateToken on read routes and requireRole on reconcile', async () => {
   const shiftRoutesModule = await import('../../src/routes/shiftRoutes.ts');
   const router = shiftRoutesModule.default as any;
+
+  const authLayer = router.stack.find((l: any) => !l.route && l.handle?.name === 'authenticateToken');
+  assert.ok(authLayer, 'Expected authenticateToken middleware on shiftRoutes');
 
   const getListLayer = router.stack.find((l: any) => l.route?.path === '/' && l.route?.methods?.get);
   assert.ok(getListLayer, 'GET / route must exist on shiftRoutes');
   const getListHandlers = getListLayer.route.stack.map((s: any) => s.handle?.name);
-  assert.ok(getListHandlers.includes('requireMfa'), `Expected requireMfa on GET /shifts, got ${getListHandlers.join(', ')}`);
+  assert.ok(getListHandlers.includes('getShifts'), `Expected getShifts on GET /shifts, got ${getListHandlers.join(', ')}`);
 
   const getByIdLayer = router.stack.find((l: any) => l.route?.path === '/:id' && l.route?.methods?.get);
   assert.ok(getByIdLayer, 'GET /:id route must exist on shiftRoutes');
   const getByIdHandlers = getByIdLayer.route.stack.map((s: any) => s.handle?.name);
-  assert.ok(getByIdHandlers.includes('requireMfa'), `Expected requireMfa on GET /shifts/:id, got ${getByIdHandlers.join(', ')}`);
+  assert.ok(getByIdHandlers.includes('getShiftById'), `Expected getShiftById on GET /shifts/:id, got ${getByIdHandlers.join(', ')}`);
 
   const reconcileLayer = router.stack.find((l: any) => l.route?.path === '/:id/reconcile' && l.route?.methods?.post);
   assert.ok(reconcileLayer, 'POST /:id/reconcile route must exist on shiftRoutes');
   const reconcileHandlers = reconcileLayer.route.stack.map((s: any) => s.handle?.name);
-  assert.ok(reconcileHandlers.includes('requireMfa'), `Expected requireMfa on POST /shifts/:id/reconcile, got ${reconcileHandlers.join(', ')}`);
-  assert.ok(reconcileHandlers.some((n: string) => n !== 'requireMfa' && n !== 'reconcileShiftEndpoint'), 'Expected requireRole middleware on POST /shifts/:id/reconcile');
+  assert.ok(reconcileHandlers.includes('reconcileShiftEndpoint'), `Expected reconcileShiftEndpoint on POST /shifts/:id/reconcile, got ${reconcileHandlers.join(', ')}`);
+  assert.ok(reconcileHandlers.some((n: string) => n !== 'reconcileShiftEndpoint'), 'Expected requireRole middleware on POST /shifts/:id/reconcile');
 });
 
 test('Issue #63: inventoryService locks product row with FOR UPDATE before restock and adjustment', async () => {
@@ -358,16 +363,16 @@ test('Issue #68: errorHandler masks 5xx details in production and includes reque
   }
 });
 
-test('Empty Shift Void: shiftRoutes POST /:id/void enforces requireMfa and requireRole', async () => {
+test('Empty Shift Void: shiftRoutes POST /:id/void enforces requireRole', async () => {
   const shiftRoutesModule = await import('../../src/routes/shiftRoutes.ts');
   const router = shiftRoutesModule.default as any;
 
   const voidLayer = router.stack.find((l: any) => l.route?.path === '/:id/void' && l.route?.methods?.post);
   assert.ok(voidLayer, 'POST /:id/void route must exist on shiftRoutes');
   const handlers = voidLayer.route.stack.map((s: any) => s.handle?.name);
-  assert.ok(handlers.includes('requireMfa'), `Expected requireMfa on POST /shifts/:id/void, got ${handlers.join(', ')}`);
+  assert.ok(handlers.includes('voidShift'), `Expected voidShift on POST /shifts/:id/void, got ${handlers.join(', ')}`);
   assert.ok(
-    handlers.some((n: string) => n !== 'requireMfa' && n !== 'voidShift'),
+    handlers.some((n: string) => n !== 'voidShift'),
     'Expected requireRole middleware on POST /shifts/:id/void'
   );
 });
@@ -629,11 +634,11 @@ test('ADR-0006: deviceRoutes removes /login-bind and /resume', async () => {
   assert.equal(router.stack.find((l: any) => l.route?.path === '/resume'), undefined);
 });
 
-test('Issue #89: requireMfa allows authenticated OWNER without mfaVerified', async () => {
-  const { requireMfa } = await import('../../src/middleware/auth.ts');
+test('Issue #89: requireRole allows authenticated OWNER without mfaVerified', async () => {
+  const { requireRole } = await import('../../src/middleware/auth.ts');
   let nextCalled = false;
   const res = mockRes();
-  requireMfa(
+  requireRole(['OWNER'])(
     { user: { companyId: 'c1', userId: 'u1', role: 'OWNER', mfaVerified: false } } as any,
     res,
     () => {
@@ -722,6 +727,188 @@ test('Issue #90: setupStaffPin returns 403 without req.device, 409 when pin_hash
     assert.equal(updateQuery!.params[2], 'comp-1');
   } finally {
     (pool as any).query = origQuery;
+  }
+});
+
+test('Audit: requireBoundDevice rejects unbound device even for OWNER without auto-registering', async () => {
+  const { requireBoundDevice } = await import('../../src/middleware/auth.ts');
+  const { pool } = await import('../../src/config/db.ts');
+
+  const origQuery = pool.query.bind(pool);
+  const queries: string[] = [];
+  (pool as any).query = async (sql: string) => {
+    queries.push(sql);
+    return { rows: [] };
+  };
+
+  try {
+    let nextCalled = false;
+    const res = mockRes();
+    await requireBoundDevice(
+      {
+        user: { companyId: 'comp-1', userId: 'u-1', firebaseUid: 'fb-1', role: 'OWNER', storeId: 'store-1', mfaVerified: false },
+        headers: { 'x-device-fingerprint': 'unbound-fp-123456' },
+      } as any,
+      res,
+      () => {
+        nextCalled = true;
+      }
+    );
+    assert.equal(nextCalled, false);
+    assert.equal(res.statusCode, 403);
+    assert.equal(res.body?.code, 'DEVICE_NOT_BOUND');
+    assert.equal(queries.some((q) => q.includes('INSERT INTO devices')), false);
+  } finally {
+    (pool as any).query = origQuery;
+  }
+});
+
+test('Audit: authenticateToken rejects Firebase user missing from users table', async () => {
+  const { authenticateToken } = await import('../../src/middleware/auth.ts');
+  const { getFirebaseAuthService } = await import('../../src/services/firebaseAuthService.ts');
+  const { pool } = await import('../../src/config/db.ts');
+
+  const origQuery = pool.query.bind(pool);
+  const firebaseAuth = getFirebaseAuthService();
+  const origVerify = firebaseAuth.verifyIdToken.bind(firebaseAuth);
+
+  (firebaseAuth as any).verifyIdToken = async () => ({
+    uid: 'deleted-fb-uid',
+    companyId: 'comp-1',
+    role: 'OWNER',
+  });
+  (pool as any).query = async () => ({ rows: [] });
+
+  try {
+    let nextCalled = false;
+    const res = mockRes();
+    await authenticateToken(
+      { headers: { authorization: 'Bearer fake-firebase-jwt' } } as any,
+      res,
+      () => {
+        nextCalled = true;
+      }
+    );
+    assert.equal(nextCalled, false);
+    assert.equal(res.statusCode, 401);
+  } finally {
+    (pool as any).query = origQuery;
+    (firebaseAuth as any).verifyIdToken = origVerify;
+  }
+});
+
+test('Issue #94: createPairingCode stores SHA-256 hash of opaque token and pairDevice verifies by hash with POS Kasir default', async () => {
+  const { createPairingCode, pairDevice, hashDeviceToken } = await import('../../src/controllers/deviceController.ts');
+  const { pool } = await import('../../src/config/db.ts');
+
+  const origQuery = pool.query.bind(pool);
+  const origConnect = pool.connect.bind(pool);
+  let storedCodeHash = '';
+  let storedDeviceName = '';
+
+  (pool as any).query = async (sql: string, params: any[]) => {
+    if (sql.includes('FROM stores')) {
+      return { rows: [{ id: '11111111-1111-4111-8111-111111111111' }] };
+    }
+    if (sql.includes('INSERT INTO device_pairing_codes')) {
+      storedCodeHash = params[2];
+      return {
+        rows: [
+          {
+            id: 'pair-id-1',
+            company_id: 'comp-1',
+            store_id: '11111111-1111-4111-8111-111111111111',
+            expires_at: new Date(Date.now() + 3600_000).toISOString(),
+            created_at: new Date().toISOString(),
+          },
+        ],
+      };
+    }
+    return { rows: [] };
+  };
+
+  (pool as any).connect = async () => ({
+    query: async (sql: string, params: any[] = []) => {
+      if (sql.includes('UPDATE device_pairing_codes') && sql.includes('FOR UPDATE SKIP LOCKED')) {
+        if (params[0] === storedCodeHash) {
+          return {
+            rows: [
+              {
+                id: 'pair-id-1',
+                company_id: 'comp-1',
+                store_id: '11111111-1111-4111-8111-111111111111',
+                created_by: 'u-1',
+              },
+            ],
+          };
+        }
+        return { rows: [] };
+      }
+      if (sql.includes('INSERT INTO devices')) {
+        storedDeviceName = params[3];
+        return {
+          rows: [
+            {
+              id: 'dev-1',
+              company_id: 'comp-1',
+              store_id: '11111111-1111-4111-8111-111111111111',
+              device_fingerprint: params[2],
+              device_name: params[3],
+              is_active: true,
+              last_sync_at: new Date().toISOString(),
+              created_at: new Date().toISOString(),
+              updated_at: new Date().toISOString(),
+            },
+          ],
+        };
+      }
+      if (sql.includes('FROM stores s')) {
+        return {
+          rows: [
+            {
+              id: '11111111-1111-4111-8111-111111111111',
+              name: 'Outlet Utama',
+              company_id: 'comp-1',
+              company_name: 'Chryspar Co',
+            },
+          ],
+        };
+      }
+      return { rows: [] };
+    },
+    release: () => {},
+  });
+
+  try {
+    const createRes = mockRes();
+    await createPairingCode(
+      {
+        user: { companyId: 'comp-1', userId: 'u-1', role: 'OWNER', storeId: '11111111-1111-4111-8111-111111111111' },
+        body: { store_id: '11111111-1111-4111-8111-111111111111' },
+      } as any,
+      createRes
+    );
+    assert.equal(createRes.statusCode, 201);
+    const rawToken = createRes.body?.data?.code;
+    assert.equal(typeof rawToken, 'string');
+    assert.ok(rawToken.length >= 24);
+    assert.notEqual(storedCodeHash, rawToken);
+    assert.equal(storedCodeHash, hashDeviceToken(rawToken));
+
+    const pairRes = mockRes();
+    await pairDevice(
+      {
+        headers: { 'x-device-fingerprint': 'device-fp-123456' },
+        body: { code: rawToken },
+      } as any,
+      pairRes
+    );
+    assert.equal(pairRes.statusCode, 200);
+    assert.equal(pairRes.body?.success, true);
+    assert.equal(storedDeviceName, 'POS Kasir');
+  } finally {
+    (pool as any).query = origQuery;
+    (pool as any).connect = origConnect;
   }
 });
 

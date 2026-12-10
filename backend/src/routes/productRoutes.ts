@@ -9,15 +9,15 @@ import {
   adjustProductStock,
   uploadProductImage,
 } from '../controllers/productController';
-import { authenticateToken, requireMfa, requireRole } from '../middleware/auth';
+import { authenticateToken, requireRole } from '../middleware/auth';
 
 const router = Router();
 
 router.use(authenticateToken);
 
-router.get('/', requireMfa, getProducts);
+router.get('/', getProducts);
 router.post('/upload-image', requireRole(['OWNER', 'MANAGER']), uploadProductImage);
-router.get('/:id', requireMfa, getProductById);
+router.get('/:id', getProductById);
 router.post('/', requireRole(['OWNER', 'MANAGER']), createProduct);
 router.patch('/:id', requireRole(['OWNER', 'MANAGER']), updateProduct);
 router.put('/:id', requireRole(['OWNER', 'MANAGER']), updateProduct);
