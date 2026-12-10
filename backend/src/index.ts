@@ -27,7 +27,7 @@ const app = express();
 
 app.use(requestIdMiddleware);
 app.use(helmet());
-const allowedOrigins = config.corsOrigins.length > 0 ? config.corsOrigins : config.defaultCorsOrigins;
+const allowedOrigins = Array.from(new Set([...config.corsOrigins, ...config.defaultCorsOrigins]));
 app.use(
   cors({
     origin: (origin, callback) => {

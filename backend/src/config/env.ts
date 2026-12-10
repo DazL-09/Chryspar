@@ -38,6 +38,7 @@ export const config = {
   defaultCorsOrigins:
     (process.env.NODE_ENV || 'development') === 'production'
       ? [
+          'https://chryspar-cms.vercel.app',
           process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : '',
           process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : '',
         ].filter(Boolean)
