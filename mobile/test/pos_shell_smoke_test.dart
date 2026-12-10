@@ -38,6 +38,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(tester.takeException(), isNull);
+    expect(tester.getTopLeft(find.text('Home').last).dy, greaterThan(750));
 
     for (final tab in ['History', 'Inventory', 'More', 'Home']) {
       await tester.tap(find.text(tab).last);

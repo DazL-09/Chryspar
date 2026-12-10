@@ -271,8 +271,8 @@ class _PosShellState extends ConsumerState<PosShell> with WidgetsBindingObserver
             ? null
             : SafeArea(
           top: false,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 64),
+          child: SizedBox(
+            height: 64,
             child: StreamBuilder<List<LocalProduct>>(
               stream: db.watchLowStock(5),
               builder: (context, snapshot) {
@@ -281,27 +281,26 @@ class _PosShellState extends ConsumerState<PosShell> with WidgetsBindingObserver
                   clipBehavior: Clip.none,
                   alignment: Alignment.topCenter,
                   children: [
-                    Positioned.fill(
-                      child: Container(
-                        decoration: const BoxDecoration(
-                          color: AppTheme.surface,
-                          border: Border(top: BorderSide(color: AppTheme.border)),
-                        ),
-                        child: Row(
-                          children: [
-                            _NavItem(icon: Icons.home_outlined, label: context.l10n.navHome, selected: _index == 0, onTap: () => setState(() => _index = 0)),
-                            _NavItem(icon: Icons.receipt_long_outlined, label: context.l10n.navHistory, selected: _index == 1, onTap: () => setState(() => _index = 1)),
-                            const SizedBox(width: 76),
-                            _NavItem(
-                              icon: Icons.inventory_2_outlined,
-                              label: context.l10n.navInventory,
-                              selected: _index == 2,
-                              badgeCount: lowStockCount,
-                              onTap: () => setState(() => _index = 2),
-                            ),
-                            _NavItem(icon: Icons.more_horiz, label: context.l10n.navMore, selected: _index == moreIndex, onTap: () => setState(() => _index = moreIndex)),
-                          ],
-                        ),
+                    Container(
+                      height: 64,
+                      decoration: const BoxDecoration(
+                        color: AppTheme.surface,
+                        border: Border(top: BorderSide(color: AppTheme.border)),
+                      ),
+                      child: Row(
+                        children: [
+                          _NavItem(icon: Icons.home_outlined, label: context.l10n.navHome, selected: _index == 0, onTap: () => setState(() => _index = 0)),
+                          _NavItem(icon: Icons.receipt_long_outlined, label: context.l10n.navHistory, selected: _index == 1, onTap: () => setState(() => _index = 1)),
+                          const SizedBox(width: 76),
+                          _NavItem(
+                            icon: Icons.inventory_2_outlined,
+                            label: context.l10n.navInventory,
+                            selected: _index == 2,
+                            badgeCount: lowStockCount,
+                            onTap: () => setState(() => _index = 2),
+                          ),
+                          _NavItem(icon: Icons.more_horiz, label: context.l10n.navMore, selected: _index == moreIndex, onTap: () => setState(() => _index = moreIndex)),
+                        ],
                       ),
                     ),
                     Positioned(
