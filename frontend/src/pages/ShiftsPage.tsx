@@ -1,12 +1,18 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ColumnDef } from '@tanstack/react-table';
 import api from '../api/client';
 import { formatRupiah, toIsoStart, toIsoEnd } from '../lib/utils';
 import { useAuth } from '../context/AuthContext';
-import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
+import { DataTable } from '@/components/ui/data-table';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { SortableHeader } from '@/components/ui/sortable-header';
-import { useTableSort } from '@/hooks/useTableSort';
 import { LoadingButton } from '@/components/ui/loading-button';
 import {
   Dialog,
@@ -38,6 +44,7 @@ import {
   Info,
   Calculator,
   Trash2,
+  MoreHorizontal,
 } from 'lucide-react';
 
 interface ShiftItem {
@@ -141,19 +148,6 @@ export const ShiftsPage: React.FC = () => {
   useEffect(() => {
     setPage(1);
   }, [statusFilter, selectedStore, fromDate, toDate]);
-
-  const {
-    sortedItems: sortedShifts,
-    toggleSort: toggleShiftSort,
-    getDirection: getShiftSortDir,
-  } = useTableSort(shifts, {
-    cashier: (s) => s.cashier_name,
-    opened_at: (s) => new Date(s.opened_at).getTime(),
-    start_cash: (s) => Number(s.start_cash ?? 0),
-    expected_cash: (s) => Number(s.expected_cash ?? 0),
-    actual_cash: (s) => (s.actual_cash === null ? null : Number(s.actual_cash)),
-    variance: (s) => (s.variance === null ? null : Number(s.variance)),
-  });
 
   const reconcileMutation = useMutation({
     mutationFn: async ({ shiftId, actualCash }: { shiftId: string; actualCash: number }) => {
@@ -310,6 +304,200 @@ export const ShiftsPage: React.FC = () => {
     </div>
   );
 
+  const shiftColumns = useMemo<ColumnDef<ShiftItem>[]>(
+    () => [
+      {
+        id: 'cashier',
+        accessorFn: (row) => row.cashier_name,
+        meta: { label: 'Kasir & Cabang' },
+        header: ({ column }) => (
+          <SortableHeader
+            label="Kasir & Cabang"
+            direction={column.getIsSorted() || null}
+            onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')}
+          />
+        ),
+        cell: ({ row }) => (
+          <div>
+            <div className="font-semibold text-[#18181B]">{row.original.cashier_name}</div>
+            <div className="text-xs text-[#71717A] flex items-center mt-0.5">
+              <Store className="w-3 h-3 mr-1 text-[#71717A]" />
+              {row.original.store_name}
+            </div>
+          </div>
+        ),
+      },
+      {
+        id: 'opened_at',
+        accessorFn: (row) => new Date(row.opened_at).getTime(),
+        meta: { label: 'Waktu Buka / Tutup', cellClassName: 'tabular-nums' },
+        header: ({ column }) => (
+          <SortableHeader
+            label="Waktu Buka / Tutup"
+            direction={column.getIsSorted() || null}
+            onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')}
+          />
+        ),
+        cell: ({ row }) => {
+          const s = row.original;
+          return (
+            <>
+              <div className="text-xs text-[#18181B]">
+                Buka: {new Date(s.opened_at).toLocaleDateString('id-ID', { day: '2-digit', month: 'short' })}{' '}
+                {new Date(s.opened_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}
+              </div>
+              <div className="text-xs text-[#71717A] mt-0.5">
+                {s.closed_at
+                  ? `Tutup: ${new Date(s.closed_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}`
+                  : 'Sedang berjalan'}
+              </div>
+            </>
+          );
+        },
+      },
+      {
+        id: 'start_cash',
+        accessorFn: (row) => Number(row.start_cash ?? 0),
+        meta: { label: 'Modal Awal', headerClassName: 'text-right', cellClassName: 'text-right text-[#18181B] tabular-nums' },
+        header: ({ column }) => (
+          <SortableHeader
+            label="Modal Awal"
+            align="right"
+            direction={column.getIsSorted() || null}
+            onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')}
+          />
+        ),
+        cell: ({ row }) => formatRupiah(row.original.start_cash),
+      },
+      {
+        id: 'expected_cash',
+        accessorFn: (row) => Number(row.expected_cash ?? 0),
+        meta: { label: 'Catatan Sistem', headerClassName: 'text-right', cellClassName: 'text-right font-medium text-[#18181B] tabular-nums' },
+        header: ({ column }) => (
+          <SortableHeader
+            label="Catatan Sistem"
+            align="right"
+            direction={column.getIsSorted() || null}
+            onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')}
+          />
+        ),
+        cell: ({ row }) => formatRupiah(row.original.expected_cash),
+      },
+      {
+        id: 'actual_cash',
+        accessorFn: (row) => (row.actual_cash === null ? -1 : Number(row.actual_cash)),
+        meta: { label: 'Uang Fisik', headerClassName: 'text-right', cellClassName: 'text-right font-semibold text-[#18181B] tabular-nums' },
+        header: ({ column }) => (
+          <SortableHeader
+            label="Uang Fisik"
+            align="right"
+            direction={column.getIsSorted() || null}
+            onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')}
+          />
+        ),
+        cell: ({ row }) => formatRupiah(row.original.actual_cash),
+      },
+      {
+        id: 'variance',
+        accessorFn: (row) => (row.variance === null ? 0 : Number(row.variance)),
+        meta: { label: 'Selisih Kas', headerClassName: 'text-right', cellClassName: 'text-right' },
+        header: ({ column }) => (
+          <SortableHeader
+            label="Selisih Kas"
+            align="right"
+            direction={column.getIsSorted() || null}
+            onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')}
+          />
+        ),
+        cell: ({ row }) => {
+          const s = row.original;
+          const isClosed = s.status === 'CLOSED';
+          const variance = s.variance;
+          if (!isClosed || variance === null) {
+            return <span className="text-xs text-[#71717A] italic">Belum dihitung</span>;
+          }
+          if (variance === 0) {
+            return (
+              <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-[#F0FDF4] text-[#15803D] border border-[#BBF7D0] tabular-nums">
+                <CheckCircle className="w-3 h-3 mr-1 text-[#15803D]" />
+                Pas (Rp 0)
+              </span>
+            );
+          }
+          if (variance < 0) {
+            return (
+              <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-[#FEF2F2] text-[#B91C1C] border border-[#FECACA] tabular-nums">
+                <AlertCircle className="w-3 h-3 mr-1 text-[#B91C1C]" />
+                Kurang: {formatRupiah(variance)}
+              </span>
+            );
+          }
+          return (
+            <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-[#FFFBEB] text-[#B45309] border border-[#FDE68A] tabular-nums">
+              <AlertTriangle className="w-3 h-3 mr-1 text-[#B45309]" />
+              Lebih: +{formatRupiah(variance)}
+            </span>
+          );
+        },
+      },
+      {
+        accessorKey: 'status',
+        meta: { label: 'Status', headerClassName: 'text-center', cellClassName: 'text-center' },
+        header: () => 'Status',
+        cell: ({ row }) => renderStatusBadge(row.original.status),
+      },
+      {
+        id: 'actions',
+        enableHiding: false,
+        meta: { headerClassName: 'text-right', cellClassName: 'text-right' },
+        header: () => 'Aksi',
+        cell: ({ row }) => {
+          const s = row.original;
+          const hasMenu = s.status !== 'VOIDED';
+          return (
+            <div className="inline-flex items-center justify-end gap-1">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => viewShiftDetail(s)}
+                className="h-8 px-2.5 text-xs font-medium text-[#15803D] border-[#BBF7D0] bg-[#F0FDF4] hover:bg-[#DCFCE7]"
+              >
+                <Info className="w-3.5 h-3.5 mr-1" />
+                Detail
+              </Button>
+              {hasMenu && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button type="button" variant="ghost" size="icon" aria-label="Aksi lainnya" className="h-8 w-8">
+                      <MoreHorizontal className="w-4 h-4" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem onClick={() => openReconcileModal(s)}>
+                      <Calculator className="w-3.5 h-3.5 mr-2" />
+                      Rekonsiliasi Shift
+                    </DropdownMenuItem>
+                    {s.total_orders === 0 && (
+                      <DropdownMenuItem
+                        onClick={() => openVoidModal(s)}
+                        className="text-[#B91C1C] focus:text-[#B91C1C]"
+                      >
+                        <Trash2 className="w-3.5 h-3.5 mr-2" />
+                        Void Shift Kosong
+                      </DropdownMenuItem>
+                    )}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+            </div>
+          );
+        },
+      },
+    ],
+    []
+  );
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
@@ -418,220 +606,81 @@ export const ShiftsPage: React.FC = () => {
         </div>
       </div>
 
-      <div className="bg-white border border-[#E5E7EB] rounded-xl overflow-hidden">
-        <div className="md:hidden divide-y divide-[#E5E7EB]">
-          {loading ? (
-            Array.from({ length: 4 }).map((_, idx) => (
-              <div key={idx} className="p-4 space-y-2.5">
-                <div className="flex justify-between">
-                  <Skeleton className="h-4 w-32" />
-                  <Skeleton className="h-5 w-16 rounded-full" />
+      <DataTable
+        columns={shiftColumns}
+        data={shifts}
+        loading={loading}
+        skeletonRows={5}
+        getRowId={(s) => s.id}
+        showColumnToggle
+        emptyState={<p className="text-sm text-[#71717A]">Belum ada riwayat shift yang tercatat.</p>}
+        pagination={
+          pagination.total_pages > 1
+            ? {
+                page: pagination.page,
+                pageSize: pagination.page_size,
+                total: pagination.total,
+                totalPages: pagination.total_pages,
+                onPageChange: (next) => setPage(next),
+                itemLabel: 'shift',
+              }
+            : undefined
+        }
+        renderMobileCard={(s) => {
+          const isClosed = s.status === 'CLOSED';
+          const variance = s.variance;
+          return (
+            <div className="bg-white border border-[#E5E7EB] rounded-xl p-4 space-y-3">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="font-semibold text-sm text-[#18181B] truncate">{s.cashier_name}</div>
+                  <div className="text-xs text-[#71717A] flex items-center gap-1 mt-0.5">
+                    <Store className="w-3 h-3 flex-shrink-0" />
+                    <span className="truncate">{s.store_name}</span>
+                  </div>
                 </div>
-                <Skeleton className="h-3 w-40" />
-                <Skeleton className="h-8 w-full rounded-lg" />
+                {renderStatusBadge(s.status)}
               </div>
-            ))
-          ) : sortedShifts.length === 0 ? (
-            <div className="px-4 py-10 text-center text-sm text-[#71717A]">
-              Belum ada riwayat shift yang tercatat.
-            </div>
-          ) : (
-            sortedShifts.map((s) => {
-              const isClosed = s.status === 'CLOSED';
-              const variance = s.variance;
-              return (
-                <div key={s.id} className="p-4 space-y-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="font-semibold text-sm text-[#18181B] truncate">{s.cashier_name}</div>
-                      <div className="text-xs text-[#71717A] flex items-center gap-1 mt-0.5">
-                        <Store className="w-3 h-3 flex-shrink-0" />
-                        <span className="truncate">{s.store_name}</span>
-                      </div>
-                    </div>
-                    {renderStatusBadge(s.status)}
-                  </div>
 
-                  <div className="grid grid-cols-3 gap-2 text-xs bg-[#F9FAFB] p-2.5 rounded-xl border border-[#E5E7EB]">
-                    <div>
-                      <div className="text-[10px] text-[#71717A]">Modal Awal</div>
-                      <div className="font-semibold text-[#18181B] tabular-nums">{formatRupiah(s.start_cash)}</div>
-                    </div>
-                    <div>
-                      <div className="text-[10px] text-[#71717A]">Catatan Sistem</div>
-                      <div className="font-semibold text-[#18181B] tabular-nums">{formatRupiah(s.expected_cash)}</div>
-                    </div>
-                    <div>
-                      <div className="text-[10px] text-[#71717A]">Uang Fisik</div>
-                      <div className="font-semibold text-[#18181B] tabular-nums">{formatRupiah(s.actual_cash)}</div>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      {!isClosed || variance === null ? (
-                        <span className="text-xs text-[#71717A] italic">Belum dihitung</span>
-                      ) : variance === 0 ? (
-                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#F0FDF4] text-[#15803D] border border-[#BBF7D0] tabular-nums whitespace-nowrap">
-                          Pas (Rp 0)
-                        </span>
-                      ) : variance < 0 ? (
-                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#FEF2F2] text-[#B91C1C] border border-[#FECACA] tabular-nums whitespace-nowrap">
-                          Kurang: {formatRupiah(variance)}
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#FFFBEB] text-[#B45309] border border-[#FDE68A] tabular-nums whitespace-nowrap">
-                          Lebih: +{formatRupiah(variance)}
-                        </span>
-                      )}
-                    </div>
-                    {renderActionButtons(s)}
-                  </div>
+              <div className="grid grid-cols-3 gap-2 text-xs bg-[#F9FAFB] p-2.5 rounded-xl border border-[#E5E7EB]">
+                <div>
+                  <div className="text-[10px] text-[#71717A]">Modal Awal</div>
+                  <div className="font-semibold text-[#18181B] tabular-nums">{formatRupiah(s.start_cash)}</div>
                 </div>
-              );
-            })
-          )}
-        </div>
+                <div>
+                  <div className="text-[10px] text-[#71717A]">Catatan Sistem</div>
+                  <div className="font-semibold text-[#18181B] tabular-nums">{formatRupiah(s.expected_cash)}</div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-[#71717A]">Uang Fisik</div>
+                  <div className="font-semibold text-[#18181B] tabular-nums">{formatRupiah(s.actual_cash)}</div>
+                </div>
+              </div>
 
-        <div className="hidden md:block overflow-x-auto">
-          <table className="min-w-full divide-y divide-[#E5E7EB] text-left text-sm">
-            <thead className="bg-[#F9FAFB] text-[#71717A] uppercase text-xs font-semibold">
-              <tr>
-                <th className="px-5 py-3">
-                  <SortableHeader label="Kasir & Cabang" direction={getShiftSortDir('cashier')} onClick={() => toggleShiftSort('cashier')} />
-                </th>
-                <th className="px-5 py-3">
-                  <SortableHeader label="Waktu Buka / Tutup" direction={getShiftSortDir('opened_at')} onClick={() => toggleShiftSort('opened_at')} />
-                </th>
-                <th className="px-5 py-3 text-right">
-                  <SortableHeader label="Modal Awal" align="right" direction={getShiftSortDir('start_cash')} onClick={() => toggleShiftSort('start_cash')} />
-                </th>
-                <th className="px-5 py-3 text-right">
-                  <SortableHeader label="Catatan Sistem" align="right" direction={getShiftSortDir('expected_cash')} onClick={() => toggleShiftSort('expected_cash')} />
-                </th>
-                <th className="px-5 py-3 text-right">
-                  <SortableHeader label="Uang Fisik" align="right" direction={getShiftSortDir('actual_cash')} onClick={() => toggleShiftSort('actual_cash')} />
-                </th>
-                <th className="px-5 py-3 text-right">
-                  <SortableHeader label="Selisih Kas" align="right" direction={getShiftSortDir('variance')} onClick={() => toggleShiftSort('variance')} />
-                </th>
-                <th className="px-5 py-3 text-center">Status</th>
-                <th className="px-5 py-3 text-right">Aksi</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#E5E7EB]">
-              {loading ? (
-                Array.from({ length: 5 }).map((_, idx) => (
-                  <tr key={idx}>
-                    <td className="px-5 py-4"><Skeleton className="h-4 w-32" /></td>
-                    <td className="px-5 py-4"><Skeleton className="h-4 w-36" /></td>
-                    <td className="px-5 py-4 text-right"><Skeleton className="h-4 w-20 ml-auto" /></td>
-                    <td className="px-5 py-4 text-right"><Skeleton className="h-4 w-20 ml-auto" /></td>
-                    <td className="px-5 py-4 text-right"><Skeleton className="h-4 w-20 ml-auto" /></td>
-                    <td className="px-5 py-4 text-center"><Skeleton className="h-5 w-20 mx-auto rounded-full" /></td>
-                    <td className="px-5 py-4 text-center"><Skeleton className="h-5 w-16 mx-auto rounded-full" /></td>
-                    <td className="px-5 py-4 text-right"><Skeleton className="h-4 w-16 ml-auto" /></td>
-                  </tr>
-                ))
-              ) : shifts.length === 0 ? (
-                <tr>
-                  <td colSpan={8} className="px-5 py-12 text-center text-[#71717A]">
-                    Belum ada riwayat shift yang tercatat.
-                  </td>
-                </tr>
-              ) : (
-                sortedShifts.map((s) => {
-                  const isClosed = s.status === 'CLOSED';
-                  const variance = s.variance;
-
-                  return (
-                    <tr key={s.id} className="hover:bg-[#F9FAFB] transition-colors">
-                      <td className="px-5 py-4">
-                        <div className="font-semibold text-[#18181B]">{s.cashier_name}</div>
-                        <div className="text-xs text-[#71717A] flex items-center mt-0.5">
-                          <Store className="w-3 h-3 mr-1 text-[#71717A]" />
-                          {s.store_name}
-                        </div>
-                      </td>
-                      <td className="px-5 py-4 tabular-nums">
-                        <div className="text-xs text-[#18181B]">
-                          Buka: {new Date(s.opened_at).toLocaleDateString('id-ID', { day: '2-digit', month: 'short' })}{' '}
-                          {new Date(s.opened_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}
-                        </div>
-                        <div className="text-xs text-[#71717A] mt-0.5">
-                          {s.closed_at
-                            ? `Tutup: ${new Date(s.closed_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}`
-                            : 'Sedang berjalan'}
-                        </div>
-                      </td>
-                      <td className="px-5 py-4 text-right text-[#18181B] tabular-nums">
-                        {formatRupiah(s.start_cash)}
-                      </td>
-                      <td className="px-5 py-4 text-right font-medium text-[#18181B] tabular-nums">
-                        {formatRupiah(s.expected_cash)}
-                      </td>
-                      <td className="px-5 py-4 text-right text-[#18181B] font-semibold tabular-nums">
-                        {formatRupiah(s.actual_cash)}
-                      </td>
-                      <td className="px-5 py-4 text-right">
-                        {!isClosed || variance === null ? (
-                          <span className="text-xs text-[#71717A] italic">Belum dihitung</span>
-                        ) : variance === 0 ? (
-                          <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-[#F0FDF4] text-[#15803D] border border-[#BBF7D0] tabular-nums">
-                            <CheckCircle className="w-3 h-3 mr-1 text-[#15803D]" />
-                            Pas (Rp 0)
-                          </span>
-                        ) : variance < 0 ? (
-                          <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-[#FEF2F2] text-[#B91C1C] border border-[#FECACA] tabular-nums">
-                            <AlertCircle className="w-3 h-3 mr-1 text-[#B91C1C]" />
-                            Kurang: {formatRupiah(variance)}
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-[#FFFBEB] text-[#B45309] border border-[#FDE68A] tabular-nums">
-                            <AlertTriangle className="w-3 h-3 mr-1 text-[#B45309]" />
-                            Lebih: +{formatRupiah(variance)}
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-5 py-4 text-center">
-                        {renderStatusBadge(s.status)}
-                      </td>
-                      <td className="px-5 py-4 text-right">
-                        {renderActionButtons(s)}
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-        {pagination.total_pages > 1 && (
-          <div className="flex items-center justify-between px-4 py-3 border-t border-[#E5E7EB] text-xs text-[#71717A]">
-            <span>
-              Halaman {pagination.page} dari {pagination.total_pages} ({pagination.total} shift)
-            </span>
-            <div className="flex items-center gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={page <= 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-              >
-                Sebelumnya
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={page >= pagination.total_pages}
-                onClick={() => setPage((p) => Math.min(pagination.total_pages, p + 1))}
-              >
-                Berikutnya
-              </Button>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  {!isClosed || variance === null ? (
+                    <span className="text-xs text-[#71717A] italic">Belum dihitung</span>
+                  ) : variance === 0 ? (
+                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#F0FDF4] text-[#15803D] border border-[#BBF7D0] tabular-nums whitespace-nowrap">
+                      Pas (Rp 0)
+                    </span>
+                  ) : variance < 0 ? (
+                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#FEF2F2] text-[#B91C1C] border border-[#FECACA] tabular-nums whitespace-nowrap">
+                      Kurang: {formatRupiah(variance)}
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#FFFBEB] text-[#B45309] border border-[#FDE68A] tabular-nums whitespace-nowrap">
+                      Lebih: +{formatRupiah(variance)}
+                    </span>
+                  )}
+                </div>
+                {renderActionButtons(s)}
+              </div>
             </div>
-          </div>
-        )}
-      </div>
+          );
+        }}
+      />
 
       {showDetailModal && selectedShift && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
@@ -975,4 +1024,5 @@ export const ShiftsPage: React.FC = () => {
       </Dialog>
     </div>
   );
+
 };

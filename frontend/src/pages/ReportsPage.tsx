@@ -1,13 +1,14 @@
 import React, { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { parseAsString, useQueryStates } from 'nuqs';
-import { format, subDays } from 'date-fns';
+import { eachDayOfInterval, format, parseISO, subDays } from 'date-fns';
 import api from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { formatRupiah, fromDateRange, toDateRange, toIsoEnd, toIsoStart } from '../lib/utils';
 import { Skeleton } from '@/components/ui/skeleton';
+import { ColumnDef } from '@tanstack/react-table';
+import { DataTable } from '@/components/ui/data-table';
 import { SortableHeader } from '@/components/ui/sortable-header';
-import { useTableSort } from '@/hooks/useTableSort';
 import {
   Select,
   SelectContent,
@@ -125,15 +126,64 @@ export const ReportsPage: React.FC = () => {
   const stores = storesQuery.data ?? [];
   const loading = reportQuery.isLoading;
 
-  const {
-    sortedItems: sortedTopProducts,
-    toggleSort: toggleTopSort,
-    getDirection: getTopSortDir,
-  } = useTableSort(data?.topSellingProducts ?? [], {
-    product_name: (p) => p.product_name,
-    total_quantity: (p) => Number(p.total_quantity ?? 0),
-    total_revenue: (p) => Number(p.total_revenue ?? 0),
-  });
+  type TopProduct = ReportData['topSellingProducts'][number];
+  const topProductColumns = useMemo<ColumnDef<TopProduct>[]>(
+    () => [
+      {
+        accessorKey: 'product_name',
+        header: ({ column }) => (
+          <SortableHeader
+            label="Produk"
+            direction={column.getIsSorted() || null}
+            onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')}
+          />
+        ),
+        cell: ({ row }) => (
+          <div className="font-semibold text-[#18181B] flex items-center gap-2">
+            <span className="w-6 h-6 rounded-full bg-[#F4F4F5] text-[#18181B] flex items-center justify-center text-xs font-bold tabular-nums">
+              {row.index + 1}
+            </span>
+            {row.original.product_name}
+          </div>
+        ),
+      },
+      {
+        accessorKey: 'barcode',
+        meta: { cellClassName: 'font-mono text-xs text-[#71717A] tabular-nums' },
+        header: () => 'Barcode',
+        cell: ({ row }) => row.original.barcode || '-',
+      },
+      {
+        id: 'total_quantity',
+        accessorFn: (row) => Number(row.total_quantity ?? 0),
+        meta: { headerClassName: 'text-center', cellClassName: 'text-center font-medium text-[#18181B] tabular-nums' },
+        header: ({ column }) => (
+          <SortableHeader
+            label="Kuantitas"
+            align="center"
+            direction={column.getIsSorted() || null}
+            onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')}
+          />
+        ),
+        cell: ({ row }) => row.original.total_quantity,
+      },
+      {
+        id: 'total_revenue',
+        accessorFn: (row) => Number(row.total_revenue ?? 0),
+        meta: { headerClassName: 'text-right', cellClassName: 'text-right font-bold text-[#18181B] tabular-nums' },
+        header: ({ column }) => (
+          <SortableHeader
+            label="Total Penjualan"
+            align="right"
+            direction={column.getIsSorted() || null}
+            onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')}
+          />
+        ),
+        cell: ({ row }) => formatRupiah(Number(row.original.total_revenue || 0)),
+      },
+    ],
+    []
+  );
   const error = reportQuery.isError
     ? (reportQuery.error as Error)?.message || 'Terjadi kesalahan saat memuat laporan'
     : null;
@@ -151,6 +201,38 @@ export const ReportsPage: React.FC = () => {
   const handleDateRangeChange = (range: DateRange) => {
     setFilters(fromDateRange(range));
   };
+
+  const chartData = useMemo(() => {
+    const raw = data?.dailyTrend ?? [];
+    const byDate = new Map(raw.map((d) => [d.date, d]));
+    const start = filters.from ? parseISO(filters.from) : null;
+    const end = filters.to ? parseISO(filters.to) : null;
+    if (start && end && !isNaN(start.getTime()) && !isNaN(end.getTime()) && start <= end) {
+      const days = eachDayOfInterval({ start, end });
+      if (days.length <= 60) {
+        return days.map((day) => {
+          const key = format(day, 'yyyy-MM-dd');
+          const row = byDate.get(key);
+          return {
+            date: format(day, 'dd MMM'),
+            gross_sales: row?.gross_sales ?? 0,
+            total_cogs: row?.total_cogs ?? 0,
+            gross_profit: row?.gross_profit ?? 0,
+          };
+        });
+      }
+    }
+    return raw.length > 0
+      ? raw
+      : [
+          {
+            date: 'Ringkasan',
+            gross_sales: data?.gross_sales || 0,
+            total_cogs: data?.total_cogs || 0,
+            gross_profit: data?.gross_profit || 0,
+          },
+        ];
+  }, [data, filters.from, filters.to]);
 
   return (
     <div className="space-y-6">
@@ -228,7 +310,7 @@ export const ReportsPage: React.FC = () => {
               value={filters.store || 'ALL'}
               onValueChange={(val) => setFilters({ store: val === 'ALL' ? null : val })}
             >
-              <SelectTrigger aria-label="Filter toko" className="w-full sm:w-48">
+              <SelectTrigger aria-label="Filter toko" className="w-full sm:w-56">
                 <SelectValue placeholder="Semua Toko / Cabang" />
               </SelectTrigger>
               <SelectContent>
@@ -373,18 +455,7 @@ export const ReportsPage: React.FC = () => {
           <div className="h-72">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart
-                data={
-                  data?.dailyTrend && data.dailyTrend.length > 0
-                    ? data.dailyTrend
-                    : [
-                        {
-                          date: 'Ringkasan',
-                          gross_sales: data?.gross_sales || 0,
-                          total_cogs: data?.total_cogs || 0,
-                          gross_profit: data?.gross_profit || 0,
-                        },
-                      ]
-                }
+                data={chartData}
                 margin={{ top: 8, right: 16, left: 0, bottom: 0 }}
               >
                 <defs>
@@ -520,97 +591,32 @@ export const ReportsPage: React.FC = () => {
             5 Produk Terlaris (Top Selling SKUs)
           </h2>
 
-          <div className="md:hidden divide-y divide-[#E5E7EB]">
-            {loading && !data ? (
-              Array.from({ length: 4 }).map((_, idx) => (
-                <div key={idx} className="py-3 flex justify-between items-center">
-                  <div className="space-y-1.5">
-                    <Skeleton className="h-4 w-36" />
-                    <Skeleton className="h-3 w-24" />
-                  </div>
-                  <Skeleton className="h-4 w-24" />
-                </div>
-              ))
-            ) : !data?.topSellingProducts || data.topSellingProducts.length === 0 ? (
-              <p className="py-8 text-center text-sm text-[#71717A]">Belum ada penjualan pada periode ini.</p>
-            ) : (
-              sortedTopProducts.map((p, idx) => (
-                <div key={p.id} className="py-3 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="w-6 h-6 rounded-full bg-[#F4F4F5] text-[#18181B] flex items-center justify-center text-xs font-bold tabular-nums flex-shrink-0">
-                      {idx + 1}
-                    </span>
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-[#18181B] truncate">{p.product_name}</p>
-                      <p className="text-xs text-[#71717A] tabular-nums">
-                        {p.total_quantity} terjual &bull; {p.barcode || '-'}
-                      </p>
-                    </div>
-                  </div>
-                  <span className="text-sm font-bold text-[#18181B] tabular-nums flex-shrink-0">
-                    {formatRupiah(Number(p.total_revenue || 0))}
+          <DataTable
+            columns={topProductColumns}
+            data={data?.topSellingProducts ?? []}
+            loading={loading && !data}
+            skeletonRows={5}
+            getRowId={(p) => p.id}
+            emptyState={<p className="text-sm text-[#71717A]">Belum ada penjualan pada periode ini.</p>}
+            renderMobileCard={(p, idx) => (
+              <div className="bg-white rounded-xl border border-[#E5E7EB] p-3 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="w-6 h-6 rounded-full bg-[#F4F4F5] text-[#18181B] flex items-center justify-center text-xs font-bold tabular-nums flex-shrink-0">
+                    {idx + 1}
                   </span>
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-[#18181B] truncate">{p.product_name}</p>
+                    <p className="text-xs text-[#71717A] tabular-nums">
+                      {p.total_quantity} terjual &bull; {p.barcode || '-'}
+                    </p>
+                  </div>
                 </div>
-              ))
+                <span className="text-sm font-bold text-[#18181B] tabular-nums flex-shrink-0">
+                  {formatRupiah(Number(p.total_revenue || 0))}
+                </span>
+              </div>
             )}
-          </div>
-
-          <div className="hidden md:block overflow-x-auto">
-            <table className="w-full text-left text-sm text-[#18181B]">
-              <thead className="bg-[#F9FAFB] text-xs uppercase font-semibold text-[#71717A] tracking-wider">
-                <tr>
-                  <th className="py-3 px-4 rounded-l-xl">
-                    <SortableHeader label="Produk" direction={getTopSortDir('product_name')} onClick={() => toggleTopSort('product_name')} />
-                  </th>
-                  <th className="py-3 px-4">Barcode</th>
-                  <th className="py-3 px-4 text-center">
-                    <SortableHeader label="Kuantitas" align="center" direction={getTopSortDir('total_quantity')} onClick={() => toggleTopSort('total_quantity')} />
-                  </th>
-                  <th className="py-3 px-4 text-right rounded-r-xl">
-                    <SortableHeader label="Total Penjualan" align="right" direction={getTopSortDir('total_revenue')} onClick={() => toggleTopSort('total_revenue')} />
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E5E7EB]">
-                {loading && !data ? (
-                  Array.from({ length: 5 }).map((_, idx) => (
-                    <tr key={idx}>
-                      <td className="py-3 px-4"><Skeleton className="h-4 w-36" /></td>
-                      <td className="py-3 px-4"><Skeleton className="h-4 w-24" /></td>
-                      <td className="py-3 px-4 text-center"><Skeleton className="h-4 w-10 mx-auto" /></td>
-                      <td className="py-3 px-4 text-right"><Skeleton className="h-4 w-24 ml-auto" /></td>
-                    </tr>
-                  ))
-                ) : !data?.topSellingProducts || data.topSellingProducts.length === 0 ? (
-                  <tr>
-                    <td colSpan={4} className="py-8 text-center text-[#71717A]">
-                      Belum ada penjualan pada periode ini.
-                    </td>
-                  </tr>
-                ) : (
-                  sortedTopProducts.map((p, idx) => (
-                    <tr key={p.id} className="hover:bg-[#F9FAFB] transition">
-                      <td className="py-3 px-4 font-semibold text-[#18181B] flex items-center gap-2">
-                        <span className="w-6 h-6 rounded-full bg-[#F4F4F5] text-[#18181B] flex items-center justify-center text-xs font-bold tabular-nums">
-                          {idx + 1}
-                        </span>
-                        {p.product_name}
-                      </td>
-                      <td className="py-3 px-4 font-mono text-xs text-[#71717A] tabular-nums">
-                        {p.barcode || '-'}
-                      </td>
-                      <td className="py-3 px-4 text-center font-medium text-[#18181B] tabular-nums">
-                        {p.total_quantity}
-                      </td>
-                      <td className="py-3 px-4 text-right font-bold text-[#18181B] tabular-nums">
-                        {formatRupiah(Number(p.total_revenue || 0))}
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+          />
         </div>
       </div>
     </div>

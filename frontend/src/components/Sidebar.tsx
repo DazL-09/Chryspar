@@ -163,11 +163,13 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMob
     <>
       <aside
         className={cn(
-          'hidden lg:flex lg:sticky lg:top-0 lg:h-screen bg-[#18181B] text-[#F9FAFB] flex-col flex-shrink-0 border-r border-[#27272A] transition-all duration-200',
+          'hidden lg:flex lg:min-h-screen bg-[#18181B] text-[#F9FAFB] flex-col flex-shrink-0 border-r border-[#27272A] transition-all duration-200',
           collapsed ? 'w-16' : 'w-64'
         )}
       >
-        {renderNavContent(collapsed, false)}
+        <div className="lg:sticky lg:top-0 lg:max-h-screen flex flex-col flex-1">
+          {renderNavContent(collapsed, false)}
+        </div>
       </aside>
 
       {mobileOpen && (

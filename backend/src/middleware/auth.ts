@@ -11,7 +11,6 @@ export interface AuthPayload {
   role: 'OWNER' | 'MANAGER' | 'CASHIER';
   email?: string;
   name: string;
-  mfaVerified: boolean;
 }
 
 export interface FirebaseIdentityPayload {
@@ -113,7 +112,6 @@ export async function authenticateToken(req: Request, res: Response, next: NextF
         storeId: device.store_id,
         role: 'CASHIER',
         name: device.device_name || 'POS Terminal',
-        mfaVerified: false,
       };
       req.device = {
         id: device.id,
@@ -172,7 +170,6 @@ export async function authenticateToken(req: Request, res: Response, next: NextF
       role: decoded.role,
       email: decoded.email,
       name: userName,
-      mfaVerified: Boolean(decoded.mfaVerified),
     };
 
     next();

@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { ColumnDef } from '@tanstack/react-table';
 import { parseAsString, useQueryStates } from 'nuqs';
 import api from '../api/client';
 import { useAuth } from '../context/AuthContext';
@@ -8,8 +9,14 @@ import { formatRupiah, fromDateRange, toDateRange, toIsoEnd, toIsoStart } from '
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
+import { DataTable } from '@/components/ui/data-table';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { SortableHeader } from '@/components/ui/sortable-header';
-import { useTableSort } from '@/hooks/useTableSort';
 import {
   Dialog,
   DialogContent,
@@ -40,6 +47,7 @@ import {
   SlidersHorizontal,
   Store,
   Calendar,
+  MoreHorizontal,
 } from 'lucide-react';
 
 interface OrderItem {
@@ -128,18 +136,6 @@ export const OrdersPage: React.FC = () => {
   const serverSummary = ordersQuery.data?.summary;
   const loading = ordersQuery.isLoading;
 
-  const {
-    sortedItems: sortedOrders,
-    toggleSort: toggleOrderSort,
-    getDirection: getOrderSortDir,
-  } = useTableSort(orders, {
-    invoice: (o) => o.invoice_number,
-    created_at: (o) => new Date(o.created_at).getTime(),
-    payment_method: (o) => o.payment_method,
-    total_amount: (o) => Number(o.total_amount ?? 0),
-    status: (o) => o.status,
-  });
-
   const dateRange: DateRange = toDateRange(filters.from, filters.to);
 
   const handleDateRangeChange = (range: DateRange) => {
@@ -177,6 +173,200 @@ export const OrdersPage: React.FC = () => {
     setVoidReason('');
     setShowVoidModal(true);
   };
+
+  const orderColumns = useMemo<ColumnDef<OrderItem>[]>(
+    () => [
+      {
+        id: 'invoice',
+        accessorFn: (row) => row.invoice_number,
+        meta: { label: 'No. Invoice' },
+        header: ({ column }) => (
+          <SortableHeader
+            label="No. Invoice"
+            direction={column.getIsSorted() || null}
+            onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')}
+          />
+        ),
+        cell: ({ row }) => (
+          <div>
+            <div className="font-mono font-semibold text-slate-900">{row.original.invoice_number}</div>
+            <div className="text-xs text-slate-400 mt-0.5">{row.original.item_count} macam barang</div>
+          </div>
+        ),
+      },
+      {
+        id: 'created_at',
+        accessorFn: (row) => new Date(row.created_at).getTime(),
+        meta: { label: 'Waktu Transaksi', cellClassName: 'text-xs text-slate-600' },
+        header: ({ column }) => (
+          <SortableHeader
+            label="Waktu Transaksi"
+            direction={column.getIsSorted() || null}
+            onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')}
+          />
+        ),
+        cell: ({ row }) => (
+          <>
+            {new Date(row.original.created_at).toLocaleDateString('id-ID', {
+              day: '2-digit',
+              month: 'short',
+              year: 'numeric',
+            })}{' '}
+            {new Date(row.original.created_at).toLocaleTimeString('id-ID', {
+              hour: '2-digit',
+              minute: '2-digit',
+            })}
+          </>
+        ),
+      },
+      {
+        id: 'cashier_store',
+        meta: { label: 'Kasir & Toko' },
+        header: () => 'Kasir & Toko',
+        cell: ({ row }) => (
+          <div>
+            <div className="text-xs font-medium text-slate-800">{row.original.cashier_name || 'Kasir Offline'}</div>
+            <div className="text-xs text-slate-400">{row.original.store_name}</div>
+          </div>
+        ),
+      },
+      {
+        accessorKey: 'payment_method',
+        meta: { label: 'Metode Bayar' },
+        header: ({ column }) => (
+          <SortableHeader
+            label="Metode Bayar"
+            direction={column.getIsSorted() || null}
+            onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')}
+          />
+        ),
+        cell: ({ row }) => {
+          const o = row.original;
+          return (
+            <div className="flex items-center gap-2">
+              <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-slate-100 text-slate-700">
+                <CreditCard className="w-3 h-3 mr-1 text-slate-400" />
+                {o.payment_method}
+              </span>
+              {o.qris_proof_url && (
+                <button
+                  type="button"
+                  onClick={() => setQrisPreviewUrl(resolveMediaUrl(o.qris_proof_url) ?? null)}
+                  title="Lihat Bukti QRIS"
+                  className="group relative rounded border border-slate-200 overflow-hidden hover:ring-2 hover:ring-emerald-500 transition"
+                >
+                  <img
+                    src={resolveMediaUrl(o.qris_proof_url)}
+                    alt={`Bukti QRIS ${o.invoice_number}`}
+                    className="w-7 h-7 object-cover"
+                  />
+                </button>
+              )}
+            </div>
+          );
+        },
+      },
+      {
+        id: 'total_amount',
+        accessorFn: (row) => Number(row.total_amount ?? 0),
+        meta: {
+          label: 'Nilai Transaksi',
+          headerClassName: 'text-right',
+          cellClassName: 'text-right font-mono font-bold text-slate-900 tabular-nums',
+        },
+        header: ({ column }) => (
+          <SortableHeader
+            label="Nilai Transaksi"
+            align="right"
+            direction={column.getIsSorted() || null}
+            onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')}
+          />
+        ),
+        cell: ({ row }) => formatRupiah(row.original.total_amount),
+      },
+      {
+        accessorKey: 'status',
+        meta: { label: 'Status', headerClassName: 'text-center', cellClassName: 'text-center' },
+        header: ({ column }) => (
+          <SortableHeader
+            label="Status"
+            align="center"
+            direction={column.getIsSorted() || null}
+            onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')}
+          />
+        ),
+        cell: ({ row }) => {
+          const isVoided = row.original.status === 'VOID' || row.original.status === 'VOIDED';
+          return isVoided ? (
+            <span className="px-2 py-0.5 rounded text-xs font-semibold bg-red-100 text-red-700 border border-red-200">
+              VOIDED
+            </span>
+          ) : (
+            <span className="px-2 py-0.5 rounded text-xs font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200">
+              COMPLETED
+            </span>
+          );
+        },
+      },
+      {
+        id: 'needs_review',
+        meta: { label: 'Anomali Stok', headerClassName: 'text-center', cellClassName: 'text-center' },
+        header: () => 'Anomali Stok',
+        cell: ({ row }) =>
+          row.original.needs_review ? (
+            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">
+              <AlertTriangle className="w-3 h-3 mr-1 text-amber-600" />
+              Stok Minus
+            </span>
+          ) : (
+            <span className="text-xs text-slate-400">-</span>
+          ),
+      },
+      {
+        id: 'actions',
+        enableHiding: false,
+        meta: { headerClassName: 'text-right', cellClassName: 'text-right' },
+        header: () => 'Aksi',
+        cell: ({ row }) => {
+          const o = row.original;
+          const isVoided = o.status === 'VOID' || o.status === 'VOIDED';
+          return (
+            <div className="inline-flex items-center justify-end gap-1">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => viewOrderDetail(o)}
+                className="h-8 px-2.5 text-xs font-medium text-emerald-700 border-emerald-200 bg-emerald-50 hover:bg-emerald-100"
+              >
+                <Eye className="w-3.5 h-3.5 mr-1" />
+                Detail
+              </Button>
+              {!isVoided && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button type="button" variant="ghost" size="icon" aria-label="Aksi lainnya" className="h-8 w-8">
+                      <MoreHorizontal className="w-4 h-4" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem
+                      onClick={() => openVoidModal(o)}
+                      className="text-red-600 focus:text-red-600"
+                    >
+                      <Ban className="w-3.5 h-3.5 mr-2" />
+                      Void Order
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+            </div>
+          );
+        },
+      },
+    ],
+    []
+  );
 
   const handleVoidSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -363,240 +553,88 @@ export const OrdersPage: React.FC = () => {
         </div>
       </div>
 
-      <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-        <div className="md:hidden divide-y divide-slate-100">
-          {loading ? (
-            Array.from({ length: 4 }).map((_, idx) => (
-              <div key={idx} className="p-4 space-y-2.5">
-                <div className="flex justify-between">
-                  <Skeleton className="h-4 w-32" />
-                  <Skeleton className="h-4 w-24" />
+      <DataTable
+        columns={orderColumns}
+        data={orders}
+        loading={loading}
+        skeletonRows={6}
+        getRowId={(o) => o.id}
+        showColumnToggle
+        clientPagination
+        initialPageSize={25}
+        emptyState={<p className="text-sm text-[#71717A]">Tidak ada pesanan yang sesuai filter.</p>}
+        renderMobileCard={(o) => {
+          const isVoided = o.status === 'VOID' || o.status === 'VOIDED';
+          return (
+            <div className="bg-white border border-[#E5E7EB] rounded-xl p-4 space-y-2.5">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="font-mono font-semibold text-sm text-slate-900 truncate">
+                    {o.invoice_number}
+                  </div>
+                  <div className="text-xs text-slate-500 mt-0.5">
+                    {new Date(o.created_at).toLocaleDateString('id-ID', {
+                      day: '2-digit',
+                      month: 'short',
+                    })}{' '}
+                    {new Date(o.created_at).toLocaleTimeString('id-ID', {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}{' '}
+                    &bull; {o.item_count} item
+                  </div>
                 </div>
-                <Skeleton className="h-3 w-40" />
-                <div className="flex justify-between pt-1">
-                  <Skeleton className="h-5 w-24 rounded-full" />
-                  <Skeleton className="h-8 w-28 rounded-lg" />
+                <div className="font-mono font-bold text-sm text-slate-900 tabular-nums flex-shrink-0">
+                  {formatRupiah(o.total_amount)}
                 </div>
               </div>
-            ))
-          ) : sortedOrders.length === 0 ? (
-            <div className="px-4 py-10 text-center text-sm text-slate-400">
-              Tidak ada pesanan yang sesuai filter.
-            </div>
-          ) : (
-            sortedOrders.map((o) => {
-              const isVoided = o.status === 'VOID' || o.status === 'VOIDED';
-              return (
-                <div key={o.id} className="p-4 space-y-2.5">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="font-mono font-semibold text-sm text-slate-900 truncate">
-                        {o.invoice_number}
-                      </div>
-                      <div className="text-xs text-slate-500 mt-0.5">
-                        {new Date(o.created_at).toLocaleDateString('id-ID', {
-                          day: '2-digit',
-                          month: 'short',
-                        })}{' '}
-                        {new Date(o.created_at).toLocaleTimeString('id-ID', {
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}{' '}
-                        &bull; {o.item_count} item
-                      </div>
-                    </div>
-                    <div className="font-mono font-bold text-sm text-slate-900 tabular-nums flex-shrink-0">
-                      {formatRupiah(o.total_amount)}
-                    </div>
-                  </div>
 
-                  <div className="text-xs text-slate-600">
-                    {o.cashier_name || 'Kasir Offline'} &bull; {o.store_name} &bull; {o.payment_method}
-                  </div>
+              <div className="text-xs text-slate-600">
+                {o.cashier_name || 'Kasir Offline'} &bull; {o.store_name} &bull; {o.payment_method}
+              </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {isVoided ? (
-                        <span className="px-2 py-0.5 rounded text-xs font-semibold bg-red-100 text-red-700 border border-red-200 whitespace-nowrap">
-                          VOIDED
-                        </span>
-                      ) : (
-                        <span className="px-2 py-0.5 rounded text-xs font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200 whitespace-nowrap">
-                          COMPLETED
-                        </span>
-                      )}
-                      {o.needs_review && (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 whitespace-nowrap">
-                          <AlertTriangle className="w-3 h-3 mr-1 text-amber-600" />
-                          Stok Minus
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => viewOrderDetail(o)}
-                        className="px-3 py-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg"
-                      >
-                        Detail
-                      </button>
-                      {!isVoided && (
-                        <button
-                          type="button"
-                          onClick={() => openVoidModal(o)}
-                          className="px-3 py-1.5 text-xs font-semibold text-red-600 bg-red-50 border border-red-200 rounded-lg"
-                        >
-                          Void
-                        </button>
-                      )}
-                    </div>
-                  </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {isVoided ? (
+                    <span className="px-2 py-0.5 rounded text-xs font-semibold bg-red-100 text-red-700 border border-red-200 whitespace-nowrap">
+                      VOIDED
+                    </span>
+                  ) : (
+                    <span className="px-2 py-0.5 rounded text-xs font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200 whitespace-nowrap">
+                      COMPLETED
+                    </span>
+                  )}
+                  {o.needs_review && (
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 whitespace-nowrap">
+                      <AlertTriangle className="w-3 h-3 mr-1 text-amber-600" />
+                      Stok Minus
+                    </span>
+                  )}
                 </div>
-              );
-            })
-          )}
-        </div>
 
-        <div className="hidden md:block overflow-x-auto">
-          <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-            <thead className="bg-slate-50 text-slate-600 uppercase text-xs font-semibold">
-              <tr>
-                <th className="px-5 py-3">
-                  <SortableHeader label="No. Invoice" direction={getOrderSortDir('invoice')} onClick={() => toggleOrderSort('invoice')} />
-                </th>
-                <th className="px-5 py-3">
-                  <SortableHeader label="Waktu Transaksi" direction={getOrderSortDir('created_at')} onClick={() => toggleOrderSort('created_at')} />
-                </th>
-                <th className="px-5 py-3">Kasir &amp; Toko</th>
-                <th className="px-5 py-3">
-                  <SortableHeader label="Metode Bayar" direction={getOrderSortDir('payment_method')} onClick={() => toggleOrderSort('payment_method')} />
-                </th>
-                <th className="px-5 py-3 text-right">
-                  <SortableHeader label="Nilai Transaksi" align="right" direction={getOrderSortDir('total_amount')} onClick={() => toggleOrderSort('total_amount')} />
-                </th>
-                <th className="px-5 py-3 text-center">
-                  <SortableHeader label="Status" align="center" direction={getOrderSortDir('status')} onClick={() => toggleOrderSort('status')} />
-                </th>
-                <th className="px-5 py-3 text-center">Anomali Stok</th>
-                <th className="px-5 py-3 text-right">Aksi</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {loading ? (
-                Array.from({ length: 6 }).map((_, idx) => (
-                  <tr key={idx}>
-                    <td className="px-5 py-4"><Skeleton className="h-4 w-28" /></td>
-                    <td className="px-5 py-4"><Skeleton className="h-4 w-32" /></td>
-                    <td className="px-5 py-4"><Skeleton className="h-4 w-28" /></td>
-                    <td className="px-5 py-4"><Skeleton className="h-4 w-16" /></td>
-                    <td className="px-5 py-4 text-right"><Skeleton className="h-4 w-24 ml-auto" /></td>
-                    <td className="px-5 py-4 text-center"><Skeleton className="h-5 w-16 mx-auto rounded-full" /></td>
-                    <td className="px-5 py-4 text-center"><Skeleton className="h-5 w-16 mx-auto rounded-full" /></td>
-                    <td className="px-5 py-4 text-right"><Skeleton className="h-4 w-16 ml-auto" /></td>
-                  </tr>
-                ))
-              ) : orders.length === 0 ? (
-                <tr>
-                  <td colSpan={8} className="px-5 py-12 text-center text-slate-400">
-                    Tidak ada pesanan yang sesuai filter.
-                  </td>
-                </tr>
-              ) : (
-                sortedOrders.map((o) => {
-                  const isVoided = o.status === 'VOID' || o.status === 'VOIDED';
-
-                  return (
-                    <tr key={o.id} className="hover:bg-slate-50/80 transition-colors">
-                      <td className="px-5 py-4">
-                        <div className="font-mono font-semibold text-slate-900">{o.invoice_number}</div>
-                        <div className="text-xs text-slate-400 mt-0.5">{o.item_count} macam barang</div>
-                      </td>
-                      <td className="px-5 py-4 text-xs text-slate-600">
-                        {new Date(o.created_at).toLocaleDateString('id-ID', {
-                          day: '2-digit',
-                          month: 'short',
-                          year: 'numeric',
-                        })}{' '}
-                        {new Date(o.created_at).toLocaleTimeString('id-ID', {
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}
-                      </td>
-                      <td className="px-5 py-4">
-                        <div className="text-xs font-medium text-slate-800">{o.cashier_name || 'Kasir Offline'}</div>
-                        <div className="text-xs text-slate-400">{o.store_name}</div>
-                      </td>
-                      <td className="px-5 py-4">
-                        <div className="flex items-center gap-2">
-                          <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-slate-100 text-slate-700">
-                            <CreditCard className="w-3 h-3 mr-1 text-slate-400" />
-                            {o.payment_method}
-                          </span>
-                          {o.qris_proof_url && (
-                            <button
-                              type="button"
-                              onClick={() => setQrisPreviewUrl(resolveMediaUrl(o.qris_proof_url) ?? null)}
-                              title="Lihat Bukti QRIS"
-                              className="group relative rounded border border-slate-200 overflow-hidden hover:ring-2 hover:ring-emerald-500 transition"
-                            >
-                              <img
-                                src={resolveMediaUrl(o.qris_proof_url)}
-                                alt={`Bukti QRIS ${o.invoice_number}`}
-                                className="w-7 h-7 object-cover"
-                              />
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                      <td className="px-5 py-4 text-right font-mono font-bold text-slate-900">
-                        {formatRupiah(o.total_amount)}
-                      </td>
-                      <td className="px-5 py-4 text-center">
-                        {isVoided ? (
-                          <span className="px-2 py-0.5 rounded text-xs font-semibold bg-red-100 text-red-700 border border-red-200">
-                            VOIDED
-                          </span>
-                        ) : (
-                          <span className="px-2 py-0.5 rounded text-xs font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200">
-                            COMPLETED
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-5 py-4 text-center">
-                        {o.needs_review ? (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">
-                            <AlertTriangle className="w-3 h-3 mr-1 text-amber-600" />
-                            Stok Minus
-                          </span>
-                        ) : (
-                          <span className="text-xs text-slate-400">-</span>
-                        )}
-                      </td>
-                      <td className="px-5 py-4 text-right space-x-2">
-                        <button
-                          onClick={() => viewOrderDetail(o)}
-                          className="text-xs font-medium text-emerald-600 hover:text-emerald-700 hover:underline"
-                        >
-                          Detail
-                        </button>
-                        {!isVoided && (
-                          <button
-                            onClick={() => openVoidModal(o)}
-                            className="text-xs font-medium text-red-600 hover:text-red-700 bg-red-50 hover:bg-red-100 px-2 py-1 rounded"
-                          >
-                            Void Order
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => viewOrderDetail(o)}
+                    className="px-3 py-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg"
+                  >
+                    Detail
+                  </button>
+                  {!isVoided && (
+                    <button
+                      type="button"
+                      onClick={() => openVoidModal(o)}
+                      className="px-3 py-1.5 text-xs font-semibold text-red-600 bg-red-50 border border-red-200 rounded-lg"
+                    >
+                      Void
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          );
+        }}
+      />
 
       <Dialog open={mobileFiltersOpen} onOpenChange={setMobileFiltersOpen}>
         <DialogContent className="sm:max-w-md">

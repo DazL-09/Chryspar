@@ -16,7 +16,6 @@ export function mintMockFirebaseToken(payload: {
   companyId?: string;
   storeId?: string;
   role?: 'OWNER' | 'MANAGER' | 'CASHIER';
-  mfaVerified?: boolean;
 }): string {
   return jwt.sign(
     {
@@ -27,7 +26,6 @@ export function mintMockFirebaseToken(payload: {
       ...(payload.companyId ? { companyId: payload.companyId } : {}),
       ...(payload.storeId ? { storeId: payload.storeId } : {}),
       ...(payload.role ? { role: payload.role } : {}),
-      ...(payload.mfaVerified !== undefined ? { mfaVerified: payload.mfaVerified } : {}),
     },
     config.jwtSecret,
     { expiresIn: '1h' }

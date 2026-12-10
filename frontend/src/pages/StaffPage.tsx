@@ -1,12 +1,18 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ColumnDef } from '@tanstack/react-table';
 import api from '../api/client';
 import { useAuth } from '../context/AuthContext';
-import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
+import { DataTable } from '@/components/ui/data-table';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { LoadingButton } from '@/components/ui/loading-button';
 import { SortableHeader } from '@/components/ui/sortable-header';
-import { useTableSort } from '@/hooks/useTableSort';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -33,6 +39,7 @@ import {
   AlertCircle,
   X,
   Edit2,
+  MoreHorizontal,
   Trash2,
   Unlock,
   QrCode,
@@ -116,17 +123,6 @@ export const StaffPage: React.FC = () => {
   const staffList = staffQuery.data ?? [];
   const stores = storesQuery.data ?? [];
   const loading = staffQuery.isLoading;
-
-  const {
-    sortedItems: sortedStaff,
-    toggleSort: toggleStaffSort,
-    getDirection: getStaffSortDir,
-  } = useTableSort(staffList, {
-    name: (s) => s.name,
-    role: (s) => s.role,
-    store: (s) => s.store_name || '',
-    status: (s) => (s.is_active ? 1 : 0),
-  });
 
   const invalidateStaff = () =>
     queryClient.invalidateQueries({ queryKey: ['staff', company?.id ?? null] });
@@ -298,6 +294,190 @@ export const StaffPage: React.FC = () => {
     unlockStaffMutation.mutate(staff);
   };
 
+  const staffColumns = useMemo<ColumnDef<StaffUser>[]>(
+    () => [
+      {
+        accessorKey: 'name',
+        header: ({ column }) => (
+          <SortableHeader
+            label="Nama Staf"
+            direction={column.getIsSorted() || null}
+            onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')}
+          />
+        ),
+        cell: ({ row }) => {
+          const st = row.original;
+          return (
+            <div>
+              <div className="font-semibold text-[#18181B]">{st.name}</div>
+              {st.email && <div className="text-xs text-[#71717A]">{st.email}</div>}
+            </div>
+          );
+        },
+      },
+      {
+        accessorKey: 'role',
+        meta: { label: 'Peran (Role)' },
+        header: ({ column }) => (
+          <SortableHeader
+            label="Peran (Role)"
+            direction={column.getIsSorted() || null}
+            onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')}
+          />
+        ),
+        cell: ({ row }) => {
+          const st = row.original;
+          return (
+            <span
+              className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border ${
+                st.role === 'OWNER'
+                  ? 'bg-[#18181B] text-white border-[#18181B]'
+                  : st.role === 'MANAGER'
+                  ? 'bg-[#F4F4F5] text-[#18181B] border-[#E5E7EB]'
+                  : 'bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]'
+              }`}
+            >
+              {st.role === 'OWNER' ? <Shield className="w-3 h-3 mr-1" /> : <KeyRound className="w-3 h-3 mr-1" />}
+              {st.role === 'OWNER' ? 'Pemilik' : st.role === 'MANAGER' ? 'Manajer' : 'Kasir'}
+            </span>
+          );
+        },
+      },
+      {
+        id: 'store',
+        accessorFn: (row) => row.store_name || 'Semua Cabang',
+        meta: { label: 'Gerai Penugasan' },
+        header: ({ column }) => (
+          <SortableHeader
+            label="Gerai Penugasan"
+            direction={column.getIsSorted() || null}
+            onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')}
+          />
+        ),
+        cell: ({ row }) => (
+          <div className="flex items-center space-x-1.5 text-[#18181B]">
+            <Store className="w-4 h-4 text-[#71717A]" />
+            <span>{row.original.store_name || 'Semua Cabang'}</span>
+          </div>
+        ),
+      },
+      {
+        id: 'status',
+        accessorFn: (row) => (row.is_active ? 1 : 0),
+        meta: { label: 'Status' },
+        header: ({ column }) => (
+          <SortableHeader
+            label="Status"
+            direction={column.getIsSorted() || null}
+            onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')}
+          />
+        ),
+        cell: ({ row }) => {
+          const st = row.original;
+          return (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span
+                className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-medium border ${
+                  st.is_active
+                    ? 'bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]'
+                    : 'bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]'
+                }`}
+              >
+                {st.is_active ? 'Aktif' : 'Nonaktif'}
+              </span>
+              {st.role === 'CASHIER' && (
+                <span
+                  className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-medium border ${
+                    st.pin_updated_at
+                      ? 'bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]'
+                      : 'bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]'
+                  }`}
+                >
+                  {st.pin_updated_at ? 'PIN Aktif' : 'PIN Belum Diatur'}
+                </span>
+              )}
+              {st.is_banned ? (
+                <span className="inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#FEF2F2] text-[#B91C1C] border border-[#FECACA]">
+                  Banned
+                </span>
+              ) : st.locked_until && new Date(st.locked_until) > new Date() ? (
+                <span className="inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#FFFBEB] text-[#B45309] border border-[#FDE68A]">
+                  Cooldown
+                </span>
+              ) : null}
+            </div>
+          );
+        },
+      },
+      {
+        id: 'actions',
+        enableHiding: false,
+        meta: { headerClassName: 'text-right', cellClassName: 'text-right' },
+        header: () => 'Aksi',
+        cell: ({ row }) => {
+          const st = row.original;
+          const isLocked =
+            st.is_banned ||
+            (st.locked_until && new Date(st.locked_until) > new Date()) ||
+            (st.cooldown_count ?? 0) > 0;
+          const canDelete = st.id !== currentUser?.id && (st.role !== 'OWNER' || currentUser?.role === 'OWNER');
+          return (
+            <div className="inline-flex items-center justify-end gap-1">
+              {isLocked && (
+                <LoadingButton
+                  onClick={() => handleUnlock(st)}
+                  title="Unlock Akun PIN"
+                  loading={unlockingId === st.id}
+                  disabled={unlockingId !== null || deletingStaff}
+                  className="p-1.5 text-[#B45309] hover:bg-[#FFFBEB] rounded-xl transition-colors"
+                >
+                  {unlockingId === st.id ? null : <Unlock className="w-4 h-4" />}
+                </LoadingButton>
+              )}
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => handleOpenEdit(st)}
+                disabled={unlockingId !== null || deletingStaff}
+                className="h-8 px-2.5 text-xs font-medium"
+              >
+                <Edit2 className="w-3.5 h-3.5 mr-1" />
+                Edit
+              </Button>
+              {canDelete && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      aria-label="Aksi lainnya"
+                      className="h-8 w-8"
+                      disabled={unlockingId !== null || deletingStaff}
+                    >
+                      <MoreHorizontal className="w-4 h-4" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem
+                      onClick={() => handleOpenDelete(st)}
+                      className="text-[#B91C1C] focus:text-[#B91C1C]"
+                    >
+                      <Trash2 className="w-3.5 h-3.5 mr-2" />
+                      Hapus Staf
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+            </div>
+          );
+        },
+      },
+    ],
+    [unlockingId, deletingStaff, currentUser]
+  );
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -352,263 +532,102 @@ export const StaffPage: React.FC = () => {
         </div>
       )}
 
-      <div className="bg-white rounded-xl border border-[#E5E7EB] overflow-hidden">
-        <div className="md:hidden divide-y divide-[#E5E7EB]">
-          {loading ? (
-            Array.from({ length: 4 }).map((_, idx) => (
-              <div key={idx} className="p-4 space-y-2.5">
-                <div className="flex justify-between">
-                  <Skeleton className="h-4 w-36" />
-                  <Skeleton className="h-5 w-16 rounded-full" />
-                </div>
-                <Skeleton className="h-3 w-28" />
-                <div className="flex justify-between pt-1">
-                  <Skeleton className="h-5 w-28 rounded-full" />
-                  <Skeleton className="h-8 w-20 rounded-lg" />
+      <DataTable
+        columns={staffColumns}
+        data={staffList}
+        loading={loading}
+        skeletonRows={4}
+        getRowId={(st) => st.id}
+        clientPagination
+        initialPageSize={20}
+        emptyState={<p className="text-sm text-[#71717A]">Belum ada staf kasir yang terdaftar.</p>}
+        renderMobileCard={(st) => (
+          <div className="bg-white rounded-xl border border-[#E5E7EB] p-4 space-y-3">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <div className="font-semibold text-sm text-[#18181B] truncate">{st.name}</div>
+                {st.email && <div className="text-xs text-[#71717A] truncate">{st.email}</div>}
+                <div className="text-xs text-[#71717A] flex items-center gap-1 mt-1">
+                  <Store className="w-3.5 h-3.5 flex-shrink-0" />
+                  <span className="truncate">{st.store_name || 'Semua Cabang'}</span>
                 </div>
               </div>
-            ))
-          ) : sortedStaff.length === 0 ? (
-            <div className="text-center py-10 px-4 text-sm text-[#71717A]">
-              Belum ada staf kasir yang terdaftar.
+              <span
+                className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border whitespace-nowrap flex-shrink-0 ${
+                  st.role === 'OWNER'
+                    ? 'bg-[#18181B] text-white border-[#18181B]'
+                    : st.role === 'MANAGER'
+                    ? 'bg-[#F4F4F5] text-[#18181B] border-[#E5E7EB]'
+                    : 'bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]'
+                }`}
+              >
+                {st.role === 'OWNER' ? 'Pemilik' : st.role === 'MANAGER' ? 'Manajer' : 'Kasir'}
+              </span>
             </div>
-          ) : (
-            sortedStaff.map((st) => (
-              <div key={st.id} className="p-4 space-y-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="font-semibold text-sm text-[#18181B] truncate">{st.name}</div>
-                    {st.email && <div className="text-xs text-[#71717A] truncate">{st.email}</div>}
-                    <div className="text-xs text-[#71717A] flex items-center gap-1 mt-1">
-                      <Store className="w-3.5 h-3.5 flex-shrink-0" />
-                      <span className="truncate">{st.store_name || 'Semua Cabang'}</span>
-                    </div>
-                  </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span
+                  className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-medium border whitespace-nowrap ${
+                    st.is_active
+                      ? 'bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]'
+                      : 'bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]'
+                  }`}
+                >
+                  {st.is_active ? 'Aktif' : 'Nonaktif'}
+                </span>
+                {st.role === 'CASHIER' && (
                   <span
-                    className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border whitespace-nowrap flex-shrink-0 ${
-                      st.role === 'OWNER'
-                        ? 'bg-[#18181B] text-white border-[#18181B]'
-                        : st.role === 'MANAGER'
-                        ? 'bg-[#F4F4F5] text-[#18181B] border-[#E5E7EB]'
-                        : 'bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]'
+                    className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-medium border whitespace-nowrap ${
+                      st.pin_updated_at
+                        ? 'bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]'
+                        : 'bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]'
                     }`}
                   >
-                    {st.role === 'OWNER' ? 'Pemilik' : st.role === 'MANAGER' ? 'Manajer' : 'Kasir'}
+                    {st.pin_updated_at ? 'PIN Aktif' : 'PIN Belum Diatur'}
                   </span>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span
-                      className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-medium border whitespace-nowrap ${
-                        st.is_active
-                          ? 'bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]'
-                          : 'bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]'
-                      }`}
-                    >
-                      {st.is_active ? 'Aktif' : 'Nonaktif'}
-                    </span>
-                    {st.role === 'CASHIER' && (
-                      <span
-                        className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-medium border whitespace-nowrap ${
-                          st.pin_updated_at
-                            ? 'bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]'
-                            : 'bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]'
-                        }`}
-                      >
-                        {st.pin_updated_at ? 'PIN Aktif' : 'PIN Belum Diatur'}
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="flex items-center gap-1.5">
-                    {(st.is_banned ||
-                      (st.locked_until && new Date(st.locked_until) > new Date()) ||
-                      (st.cooldown_count ?? 0) > 0) && (
-                      <LoadingButton
-                        onClick={() => handleUnlock(st)}
-                        title="Unlock Akun PIN"
-                        loading={unlockingId === st.id}
-                        disabled={unlockingId !== null || deletingStaff}
-                        className="p-2 text-[#B45309] bg-[#FFFBEB] border border-[#FDE68A] rounded-lg"
-                      >
-                        {unlockingId === st.id ? null : <Unlock className="w-4 h-4" />}
-                      </LoadingButton>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => handleOpenEdit(st)}
-                      title="Edit / Reset PIN"
-                      disabled={unlockingId !== null || deletingStaff}
-                      className="p-2 text-[#18181B] hover:bg-[#F4F4F5] border border-[#E5E7EB] rounded-lg"
-                    >
-                      <Edit2 className="w-4 h-4" />
-                    </button>
-                    {st.id !== currentUser?.id && (st.role !== 'OWNER' || currentUser?.role === 'OWNER') && (
-                      <button
-                        type="button"
-                        onClick={() => handleOpenDelete(st)}
-                        title="Hapus Staf"
-                        disabled={unlockingId !== null || deletingStaff}
-                        className="p-2 text-[#B91C1C] hover:bg-[#FEF2F2] border border-[#FECACA] rounded-lg"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    )}
-                  </div>
-                </div>
+                )}
               </div>
-            ))
-          )}
-        </div>
 
-        <div className="hidden md:block overflow-x-auto">
-          <table className="min-w-full divide-y divide-[#E5E7EB] text-left text-sm">
-            <thead className="bg-[#F9FAFB] text-[#71717A] font-semibold uppercase text-xs tracking-wider">
-              <tr>
-                <th className="px-6 py-3.5">
-                  <SortableHeader label="Nama Staf" direction={getStaffSortDir('name')} onClick={() => toggleStaffSort('name')} />
-                </th>
-                <th className="px-6 py-3.5">
-                  <SortableHeader label="Peran (Role)" direction={getStaffSortDir('role')} onClick={() => toggleStaffSort('role')} />
-                </th>
-                <th className="px-6 py-3.5">
-                  <SortableHeader label="Gerai Penugasan" direction={getStaffSortDir('store')} onClick={() => toggleStaffSort('store')} />
-                </th>
-                <th className="px-6 py-3.5">
-                  <SortableHeader label="Status" direction={getStaffSortDir('status')} onClick={() => toggleStaffSort('status')} />
-                </th>
-                <th className="px-6 py-3.5 text-right">Aksi</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#E5E7EB]">
-              {loading ? (
-                Array.from({ length: 4 }).map((_, idx) => (
-                  <tr key={idx}>
-                    <td className="px-6 py-4">
-                      <Skeleton className="h-4 w-36 mb-1.5" />
-                      <Skeleton className="h-3 w-28" />
-                    </td>
-                    <td className="px-6 py-4"><Skeleton className="h-5 w-20 rounded-full" /></td>
-                    <td className="px-6 py-4"><Skeleton className="h-4 w-28" /></td>
-                    <td className="px-6 py-4"><Skeleton className="h-5 w-16 rounded-full" /></td>
-                    <td className="px-6 py-4 text-right"><Skeleton className="h-4 w-16 ml-auto" /></td>
-                  </tr>
-                ))
-              ) : staffList.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="text-center py-12 text-[#71717A]">
-                    Belum ada staf kasir yang terdaftar.
-                  </td>
-                </tr>
-              ) : (
-                sortedStaff.map((st) => (
-                  <tr key={st.id} className="hover:bg-[#F9FAFB] transition-colors">
-                    <td className="px-6 py-4">
-                      <div className="font-semibold text-[#18181B]">{st.name}</div>
-                      {st.email && <div className="text-xs text-[#71717A]">{st.email}</div>}
-                    </td>
-                    <td className="px-6 py-4">
-                      <span
-                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border ${
-                          st.role === 'OWNER'
-                            ? 'bg-[#18181B] text-white border-[#18181B]'
-                            : st.role === 'MANAGER'
-                            ? 'bg-[#F4F4F5] text-[#18181B] border-[#E5E7EB]'
-                            : 'bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]'
-                        }`}
-                      >
-                        {st.role === 'OWNER' ? (
-                          <Shield className="w-3 h-3 mr-1" />
-                        ) : (
-                          <KeyRound className="w-3 h-3 mr-1" />
-                        )}
-                        {st.role === 'OWNER'
-                          ? 'Pemilik'
-                          : st.role === 'MANAGER'
-                          ? 'Manajer'
-                          : 'Kasir'}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4 text-[#18181B]">
-                      <div className="flex items-center space-x-1.5">
-                        <Store className="w-4 h-4 text-[#71717A]" />
-                        <span>{st.store_name || 'Semua Cabang'}</span>
-                      </div>
-                    </td>
-                    <td className="px-6 py-4">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span
-                          className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-medium border ${
-                            st.is_active
-                              ? 'bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]'
-                              : 'bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]'
-                          }`}
-                        >
-                          {st.is_active ? 'Aktif' : 'Nonaktif'}
-                        </span>
-                        {st.role === 'CASHIER' && (
-                          <span
-                            className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-medium border ${
-                              st.pin_updated_at
-                                ? 'bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]'
-                                : 'bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]'
-                            }`}
-                          >
-                            {st.pin_updated_at ? 'PIN Aktif' : 'PIN Belum Diatur'}
-                          </span>
-                        )}
-                        {st.is_banned ? (
-                          <span className="inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#FEF2F2] text-[#B91C1C] border border-[#FECACA]">
-                            Banned
-                          </span>
-                        ) : st.locked_until && new Date(st.locked_until) > new Date() ? (
-                          <span className="inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#FFFBEB] text-[#B45309] border border-[#FDE68A]">
-                            Cooldown
-                          </span>
-                        ) : null}
-                      </div>
-                    </td>
-                    <td className="px-6 py-4 text-right space-x-2">
-                      {(st.is_banned ||
-                        (st.locked_until && new Date(st.locked_until) > new Date()) ||
-                        (st.cooldown_count ?? 0) > 0) && (
-                        <LoadingButton
-                          onClick={() => handleUnlock(st)}
-                          title="Unlock Akun PIN"
-                          loading={unlockingId === st.id}
-                          disabled={unlockingId !== null || deletingStaff}
-                          className="p-1.5 text-[#B45309] hover:bg-[#FFFBEB] rounded-xl transition-colors"
-                        >
-                          {unlockingId === st.id ? null : <Unlock className="w-4 h-4" />}
-                        </LoadingButton>
-                      )}
-                      <button
-                        onClick={() => handleOpenEdit(st)}
-                        title="Edit / Reset PIN"
-                        disabled={unlockingId !== null || deletingStaff}
-                        className="p-1.5 text-[#18181B] hover:bg-[#F4F4F5] rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                      >
-                        <Edit2 className="w-4 h-4" />
-                      </button>
-                      {st.id !== currentUser?.id && (st.role !== 'OWNER' || currentUser?.role === 'OWNER') && (
-                        <button
-                          onClick={() => handleOpenDelete(st)}
-                          title="Hapus Staf"
-                          disabled={unlockingId !== null || deletingStaff}
-                          className="p-1.5 text-[#B91C1C] hover:bg-[#FEF2F2] rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+              <div className="flex items-center gap-1.5">
+                {(st.is_banned ||
+                  (st.locked_until && new Date(st.locked_until) > new Date()) ||
+                  (st.cooldown_count ?? 0) > 0) && (
+                  <LoadingButton
+                    onClick={() => handleUnlock(st)}
+                    title="Unlock Akun PIN"
+                    loading={unlockingId === st.id}
+                    disabled={unlockingId !== null || deletingStaff}
+                    className="p-2 text-[#B45309] bg-[#FFFBEB] border border-[#FDE68A] rounded-lg"
+                  >
+                    {unlockingId === st.id ? null : <Unlock className="w-4 h-4" />}
+                  </LoadingButton>
+                )}
+                <button
+                  type="button"
+                  onClick={() => handleOpenEdit(st)}
+                  title="Edit / Reset PIN"
+                  disabled={unlockingId !== null || deletingStaff}
+                  className="p-2 text-[#18181B] hover:bg-[#F4F4F5] border border-[#E5E7EB] rounded-lg"
+                >
+                  <Edit2 className="w-4 h-4" />
+                </button>
+                {st.id !== currentUser?.id && (st.role !== 'OWNER' || currentUser?.role === 'OWNER') && (
+                  <button
+                    type="button"
+                    onClick={() => handleOpenDelete(st)}
+                    title="Hapus Staf"
+                    disabled={unlockingId !== null || deletingStaff}
+                    className="p-2 text-[#B91C1C] hover:bg-[#FEF2F2] border border-[#FECACA] rounded-lg"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+      />
 
       {showAddModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">

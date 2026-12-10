@@ -1,11 +1,11 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { ColumnDef } from '@tanstack/react-table';
 import api from '../api/client';
 import { useAuth } from '../context/AuthContext';
-import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
+import { DataTable } from '@/components/ui/data-table';
 import { SortableHeader } from '@/components/ui/sortable-header';
-import { useTableSort } from '@/hooks/useTableSort';
 import {
   Dialog,
   DialogContent,
@@ -50,6 +50,7 @@ export const AuditLogsPage: React.FC = () => {
   const [search, setSearch] = useState<string>('');
   const [actionFilter, setActionFilter] = useState<string>('');
   const [expandedRow, setExpandedRow] = useState<string | null>(null);
+  const [detailLog, setDetailLog] = useState<AuditLog | null>(null);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
   const logsQuery = useQuery({
@@ -158,16 +159,115 @@ function formatActionLabel(action: string): string {
 
   const uniqueActions = Array.from(new Set(logs.map((l) => l.action))).filter(Boolean);
 
-  const {
-    sortedItems: sortedLogs,
-    toggleSort: toggleLogSort,
-    getDirection: getLogSortDir,
-  } = useTableSort(filteredLogs, {
-    created_at: (l) => new Date(l.created_at).getTime(),
-    action: (l) => formatActionLabel(l.action),
-    actor: (l) => l.actor_name || l.actor_email || 'Sistem',
-    entity: (l) => l.entity,
-  });
+  const auditColumns = useMemo<ColumnDef<AuditLog>[]>(
+    () => [
+      {
+        id: 'created_at',
+        accessorFn: (row) => new Date(row.created_at).getTime(),
+        meta: { label: 'Waktu', cellClassName: 'whitespace-nowrap text-[#71717A] font-medium text-xs tabular-nums' },
+        header: ({ column }) => (
+          <SortableHeader
+            label="Waktu"
+            direction={column.getIsSorted() || null}
+            onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')}
+          />
+        ),
+        cell: ({ row }) => (
+          <div className="flex items-center gap-1.5">
+            <Clock className="w-3.5 h-3.5 text-[#71717A]" />
+            {formatDateTime(row.original.created_at)}
+          </div>
+        ),
+      },
+      {
+        id: 'action',
+        accessorFn: (row) => formatActionLabel(row.action),
+        meta: { label: 'Aksi', cellClassName: 'whitespace-nowrap' },
+        header: ({ column }) => (
+          <SortableHeader
+            label="Aksi"
+            direction={column.getIsSorted() || null}
+            onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')}
+          />
+        ),
+        cell: ({ row }) => getActionBadge(row.original.action),
+      },
+      {
+        id: 'actor',
+        accessorFn: (row) => row.actor_name || row.actor_email || 'Sistem',
+        meta: { label: 'Aktor', cellClassName: 'whitespace-nowrap' },
+        header: ({ column }) => (
+          <SortableHeader
+            label="Aktor"
+            direction={column.getIsSorted() || null}
+            onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')}
+          />
+        ),
+        cell: ({ row }) => {
+          const log = row.original;
+          return (
+            <div className="flex items-center gap-2">
+              <div className="w-7 h-7 rounded-full bg-[#F4F4F5] flex items-center justify-center text-[#18181B]">
+                <User className="w-3.5 h-3.5" />
+              </div>
+              <div>
+                <p className="text-xs font-bold text-[#18181B]">
+                  {log.actor_name || log.actor_email || 'Sistem'}
+                </p>
+                <p className="text-[10px] text-[#71717A] uppercase font-semibold">
+                  {log.actor_role || '-'}
+                </p>
+              </div>
+            </div>
+          );
+        },
+      },
+      {
+        accessorKey: 'entity',
+        meta: { label: 'Entitas & Target', cellClassName: 'whitespace-nowrap' },
+        header: ({ column }) => (
+          <SortableHeader
+            label="Entitas & Target"
+            direction={column.getIsSorted() || null}
+            onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')}
+          />
+        ),
+        cell: ({ row }) => {
+          const log = row.original;
+          return (
+            <div className="flex items-center gap-2">
+              <span className="font-mono text-xs font-semibold px-2 py-0.5 bg-[#F4F4F5] text-[#18181B] rounded-xl">
+                {log.entity}
+              </span>
+              {log.entity_id && (
+                <span className="text-xs text-[#71717A] font-mono tabular-nums">
+                  #{log.entity_id.length > 8 ? `${log.entity_id.substring(0, 8)}...` : log.entity_id}
+                </span>
+              )}
+            </div>
+          );
+        },
+      },
+      {
+        id: 'actions',
+        enableHiding: false,
+        meta: { headerClassName: 'text-right', cellClassName: 'text-right whitespace-nowrap' },
+        header: () => 'Rincian',
+        cell: ({ row }) => (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => setDetailLog(row.original)}
+            className="h-8 px-2.5 text-xs text-[#15803D] font-medium"
+          >
+            Detail
+          </Button>
+        ),
+      },
+    ],
+    []
+  );
 
   const formatDateTime = (dateStr: string) => {
     try {
@@ -280,178 +380,70 @@ function formatActionLabel(action: string): string {
         </div>
       </div>
 
-      <div className="bg-white rounded-xl border border-[#E5E7EB] overflow-hidden">
-        <div className="md:hidden divide-y divide-[#E5E7EB]">
-          {loading ? (
-            Array.from({ length: 4 }).map((_, idx) => (
-              <div key={idx} className="p-4 space-y-2.5">
-                <div className="flex justify-between">
-                  <Skeleton className="h-5 w-28 rounded-full" />
-                  <Skeleton className="h-3.5 w-28" />
-                </div>
-                <Skeleton className="h-4 w-40" />
+      <DataTable
+        columns={auditColumns}
+        data={filteredLogs}
+        loading={loading}
+        skeletonRows={6}
+        getRowId={(log) => log.id}
+        clientPagination
+        initialPageSize={20}
+        emptyState={<p className="text-sm text-[#71717A]">Tidak ada catatan audit yang cocok dengan filter.</p>}
+        renderMobileCard={(log) => {
+          const isExpanded = expandedRow === log.id;
+          return (
+            <div className="bg-white rounded-xl border border-[#E5E7EB] p-4 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                {getActionBadge(log.action)}
+                <span className="text-[11px] text-[#71717A] tabular-nums">
+                  {formatDateTime(log.created_at)}
+                </span>
               </div>
-            ))
-          ) : sortedLogs.length === 0 ? (
-            <div className="py-10 px-4 text-center text-sm text-[#71717A]">
-              Tidak ada catatan audit yang cocok dengan filter.
-            </div>
-          ) : (
-            sortedLogs.map((log) => {
-              const isExpanded = expandedRow === log.id;
-              return (
-                <div key={log.id} className="p-4 space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    {getActionBadge(log.action)}
-                    <span className="text-[11px] text-[#71717A] tabular-nums">
-                      {formatDateTime(log.created_at)}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-[#18181B] truncate">
-                        {log.actor_name || log.actor_email || 'Sistem'}
-                      </p>
-                      <p className="text-[11px] text-[#71717A] font-mono truncate">
-                        {log.entity}
-                        {log.entity_id ? ` #${log.entity_id.substring(0, 8)}` : ''}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setExpandedRow(isExpanded ? null : log.id)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-[#15803D] bg-[#F0FDF4] border border-[#BBF7D0] rounded-lg flex-shrink-0"
-                    >
-                      {isExpanded ? 'Tutup' : 'Detail'}
-                    </button>
-                  </div>
-                  {isExpanded && <div className="pt-2">{renderDetails(log.details)}</div>}
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-[#18181B] truncate">
+                    {log.actor_name || log.actor_email || 'Sistem'}
+                  </p>
+                  <p className="text-[11px] text-[#71717A] font-mono truncate">
+                    {log.entity}
+                    {log.entity_id ? ` #${log.entity_id.substring(0, 8)}` : ''}
+                  </p>
                 </div>
-              );
-            })
-          )}
-        </div>
+                <button
+                  type="button"
+                  onClick={() => setExpandedRow(isExpanded ? null : log.id)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-[#15803D] bg-[#F0FDF4] border border-[#BBF7D0] rounded-lg flex-shrink-0"
+                >
+                  {isExpanded ? 'Tutup' : 'Detail'}
+                </button>
+              </div>
+              {isExpanded && <div className="pt-2">{renderDetails(log.details)}</div>}
+            </div>
+          );
+        }}
+      />
 
-        <div className="hidden md:block overflow-x-auto">
-          <table className="w-full text-left text-sm text-[#18181B]">
-            <thead className="bg-[#F9FAFB] text-xs uppercase font-semibold text-[#71717A] tracking-wider border-b border-[#E5E7EB]">
-              <tr>
-                <th className="py-3 px-4">
-                  <SortableHeader label="Waktu" direction={getLogSortDir('created_at')} onClick={() => toggleLogSort('created_at')} />
-                </th>
-                <th className="py-3 px-4">
-                  <SortableHeader label="Aksi" direction={getLogSortDir('action')} onClick={() => toggleLogSort('action')} />
-                </th>
-                <th className="py-3 px-4">
-                  <SortableHeader label="Aktor" direction={getLogSortDir('actor')} onClick={() => toggleLogSort('actor')} />
-                </th>
-                <th className="py-3 px-4">
-                  <SortableHeader label="Entitas & Target" direction={getLogSortDir('entity')} onClick={() => toggleLogSort('entity')} />
-                </th>
-                <th className="py-3 px-4 text-right">Rincian</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#E5E7EB]">
-              {loading ? (
-                Array.from({ length: 6 }).map((_, idx) => (
-                  <tr key={idx}>
-                    <td className="py-3.5 px-4"><Skeleton className="h-4 w-32" /></td>
-                    <td className="py-3.5 px-4"><Skeleton className="h-5 w-24 rounded-full" /></td>
-                    <td className="py-3.5 px-4"><Skeleton className="h-4 w-28" /></td>
-                    <td className="py-3.5 px-4"><Skeleton className="h-4 w-36" /></td>
-                    <td className="py-3.5 px-4 text-right"><Skeleton className="h-4 w-16 ml-auto" /></td>
-                  </tr>
-                ))
-              ) : filteredLogs.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="py-12 text-center text-[#71717A]">
-                    Tidak ada catatan audit yang cocok dengan filter.
-                  </td>
-                </tr>
-              ) : (
-                sortedLogs.map((log) => {
-                  const isExpanded = expandedRow === log.id;
-                  return (
-                    <React.Fragment key={log.id}>
-                      <tr className="hover:bg-[#F9FAFB] transition cursor-pointer" onClick={() => setExpandedRow(isExpanded ? null : log.id)}>
-                        <td className="py-3 px-4 whitespace-nowrap text-[#71717A] font-medium text-xs tabular-nums">
-                          <div className="flex items-center gap-1.5">
-                            <Clock className="w-3.5 h-3.5 text-[#71717A]" />
-                            {formatDateTime(log.created_at)}
-                          </div>
-                        </td>
-                        <td className="py-3 px-4 whitespace-nowrap">
-                          {getActionBadge(log.action)}
-                        </td>
-                        <td className="py-3 px-4 whitespace-nowrap">
-                          <div className="flex items-center gap-2">
-                            <div className="w-7 h-7 rounded-full bg-[#F4F4F5] flex items-center justify-center text-[#18181B]">
-                              <User className="w-3.5 h-3.5" />
-                            </div>
-                            <div>
-                              <p className="text-xs font-bold text-[#18181B]">
-                                {log.actor_name || log.actor_email || 'Sistem'}
-                              </p>
-                              <p className="text-[10px] text-[#71717A] uppercase font-semibold">
-                                {log.actor_role || '-'}
-                              </p>
-                            </div>
-                          </div>
-                        </td>
-                        <td className="py-3 px-4 whitespace-nowrap">
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono text-xs font-semibold px-2 py-0.5 bg-[#F4F4F5] text-[#18181B] rounded-xl">
-                              {log.entity}
-                            </span>
-                            {log.entity_id && (
-                              <span className="text-xs text-[#71717A] font-mono tabular-nums">
-                                #{log.entity_id.length > 8 ? `${log.entity_id.substring(0, 8)}...` : log.entity_id}
-                              </span>
-                            )}
-                          </div>
-                        </td>
-                        <td className="py-3 px-4 text-right whitespace-nowrap">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setExpandedRow(isExpanded ? null : log.id);
-                            }}
-                            className="inline-flex items-center gap-1 text-xs text-[#15803D] hover:underline font-medium"
-                          >
-                            {isExpanded ? (
-                              <>
-                                Tutup <ChevronUp className="w-3.5 h-3.5" />
-                              </>
-                            ) : (
-                              <>
-                                Detail <ChevronDown className="w-3.5 h-3.5" />
-                              </>
-                            )}
-                          </button>
-                        </td>
-                      </tr>
-                      {isExpanded && (
-                        <tr className="bg-[#F9FAFB]">
-                          <td colSpan={5} className="p-4 border-t border-[#E5E7EB]">
-                            <div className="space-y-2">
-                              <div className="flex items-center justify-between text-xs text-[#71717A] tabular-nums">
-                                <span className="font-semibold">Log ID: {log.id}</span>
-                                <span>Target UUID: {log.entity_id || '-'}</span>
-                              </div>
-                              {renderDetails(log.details)}
-                            </div>
-                          </td>
-                        </tr>
-                      )}
-                    </React.Fragment>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <Dialog open={Boolean(detailLog)} onOpenChange={(open) => !open && setDetailLog(null)}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Rincian Log Audit</DialogTitle>
+          </DialogHeader>
+          {detailLog && (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between text-xs text-[#71717A] tabular-nums">
+                <span className="font-semibold">Log ID: {detailLog.id}</span>
+                <span>Target: {detailLog.entity_id || '-'}</span>
+              </div>
+              {renderDetails(detailLog.details)}
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDetailLog(null)}>
+              Tutup
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={mobileFiltersOpen} onOpenChange={setMobileFiltersOpen}>
         <DialogContent className="sm:max-w-md">

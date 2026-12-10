@@ -186,7 +186,6 @@ export async function runSyncServiceUnitTests(): Promise<void> {
     storeId,
     role: 'CASHIER',
     name: 'POS Terminal 1',
-    mfaVerified: false,
   };
 
   const originalConnect = pool.connect.bind(pool);

@@ -86,7 +86,7 @@ test('ADR-0006: deviceRoutes registers POST /pair and OWNER/MANAGER POST /pairin
 
   const cashierRes = mockRes();
   let cashierNext = false;
-  roleMiddleware({ user: { companyId: 'c1', userId: 'u1', role: 'CASHIER', mfaVerified: true } } as any, cashierRes, () => {
+  roleMiddleware({ user: { companyId: 'c1', userId: 'u1', role: 'CASHIER' } } as any, cashierRes, () => {
     cashierNext = true;
   });
   assert.equal(cashierNext, false);
@@ -94,7 +94,7 @@ test('ADR-0006: deviceRoutes registers POST /pair and OWNER/MANAGER POST /pairin
 
   const managerRes = mockRes();
   let managerNext = false;
-  roleMiddleware({ user: { companyId: 'c1', userId: 'u2', role: 'MANAGER', mfaVerified: true } } as any, managerRes, () => {
+  roleMiddleware({ user: { companyId: 'c1', userId: 'u2', role: 'MANAGER' } } as any, managerRes, () => {
     managerNext = true;
   });
   assert.equal(managerNext, true);
@@ -486,7 +486,6 @@ test('Issue #73: pairDemoDevice fails closed when reviewer demo env vars are uns
         role: 'CASHIER',
         email: 'reviewer@chryspar.app',
         name: 'Reviewer',
-        mfaVerified: false,
       },
       body: { device_fingerprint: 'fp-demo', device_name: 'POS Demo' },
     } as unknown as Request;
@@ -506,7 +505,6 @@ test('Issue #73: pairDemoDevice fails closed when reviewer demo env vars are uns
         role: 'CASHIER',
         email: 'other@example.com',
         name: 'Other User',
-        mfaVerified: false,
       },
       body: { device_fingerprint: 'fp-demo', device_name: 'POS Demo' },
     } as unknown as Request;
@@ -634,12 +632,12 @@ test('ADR-0006: deviceRoutes removes /login-bind and /resume', async () => {
   assert.equal(router.stack.find((l: any) => l.route?.path === '/resume'), undefined);
 });
 
-test('Issue #89: requireRole allows authenticated OWNER without mfaVerified', async () => {
+test('Issue #89: requireRole allows authenticated OWNER', async () => {
   const { requireRole } = await import('../../src/middleware/auth.ts');
   let nextCalled = false;
   const res = mockRes();
   requireRole(['OWNER'])(
-    { user: { companyId: 'c1', userId: 'u1', role: 'OWNER', mfaVerified: false } } as any,
+    { user: { companyId: 'c1', userId: 'u1', role: 'OWNER' } } as any,
     res,
     () => {
       nextCalled = true;
@@ -746,7 +744,7 @@ test('Audit: requireBoundDevice rejects unbound device even for OWNER without au
     const res = mockRes();
     await requireBoundDevice(
       {
-        user: { companyId: 'comp-1', userId: 'u-1', firebaseUid: 'fb-1', role: 'OWNER', storeId: 'store-1', mfaVerified: false },
+        user: { companyId: 'comp-1', userId: 'u-1', firebaseUid: 'fb-1', role: 'OWNER', storeId: 'store-1' },
         headers: { 'x-device-fingerprint': 'unbound-fp-123456' },
       } as any,
       res,

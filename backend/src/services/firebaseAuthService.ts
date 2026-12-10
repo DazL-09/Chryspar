@@ -8,7 +8,6 @@ export interface FirebaseCustomClaims {
   companyId?: string;
   storeId?: string | null;
   role?: 'OWNER' | 'MANAGER' | 'CASHIER';
-  mfaVerified?: boolean;
   userId?: string;
 }
 
@@ -19,9 +18,7 @@ export interface VerifiedFirebaseToken {
   companyId?: string;
   storeId?: string | null;
   role?: 'OWNER' | 'MANAGER' | 'CASHIER';
-  mfaVerified?: boolean;
   userId?: string;
-  signInSecondFactor?: string;
   authTime?: number;
 }
 
@@ -58,7 +55,6 @@ class ProductionFirebaseAuthService implements FirebaseAuthService {
 
   async verifyIdToken(idToken: string): Promise<VerifiedFirebaseToken> {
     const decoded = await getAuth(this.app).verifyIdToken(idToken, true);
-    const secondFactor = (decoded.firebase as any)?.sign_in_second_factor as string | undefined;
     return {
       uid: decoded.uid,
       email: decoded.email,
@@ -66,9 +62,7 @@ class ProductionFirebaseAuthService implements FirebaseAuthService {
       companyId: decoded.companyId as string | undefined,
       storeId: (decoded.storeId as string | null | undefined) ?? null,
       role: decoded.role as VerifiedFirebaseToken['role'],
-      mfaVerified: Boolean(decoded.mfaVerified) || secondFactor === 'totp',
       userId: decoded.userId as string | undefined,
-      signInSecondFactor: secondFactor,
       authTime: typeof decoded.auth_time === 'number' ? decoded.auth_time : undefined,
     };
   }
@@ -103,7 +97,6 @@ export class MockFirebaseAuthService implements FirebaseAuthService {
     }
 
     const storedClaims = this.claimsStore.get(uid) || {};
-    const secondFactor = decoded.firebase?.sign_in_second_factor as string | undefined;
 
     return {
       uid,
@@ -112,9 +105,7 @@ export class MockFirebaseAuthService implements FirebaseAuthService {
       companyId: storedClaims.companyId ?? decoded.companyId,
       storeId: storedClaims.storeId ?? decoded.storeId ?? null,
       role: storedClaims.role ?? decoded.role,
-      mfaVerified: storedClaims.mfaVerified ?? (Boolean(decoded.mfaVerified) || secondFactor === 'totp'),
       userId: storedClaims.userId ?? decoded.userId,
-      signInSecondFactor: secondFactor,
       authTime: typeof decoded.auth_time === 'number' ? decoded.auth_time : undefined,
     };
   }
@@ -149,7 +140,6 @@ export class MockFirebaseAuthService implements FirebaseAuthService {
         companyId: payload.companyId,
         storeId: payload.storeId ?? null,
         role: payload.role,
-        mfaVerified: payload.mfaVerified ?? false,
         userId: payload.userId,
       },
       config.jwtSecret,

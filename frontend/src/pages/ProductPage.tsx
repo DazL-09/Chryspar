@@ -2,10 +2,8 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   createColumnHelper,
-  flexRender,
-  getCoreRowModel,
+  type ColumnDef,
   type SortingState,
-  useReactTable,
 } from '@tanstack/react-table';
 import { parseAsInteger, parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs';
 import api from '../api/client';
@@ -15,9 +13,14 @@ import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { useAuth } from '../context/AuthContext';
 import { ProductFormModal, type Category, type Product } from '@/components/products/ProductFormModal';
 import { ProductStockModal } from '@/components/products/ProductStockModal';
-import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
-import { LoadingButton } from '@/components/ui/loading-button';
+import { DataTable } from '@/components/ui/data-table';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { SortableHeader } from '@/components/ui/sortable-header';
 import {
   Dialog,
@@ -43,6 +46,7 @@ import {
   RefreshCw,
   AlertCircle,
   CheckCircle,
+  MoreHorizontal,
   X,
   SlidersHorizontal,
 } from 'lucide-react';
@@ -346,49 +350,54 @@ export const ProductPage: React.FC = () => {
     }),
     productColumnHelper.display({
       id: 'actions',
+      enableHiding: false,
       header: () => <span className="block text-right">Aksi</span>,
       cell: ({ row }) => {
         const p = row.original;
         return (
-          <div className="flex items-center justify-end gap-1.5">
-            <button
+          <div className="flex items-center justify-end gap-1">
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               onClick={() => handleOpenRestock(p)}
               disabled={deletingId !== null}
-              className="px-2.5 py-1 text-xs font-semibold text-[#15803D] bg-[#F0FDF4] hover:bg-[#DCFCE7] border border-[#BBF7D0] rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+              className="h-8 px-2.5 text-xs font-semibold text-[#15803D] bg-[#F0FDF4] hover:bg-[#DCFCE7] border-[#BBF7D0] whitespace-nowrap"
             >
               Atur Stok
-            </button>
-            <button
-              onClick={() => handleOpenEdit(p)}
-              title="Edit Produk"
-              disabled={deletingId !== null}
-              className="p-1.5 text-[#18181B] hover:bg-[#F4F4F5] rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              <Edit className="w-4 h-4" />
-            </button>
-            <LoadingButton
-              onClick={() => handleDeleteProduct(p)}
-              title="Hapus Produk (Soft Delete)"
-              loading={deletingId === p.id}
-              disabled={deletingId !== null}
-              className="p-1.5 text-[#B91C1C] hover:bg-[#FEF2F2] rounded-xl transition-colors"
-            >
-              {deletingId === p.id ? null : <Trash2 className="w-4 h-4" />}
-            </LoadingButton>
+            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Aksi lainnya"
+                  className="h-8 w-8"
+                  disabled={deletingId !== null}
+                >
+                  <MoreHorizontal className="w-4 h-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={() => handleOpenEdit(p)}>
+                  <Edit className="w-3.5 h-3.5 mr-2" />
+                  Edit Produk
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => handleDeleteProduct(p)}
+                  className="text-[#B91C1C] focus:text-[#B91C1C]"
+                >
+                  <Trash2 className="w-3.5 h-3.5 mr-2" />
+                  Hapus Produk
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         );
       },
     }),
   ];
-
-  const table = useReactTable({
-    data: products,
-    columns,
-    state: { sorting },
-    manualSorting: true,
-    getCoreRowModel: getCoreRowModel(),
-  });
 
   return (
     <div className="space-y-6">
@@ -542,248 +551,150 @@ export const ProductPage: React.FC = () => {
         )}
       </div>
 
-      <div className="bg-white rounded-xl border border-[#E5E7EB] overflow-hidden">
-        {productQuery.isError ? (
-          <div className="p-10 text-center space-y-3">
-            <AlertCircle className="w-8 h-8 text-[#B91C1C] mx-auto" />
-            <p className="text-sm font-semibold text-[#18181B]">Gagal memuat daftar produk.</p>
-            <p className="text-xs text-[#71717A]">
-              {(productQuery.error as Error)?.message || 'Terjadi kesalahan saat mengambil data.'}
-            </p>
-            <button
-              onClick={() => productQuery.refetch()}
-              className="inline-flex items-center px-3 py-1.5 text-xs font-semibold rounded-xl bg-[#18181B] text-white hover:bg-[#27272A]"
-            >
-              Coba lagi
-            </button>
-          </div>
-        ) : (
-          <>
-            <div className="md:hidden divide-y divide-[#E5E7EB]">
-              {loading ? (
-                Array.from({ length: 4 }).map((_, idx) => (
-                  <div key={idx} className="p-4 space-y-3">
-                    <div className="flex items-start gap-3">
-                      <Skeleton className="w-11 h-11 rounded-xl flex-shrink-0" />
-                      <div className="flex-1 space-y-1.5">
-                        <Skeleton className="h-4 w-36" />
-                        <Skeleton className="h-3 w-24" />
-                      </div>
-                      <Skeleton className="h-4 w-20" />
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <Skeleton className="h-5 w-24 rounded-full" />
-                      <Skeleton className="h-8 w-32 rounded-lg" />
-                    </div>
-                  </div>
-                ))
-              ) : table.getRowModel().rows.length === 0 ? (
-                <div className="text-center py-10 px-4 text-[#71717A]">
-                  <p className="text-sm">Belum ada produk yang cocok dengan pencarian atau kriteria Anda.</p>
-                  {hasActiveFilters && (
-                    <button
-                      type="button"
-                      onClick={resetFilters}
-                      className="mt-2 text-xs font-semibold text-[#18181B] hover:underline"
-                    >
-                      Reset filter
-                    </button>
-                  )}
-                </div>
-              ) : (
-                table.getRowModel().rows.map((row) => {
-                  const p = row.original;
-                  const isLow = p.current_stock <= p.min_stock;
-                  return (
-                    <div key={p.id} className="p-4 space-y-3">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex items-start gap-3 min-w-0">
-                          {p.image_url ? (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setPreviewImage({ src: resolveMediaUrl(p.image_url!) || p.image_url!, title: p.name })
-                              }
-                              className="flex-shrink-0 rounded-xl overflow-hidden border border-[#E5E7EB]"
-                            >
-                              <img
-                                src={resolveMediaUrl(p.image_url)}
-                                alt={p.name}
-                                className="w-11 h-11 object-cover"
-                              />
-                            </button>
-                          ) : (
-                            <div className="w-11 h-11 rounded-xl bg-[#F0FDF4] border border-[#BBF7D0] flex items-center justify-center flex-shrink-0">
-                              <Package className="w-5 h-5 text-[#15803D]" />
-                            </div>
-                          )}
-                          <div className="min-w-0">
-                            <div className="font-semibold text-sm text-[#18181B] truncate">{p.name}</div>
-                            <div className="text-xs text-[#71717A] mt-0.5 tabular-nums truncate">
-                              Barcode: {p.barcode || '—'}
-                            </div>
-                          </div>
-                        </div>
-                        <div className="text-right flex-shrink-0">
-                          <div className="text-sm font-bold text-[#18181B] tabular-nums">
-                            {formatRupiah(p.selling_price)}
-                          </div>
-                          <div className="text-[11px] text-[#71717A] tabular-nums">
-                            HPP {formatRupiah(p.average_cost)}
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="inline-block px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#F4F4F5] text-[#18181B] border border-[#E5E7EB] whitespace-nowrap">
-                            {p.category_name || 'Tanpa Kategori'}
-                          </span>
-                          <span
-                            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold tabular-nums whitespace-nowrap border ${
-                              p.current_stock <= 0
-                                ? 'bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]'
-                                : isLow
-                                ? 'bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]'
-                                : 'bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]'
-                            }`}
-                          >
-                            Stok: {p.current_stock} / min {p.min_stock}
-                          </span>
-                        </div>
-
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => handleOpenRestock(p)}
-                            disabled={deletingId !== null}
-                            className="px-2.5 py-1.5 text-xs font-semibold text-[#15803D] bg-[#F0FDF4] hover:bg-[#DCFCE7] border border-[#BBF7D0] rounded-lg whitespace-nowrap"
-                          >
-                            Atur Stok
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleOpenEdit(p)}
-                            title="Edit Produk"
-                            disabled={deletingId !== null}
-                            className="p-2 text-[#18181B] hover:bg-[#F4F4F5] rounded-lg border border-[#E5E7EB]"
-                          >
-                            <Edit className="w-4 h-4" />
-                          </button>
-                          <LoadingButton
-                            onClick={() => handleDeleteProduct(p)}
-                            title="Hapus Produk"
-                            loading={deletingId === p.id}
-                            disabled={deletingId !== null}
-                            className="p-2 text-[#B91C1C] hover:bg-[#FEF2F2] rounded-lg border border-[#FECACA]"
-                          >
-                            {deletingId === p.id ? null : <Trash2 className="w-4 h-4" />}
-                          </LoadingButton>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })
+      {productQuery.isError ? (
+        <div className="bg-white rounded-xl border border-[#E5E7EB] p-10 text-center space-y-3">
+          <AlertCircle className="w-8 h-8 text-[#B91C1C] mx-auto" />
+          <p className="text-sm font-semibold text-[#18181B]">Gagal memuat daftar produk.</p>
+          <p className="text-xs text-[#71717A]">
+            {(productQuery.error as Error)?.message || 'Terjadi kesalahan saat mengambil data.'}
+          </p>
+          <button
+            onClick={() => productQuery.refetch()}
+            className="inline-flex items-center px-3 py-1.5 text-xs font-semibold rounded-xl bg-[#18181B] text-white hover:bg-[#27272A]"
+          >
+            Coba lagi
+          </button>
+        </div>
+      ) : (
+        <DataTable
+          columns={columns as ColumnDef<Product, unknown>[]}
+          data={products}
+          loading={loading}
+          skeletonRows={6}
+          getRowId={(p) => p.id}
+          manualSorting
+          sorting={sorting}
+          showColumnToggle
+          emptyState={
+            <div className="text-[#71717A]">
+              <p className="text-sm">Belum ada produk yang cocok dengan pencarian atau kriteria Anda.</p>
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className="mt-2 text-xs font-semibold text-[#18181B] hover:underline"
+                >
+                  Reset filter
+                </button>
               )}
             </div>
+          }
+          pagination={
+            meta && meta.total > 0
+              ? {
+                  page: meta.page,
+                  pageSize: meta.page_size,
+                  total: meta.total,
+                  totalPages: meta.total_pages,
+                  onPageChange: (next) => setFilters({ page: next }),
+                  itemLabel: 'produk',
+                }
+              : undefined
+          }
+          renderMobileCard={(p) => {
+            const isLow = p.current_stock <= p.min_stock;
+            return (
+              <div className="bg-white rounded-xl border border-[#E5E7EB] p-4 space-y-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-start gap-3 min-w-0">
+                    {p.image_url ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPreviewImage({ src: resolveMediaUrl(p.image_url!) || p.image_url!, title: p.name })
+                        }
+                        className="flex-shrink-0 rounded-xl overflow-hidden border border-[#E5E7EB]"
+                      >
+                        <img
+                          src={resolveMediaUrl(p.image_url)}
+                          alt={p.name}
+                          className="w-11 h-11 object-cover"
+                        />
+                      </button>
+                    ) : (
+                      <div className="w-11 h-11 rounded-xl bg-[#F0FDF4] border border-[#BBF7D0] flex items-center justify-center flex-shrink-0">
+                        <Package className="w-5 h-5 text-[#15803D]" />
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <div className="font-semibold text-sm text-[#18181B] truncate">{p.name}</div>
+                      <div className="text-xs text-[#71717A] mt-0.5 tabular-nums truncate">
+                        Barcode: {p.barcode || '—'}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="text-right flex-shrink-0">
+                    <div className="text-sm font-bold text-[#18181B] tabular-nums">
+                      {formatRupiah(p.selling_price)}
+                    </div>
+                    <div className="text-[11px] text-[#71717A] tabular-nums">
+                      HPP {formatRupiah(p.average_cost)}
+                    </div>
+                  </div>
+                </div>
 
-            <div className="hidden md:block overflow-x-auto">
-              <table className="min-w-full divide-y divide-[#E5E7EB] text-left text-sm">
-                <thead className="bg-[#F9FAFB] text-[#71717A] font-semibold uppercase text-xs tracking-wider">
-                  {table.getHeaderGroups().map((headerGroup) => (
-                    <tr key={headerGroup.id}>
-                      {headerGroup.headers.map((header) => (
-                        <th key={header.id} className="md:px-4 lg:px-6 py-3.5 whitespace-nowrap">
-                          {header.isPlaceholder
-                            ? null
-                            : flexRender(header.column.columnDef.header, header.getContext())}
-                        </th>
-                      ))}
-                    </tr>
-                  ))}
-                </thead>
-                <tbody className="divide-y divide-[#E5E7EB]">
-                  {loading ? (
-                    Array.from({ length: 6 }).map((_, idx) => (
-                      <tr key={idx}>
-                        <td className="px-6 py-4">
-                          <div className="flex items-center space-x-3">
-                            <Skeleton className="w-10 h-10 rounded-xl" />
-                            <div className="space-y-2">
-                              <Skeleton className="h-4 w-36" />
-                              <Skeleton className="h-3 w-24" />
-                            </div>
-                          </div>
-                        </td>
-                        <td className="px-6 py-4"><Skeleton className="h-4 w-24" /></td>
-                        <td className="px-6 py-4"><Skeleton className="h-4 w-24" /></td>
-                        <td className="px-6 py-4"><Skeleton className="h-4 w-24" /></td>
-                        <td className="px-6 py-4"><Skeleton className="h-5 w-16 rounded-full" /></td>
-                        <td className="px-6 py-4 text-right"><Skeleton className="h-4 w-20 ml-auto" /></td>
-                      </tr>
-                    ))
-                  ) : table.getRowModel().rows.length === 0 ? (
-                    <tr>
-                      <td colSpan={6} className="text-center py-12 text-[#71717A]">
-                        <p className="text-sm">Belum ada produk yang cocok dengan pencarian atau kriteria Anda.</p>
-                        {hasActiveFilters && (
-                          <button
-                            type="button"
-                            onClick={resetFilters}
-                            className="mt-2 text-xs font-semibold text-[#18181B] hover:underline"
-                          >
-                            Reset filter
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  ) : (
-                    table.getRowModel().rows.map((row) => (
-                      <tr key={row.id} className="hover:bg-[#F9FAFB] transition-colors">
-                        {row.getVisibleCells().map((cell) => (
-                          <td key={cell.id} className="md:px-4 lg:px-6 py-4">
-                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                          </td>
-                        ))}
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="inline-block px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#F4F4F5] text-[#18181B] border border-[#E5E7EB] whitespace-nowrap">
+                      {p.category_name || 'Tanpa Kategori'}
+                    </span>
+                    <span
+                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold tabular-nums whitespace-nowrap border ${
+                        p.current_stock <= 0
+                          ? 'bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]'
+                          : isLow
+                          ? 'bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]'
+                          : 'bg-[#F0FDF4] text-[#15803D] border-[#BBF7D0]'
+                      }`}
+                    >
+                      Stok: {p.current_stock} / min {p.min_stock}
+                    </span>
+                  </div>
 
-            {meta && meta.total > 0 && (
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-[#E5E7EB] px-6 py-3 text-xs text-[#71717A]">
-                <span className="tabular-nums">
-                  Menampilkan {(meta.page - 1) * meta.page_size + 1}–
-                  {Math.min(meta.page * meta.page_size, meta.total)} dari {meta.total} produk
-                </span>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setFilters({ page: Math.max(1, filters.page - 1) })}
-                    disabled={meta.page <= 1}
-                    className="px-3 py-1.5 rounded-xl border border-[#E5E7EB] font-semibold text-[#18181B] hover:bg-[#F9FAFB] disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    Sebelumnya
-                  </button>
-                  <span className="tabular-nums font-semibold text-[#18181B]">
-                    {meta.page} / {meta.total_pages}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setFilters({ page: Math.min(meta.total_pages, filters.page + 1) })}
-                    disabled={meta.page >= meta.total_pages}
-                    className="px-3 py-1.5 rounded-xl border border-[#E5E7EB] font-semibold text-[#18181B] hover:bg-[#F9FAFB] disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    Berikutnya
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleOpenRestock(p)}
+                      disabled={deletingId !== null}
+                      className="px-2.5 py-1.5 text-xs font-semibold text-[#15803D] bg-[#F0FDF4] hover:bg-[#DCFCE7] border border-[#BBF7D0] rounded-lg whitespace-nowrap"
+                    >
+                      Atur Stok
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleOpenEdit(p)}
+                      title="Edit Produk"
+                      disabled={deletingId !== null}
+                      className="p-2 text-[#18181B] hover:bg-[#F4F4F5] rounded-lg border border-[#E5E7EB]"
+                    >
+                      <Edit className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteProduct(p)}
+                      title="Hapus Produk"
+                      disabled={deletingId !== null}
+                      className="p-2 text-[#B91C1C] hover:bg-[#FEF2F2] rounded-lg border border-[#FECACA]"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
               </div>
-            )}
-          </>
-        )}
-      </div>
+            );
+          }}
+        />
+      )}
 
       <ProductFormModal
         open={formModalMode !== null}
