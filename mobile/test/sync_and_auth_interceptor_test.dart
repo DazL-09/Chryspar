@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:chryspar_mobile/core/network/auth_interceptor.dart';
 import 'package:chryspar_mobile/core/security/pin_security_service.dart';
 import 'package:chryspar_mobile/data/local/database.dart';
+import 'package:chryspar_mobile/l10n/app_localizations.dart';
 import 'package:chryspar_mobile/data/repositories/sync_repository.dart';
 import 'package:chryspar_mobile/presentation/providers/app_providers.dart';
 import 'package:chryspar_mobile/presentation/screens/inventory_screen.dart';
@@ -470,6 +471,9 @@ void main() {
           initialAppModeProvider.overrideWithValue(PinSecurityService.modeTeam),
         ],
         child: const MaterialApp(
+          locale: Locale('id'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
           home: Scaffold(body: SyncStatusSheet()),
         ),
       ),
@@ -506,6 +510,9 @@ void main() {
           initialAppModeProvider.overrideWithValue(PinSecurityService.modeTeam),
         ],
         child: const MaterialApp(
+          locale: Locale('id'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
           home: Scaffold(body: InventoryScreen()),
         ),
       ),

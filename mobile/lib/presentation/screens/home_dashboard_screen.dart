@@ -2,6 +2,7 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import '../../core/l10n/l10n_ext.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/responsive.dart';
@@ -45,6 +46,7 @@ class HomeDashboardScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
     final cashier = ref.watch(cashierProvider);
     final identity = ref.watch(terminalIdentityProvider);
     final isSolo = identity.isSolo;
@@ -95,7 +97,7 @@ class HomeDashboardScreen extends ConsumerWidget {
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
-                                '${products.length} produk stok menipis (<= 5)',
+                                l10n.homeLowStockBanner(products.length),
                                 style: AppTheme.label.copyWith(color: AppTheme.warn),
                               ),
                             ),
@@ -108,16 +110,16 @@ class HomeDashboardScreen extends ConsumerWidget {
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: SectionTitleRow(
-                    title: 'Low Stock Product',
-                    actionLabel: 'View all',
+                    title: l10n.homeLowStockTitle,
+                    actionLabel: l10n.homeViewAll,
                     onAction: onOpenInventory,
                   ),
                 ),
                 const SizedBox(height: 12),
                 SizedBox(
-                  height: 196,
+                  height: MediaQuery.textScalerOf(context).scale(196).clamp(196, 280).toDouble(),
                   child: products.isEmpty
-                      ? const EmptyState(message: 'Tidak ada produk stok rendah.', icon: Icons.inventory_outlined)
+                      ? EmptyState(message: l10n.homeNoLowStock, icon: Icons.inventory_outlined)
                       : ListView.separated(
                           scrollDirection: Axis.horizontal,
                           padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -137,8 +139,8 @@ class HomeDashboardScreen extends ConsumerWidget {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: SectionTitleRow(
-                title: '7 Days Sales',
-                actionLabel: 'View all',
+                title: l10n.homeSevenDaysSales,
+                actionLabel: l10n.homeViewAll,
                 onAction: onOpenHistory,
               ),
             ),
@@ -152,7 +154,7 @@ class HomeDashboardScreen extends ConsumerWidget {
                   children: [
                     Row(
                       children: [
-                        Expanded(child: Text('Weekly Revenue Trend', style: AppTheme.meta)),
+                        Expanded(child: Text(l10n.homeWeeklyRevenue, style: AppTheme.meta)),
                         Text(CurrencyFormatter.formatBigInt(weekTotal), style: AppTheme.row),
                       ],
                     ),
@@ -202,7 +204,7 @@ class HomeDashboardScreen extends ConsumerWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('HELLO,', style: AppTheme.label.copyWith(color: AppTheme.inkSubtle)),
+                            Text(l10n.homeGreeting, style: AppTheme.label.copyWith(color: AppTheme.inkSubtle)),
                             Text(
                               (cashier.name ?? 'Kasir').toUpperCase(),
                               style: AppTheme.pageTitle.copyWith(color: Colors.white),
@@ -276,7 +278,7 @@ class HomeDashboardScreen extends ConsumerWidget {
                         Expanded(
                           child: _PaymentStat(
                             icon: Icons.payments_outlined,
-                            label: 'Cash',
+                            label: l10n.homeCashLabel,
                             value: CurrencyFormatter.formatBigInt(cash),
                           ),
                         ),

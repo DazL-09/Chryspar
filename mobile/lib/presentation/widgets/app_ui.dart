@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import '../../core/l10n/l10n_ext.dart';
 import '../../core/theme/app_theme.dart';
 
 class ScreenHeader extends StatelessWidget {
@@ -19,7 +20,7 @@ class ScreenHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 64,
+      constraints: const BoxConstraints(minHeight: 64),
       decoration: const BoxDecoration(
         color: AppTheme.surface,
         border: Border(bottom: BorderSide(color: AppTheme.border)),
@@ -33,12 +34,14 @@ class ScreenHeader extends StatelessWidget {
                 : IconButton(
                     onPressed: onBack,
                     icon: const Icon(Icons.arrow_back, color: AppTheme.ink),
-                    tooltip: 'Kembali',
+                    tooltip: context.l10n.commonBack,
                   ),
           ),
           Expanded(
             child: Text(
               title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
               style: AppTheme.pageTitle,
             ),
@@ -382,5 +385,41 @@ class EmptyState extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+Future<void> showLanguagePickerDialog(
+  BuildContext context, {
+  required String currentCode,
+  required Future<void> Function(String code) onSelected,
+}) async {
+  final l10n = context.l10n;
+  final chosen = await showDialog<String>(
+    context: context,
+    builder: (dialogCtx) => AlertDialog(
+      title: Text(l10n.languageSelectTitle),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(
+            title: Text(l10n.languageIndonesian),
+            trailing: currentCode == 'id'
+                ? const Icon(Icons.check, color: AppTheme.success)
+                : null,
+            onTap: () => Navigator.of(dialogCtx).pop('id'),
+          ),
+          ListTile(
+            title: Text(l10n.languageEnglish),
+            trailing: currentCode == 'en'
+                ? const Icon(Icons.check, color: AppTheme.success)
+                : null,
+            onTap: () => Navigator.of(dialogCtx).pop('en'),
+          ),
+        ],
+      ),
+    ),
+  );
+  if (chosen != null) {
+    await onSelected(chosen);
   }
 }

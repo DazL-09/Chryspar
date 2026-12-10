@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/l10n/l10n_ext.dart';
 import '../providers/app_providers.dart';
 import '../widgets/auth_ui.dart';
 import 'pin_lock_screen.dart';
@@ -35,15 +36,15 @@ class _SoloSetupScreenState extends ConsumerState<SoloSetupScreen> {
     final confirmPin = _confirmPinController.text.trim();
 
     if (storeName.isEmpty || ownerName.isEmpty) {
-      setState(() => _error = 'Nama toko dan nama pemilik wajib diisi.');
+      setState(() => _error = context.l10n.soloSetupRequiredError);
       return;
     }
     if (!RegExp(r'^\d{6}$').hasMatch(pin)) {
-      setState(() => _error = 'PIN harus berupa tepat 6 digit angka.');
+      setState(() => _error = context.l10n.soloSetupPinFormatError);
       return;
     }
     if (pin != confirmPin) {
-      setState(() => _error = 'Konfirmasi PIN tidak cocok.');
+      setState(() => _error = context.l10n.soloSetupPinMismatchError);
       return;
     }
 
@@ -77,8 +78,8 @@ class _SoloSetupScreenState extends ConsumerState<SoloSetupScreen> {
   @override
   Widget build(BuildContext context) {
     return AuthScaffold(
-      title: 'Setup Solo UMKM',
-      subtitle: 'Semua data tersimpan lokal di perangkat Anda dan dapat di-backup ke JSON.',
+      title: context.l10n.soloSetupTitle,
+      subtitle: context.l10n.soloSetupSubtitle,
       children: [
         if (_error != null) ...[
           AuthErrorBanner(message: _error!),
@@ -86,19 +87,19 @@ class _SoloSetupScreenState extends ConsumerState<SoloSetupScreen> {
         ],
         AuthField(
           controller: _storeController,
-          label: 'Nama Toko / Usaha',
+          label: context.l10n.soloSetupStoreLabel,
           icon: Icons.storefront_outlined,
           enabled: !_loading,
         ),
         AuthField(
           controller: _ownerController,
-          label: 'Nama Pemilik / Kasir',
+          label: context.l10n.soloSetupOwnerLabel,
           icon: Icons.person_outline,
           enabled: !_loading,
         ),
         AuthField(
           controller: _pinController,
-          label: 'PIN POS 6-Digit',
+          label: context.l10n.soloSetupPinLabel,
           icon: Icons.pin_outlined,
           keyboardType: TextInputType.number,
           obscure: true,
@@ -106,7 +107,7 @@ class _SoloSetupScreenState extends ConsumerState<SoloSetupScreen> {
         ),
         AuthField(
           controller: _confirmPinController,
-          label: 'Konfirmasi PIN 6-Digit',
+          label: context.l10n.soloSetupConfirmPinLabel,
           icon: Icons.lock_outline,
           keyboardType: TextInputType.number,
           obscure: true,
@@ -115,7 +116,7 @@ class _SoloSetupScreenState extends ConsumerState<SoloSetupScreen> {
         ),
         const SizedBox(height: 8),
         AuthSubmitButton(
-          label: 'Mulai Gunakan POS',
+          label: context.l10n.soloSetupSubmit,
           loading: _loading,
           onPressed: _submit,
         ),

@@ -1,0 +1,213 @@
+{
+  "@@locale": "id",
+  "appTitle": "Chryspar",
+  "commonBack": "Kembali",
+  "commonCancel": "Batal",
+  "commonContinue": "Lanjutkan",
+  "commonSave": "Simpan",
+  "commonReset": "Reset",
+  "commonDelete": "Hapus",
+  "languageLabel": "Bahasa",
+  "languageIndonesian": "Bahasa Indonesia",
+  "languageEnglish": "English",
+  "languageSelectTitle": "Pilih Bahasa",
+  "navHome": "Beranda",
+  "navHistory": "Riwayat",
+  "navInventory": "Stok",
+  "navMore": "Lainnya",
+  "navCashier": "Kasir",
+  "navBasket": "Keranjang",
+  "setupModeHeadline": "Sesuaikan\nKebutuhan mu",
+  "setupModeSubtitle": "Mode ini dapat diubah kapan saja\ndi Pengaturan.",
+  "setupModeSoloBadge": "100% Offline di HP",
+  "setupModeSoloTitle": "Solo UMKM",
+  "setupModeSoloDesc": "Kelola produk, stok, dan transaksi mandiri tanpa internet.",
+  "setupModeTeamBadge": "Sinkronisasi Cloud",
+  "setupModeTeamTitle": "Gabung ke Dashboard Pusat",
+  "setupModeTeamDesc": "Gunakan perangkat ini sebagai kasir cabang yang terhubung dengan CMS pusat.",
+  "soloEntryTitle": "Mode Solo UMKM",
+  "soloEntrySubtitle": "Kelola toko mandiri 100% offline langsung di perangkat ini.",
+  "soloEntryBullet1": "Data tersimpan aman di HP (tanpa internet) saja",
+  "soloEntryBullet2": "Langsung atur produk, stok & kasir",
+  "soloEntryBullet3": "Ekspor & pulihkan cadangan kapan saja",
+  "soloEntryStartNew": "Mulai Toko Baru",
+  "soloEntryRestore": "Pulihkan Data Sebelumnya",
+  "soloEntrySwitchMode": "Ganti Mode",
+  "soloSetupTitle": "Setup Solo UMKM",
+  "soloSetupSubtitle": "Semua data tersimpan lokal di perangkat Anda dan dapat di-backup ke JSON.",
+  "soloSetupStoreLabel": "Nama Toko / Usaha",
+  "soloSetupOwnerLabel": "Nama Pemilik / Kasir",
+  "soloSetupPinLabel": "PIN POS 6-Digit",
+  "soloSetupConfirmPinLabel": "Konfirmasi PIN 6-Digit",
+  "soloSetupSubmit": "Mulai Gunakan POS",
+  "soloSetupRequiredError": "Nama toko dan nama pemilik wajib diisi.",
+  "soloSetupPinFormatError": "PIN harus berupa tepat 6 digit angka.",
+  "soloSetupPinMismatchError": "Konfirmasi PIN tidak cocok.",
+  "pinTitle": "Masukkan PIN Kasir",
+  "pinSubtitle": "Gunakan 6-digit PIN untuk mulai shift.",
+  "pinSoloLocalBadge": "Solo Lokal",
+  "pinTeamBoundBadge": "Perangkat Terikat",
+  "pinForgotSolo": "Lupa PIN? Reset PIN",
+  "pinForgotTeam": "Lupa PIN? Hubungi Manager",
+  "pinResetButton": "Reset PIN",
+  "pinSetNewTitle": "Atur PIN Baru",
+  "pinNewLabel": "PIN Baru 6-Digit",
+  "pinConfirmNewLabel": "Konfirmasi PIN Baru",
+  "pinSaveButton": "Simpan PIN",
+  "pinUpdatedSuccess": "PIN berhasil diperbarui.",
+  "pinBiometricReason": "Verifikasi biometrik untuk mengatur ulang PIN toko",
+  "pinBiometricFailed": "Verifikasi biometrik gagal atau dibatalkan.",
+  "pinBiometricUnavailableTitle": "Biometrik Tidak Tersedia",
+  "pinBiometricUnavailableBody": "Perangkat tidak mendukung biometrik. Untuk membuka kunci tanpa PIN, reset toko dan hapus semua data lokal?",
+  "pinResetAndWipe": "Reset & Hapus Data",
+  "moreShiftSection": "Shift & Kas",
+  "moreCloseShift": "Tutup Shift (Blind Count)",
+  "moreOpenRegister": "Buka Kasir",
+  "moreBackupSection": "Backup Lokal (JSON)",
+  "moreExportBackup": "Ekspor Backup JSON",
+  "moreRestoreBackup": "Pulihkan Backup JSON",
+  "moreHardwareSection": "Perangkat & Sinkronisasi",
+  "moreOfflineQueue": "Antrean Sync Offline",
+  "moreSynced": "Tersinkron",
+  "moreQueuedCount": "{count} Antre",
+  "@moreQueuedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "moreSessionSection": "Sesi & Mode",
+  "moreAccountSetting": "Pengaturan Akun",
+  "moreLockScreen": "Kunci Layar",
+  "moreSwitchSetupMode": "Ganti Mode Setup (Solo / Tim)",
+  "moreResetDialogTitle": "Reset Mode Perangkat?",
+  "moreResetDialogBody": "Semua data lokal di perangkat ini akan dihapus dan Anda akan kembali ke pemilihan mode Solo / Tim.",
+  "accountTitle": "Akun",
+  "accountTerminalStatus": "Status Terminal",
+  "accountOutlet": "Outlet",
+  "accountCompany": "Perusahaan",
+  "accountDeviceId": "ID Perangkat",
+  "accountMode": "Mode",
+  "accountModeSoloValue": "Solo UMKM (Lokal)",
+  "accountEditProfile": "Edit Profil",
+  "accountAddCashier": "Tambah / Daftar Kasir",
+  "accountRePairDevice": "Pasang Ulang Perangkat",
+  "accountEnterPos": "Masuk ke POS",
+  "accountDeleteAllData": "Hapus Seluruh Data",
+  "accountLogOut": "Keluar",
+  "accountResetTitle": "Ganti Mode Setup?",
+  "accountResetBody": "Semua data lokal di perangkat ini akan dihapus dan Anda kembali ke pemilihan mode Solo / Tim.",
+  "homeGreeting": "HALO,",
+  "homeCashLabel": "Tunai",
+  "homeQrisLabel": "QRIS / Transfer",
+  "homeLowStockBanner": "{count, plural, =0{Stok aman} other{{count} produk stok menipis (<= 5)}}",
+  "@homeLowStockBanner": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "homeLowStockTitle": "Produk Stok Menipis",
+  "homeSevenDaysSales": "Penjualan 7 Hari",
+  "homeWeeklyRevenue": "Tren Pendapatan Mingguan",
+  "homeViewAll": "Lihat semua",
+  "homeNoLowStock": "Tidak ada produk stok rendah.",
+  "catalogSearchHint": "Cari produk atau SKU...",
+  "catalogScan": "PINDAI",
+  "catalogAll": "Semua",
+  "catalogEmpty": "Belum ada produk di database lokal.",
+  "basketTitle": "Keranjang",
+  "basketClear": "Kosongkan",
+  "basketEmpty": "Keranjang masih kosong",
+  "basketTotalProduct": "Total Produk ({count})",
+  "@basketTotalProduct": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "basketSelectCustomer": "Pilih Nama Pelanggan",
+  "basketSelectPayment": "Pilih Metode Pembayaran",
+  "basketSubtotal": "Subtotal",
+  "basketTotal": "TOTAL",
+  "basketCheckout": "BAYAR",
+  "checkoutTitle": "Pembayaran",
+  "checkoutTotalDue": "Total tagihan",
+  "checkoutCashOption": "Tunai (CASH)",
+  "checkoutQrisOption": "QRIS Statis",
+  "checkoutReceivedLabel": "Uang diterima",
+  "checkoutExactCash": "Uang Pas",
+  "checkoutChangeLabel": "Kembalian",
+  "checkoutQrisInstruction": "Tunjukkan QRIS toko kepada pelanggan. Pastikan dana masuk sebelum menyelesaikan transaksi.",
+  "shiftOpenTitle": "Buka Shift Kasir",
+  "shiftCloseTitle": "Tutup Shift (Blind Count)",
+  "shiftBlindCountNotice": "Prinsip Blind Count: Masukkan uang kas fisik riil di laci. Estimasi penjualan sistem disembunyikan.",
+  "inventoryTitle": "Stok Produk",
+  "inventoryAddProduct": "Produk",
+  "inventoryActiveSkus": "SKU Aktif",
+  "inventoryLowStock": "Stok Menipis",
+  "inventoryLowStockCount": "{count} Item",
+  "@inventoryLowStockCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "inventorySearchHint": "Cari SKU atau produk...",
+  "inventoryFilterAll": "Semua",
+  "inventoryFilterLowStock": "Stok Menipis",
+  "inventoryEmpty": "Belum ada produk.",
+  "inventoryOnlyLeft": "Sisa {count} · Restok",
+  "@inventoryOnlyLeft": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "inventoryUnitReady": "{count} Unit · Siap",
+  "@inventoryUnitReady": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "inventoryAdjust": "Atur",
+  "historyTitle": "Riwayat Transaksi",
+  "historyOrdersToday": "Order Hari Ini",
+  "historyTotalSales": "Total Penjualan",
+  "historySearchHint": "Cari invoice atau pembayaran...",
+  "historyEmpty": "Belum ada transaksi.",
+  "historySynced": "Tersinkron",
+  "historyQueued": "Antre",
+  "commonClose": "Tutup",
+  "a11yOpenBasket": "Buka keranjang, {count} item",
+  "@a11yOpenBasket": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "a11yOpenCatalog": "Buka katalog kasir",
+  "a11yPinDots": "PIN {filled} dari {total} digit terisi",
+  "@a11yPinDots": {
+    "placeholders": {
+      "filled": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "a11yClearPin": "Bersihkan PIN",
+  "a11yBackspacePin": "Hapus satu digit",
+  "a11yAddProduct": "Tambah produk lokal",
+  "a11yRemovePhoto": "Hapus foto produk"
+}

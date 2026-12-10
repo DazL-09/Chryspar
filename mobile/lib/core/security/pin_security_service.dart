@@ -19,6 +19,7 @@ class PinSecurityService {
   static const String _keyServerUrl = 'chryspar_server_url';
   static const String _keyStoreInfo = 'chryspar_store_info';
   static const String _keyAppMode = 'chryspar_app_mode';
+  static const String _keyLocale = 'chryspar_locale_code';
   static const String defaultCashierScope = '__default__';
   static const String modeSolo = 'solo';
   static const String modeTeam = 'team';
@@ -104,6 +105,14 @@ class PinSecurityService {
 
   Future<String?> getAppMode() async {
     return await _read(_keyAppMode);
+  }
+
+  Future<void> saveLocaleCode(String code) async {
+    await _write(_keyLocale, code);
+  }
+
+  Future<String?> getLocaleCode() async {
+    return await _read(_keyLocale);
   }
 
   String hashPin(String pin) {
@@ -207,7 +216,10 @@ class PinSecurityService {
     return int.tryParse(raw ?? '0') ?? 0;
   }
 
-  Future<int> registerFailedAttempt({String? cashierId}) async {
+  Future<int> registerFailedAttempt({
+    String? cashierId,
+    bool allowPermanentBan = true,
+  }) async {
     final current = await getFailedAttempts(cashierId: cashierId);
     final next = current + 1;
 
@@ -216,7 +228,7 @@ class PinSecurityService {
       await _write(_scopedKey(_keyCooldownCount, cashierId), cooldowns.toString());
       await _delete(_scopedKey(_keyFailedAttempts, cashierId));
 
-      if (cooldowns > maxCooldownsBeforeBan) {
+      if (allowPermanentBan && cooldowns > maxCooldownsBeforeBan) {
         await _write(_scopedKey(_keyIsBanned, cashierId), 'true');
         await _delete(_scopedKey(_keyLockoutUntil, cashierId));
       } else {
@@ -228,6 +240,27 @@ class PinSecurityService {
 
     await _write(_scopedKey(_keyFailedAttempts, cashierId), next.toString());
     return next;
+  }
+
+  Future<void> resetSoloPin(String newPin) async {
+    final cashiers = await getCashiers();
+    if (cashiers.isEmpty) return;
+    final updated = cashiers.map((c) {
+      if (c['id'] == 'solo-owner' || cashiers.length == 1) {
+        return {
+          ...c,
+          'pin_hash': hashPin(newPin),
+          'failed_attempts': 0,
+          'cooldown_count': 0,
+          'locked_until': null,
+          'is_banned': false,
+        };
+      }
+      return c;
+    }).toList();
+    await saveCashiers(updated);
+    await resetFailedAttempts(cashierId: 'solo-owner');
+    await resetFailedAttempts();
   }
 
   Future<void> resetFailedAttempts({String? cashierId}) async {
@@ -255,7 +288,9 @@ class PinSecurityService {
   }
 
   Future<Map<String, dynamic>?> verifyPinOffline(String pin, {String? cashierId}) async {
-    if (await isBanned(cashierId: cashierId) || await isLockedOut(cashierId: cashierId)) {
+    final isSolo = (await getAppMode()) == modeSolo;
+    if ((!isSolo && await isBanned(cashierId: cashierId)) ||
+        await isLockedOut(cashierId: cashierId)) {
       return null;
     }
 
@@ -265,7 +300,7 @@ class PinSecurityService {
         : cashiers;
 
     for (final cashier in candidates) {
-      if (cashier['is_banned'] == true) {
+      if (!isSolo && cashier['is_banned'] == true) {
         continue;
       }
       final pinHash = cashier['pin_hash'] as String?;
@@ -286,7 +321,10 @@ class PinSecurityService {
       }
     }
 
-    await registerFailedAttempt(cashierId: cashierId);
+    await registerFailedAttempt(
+      cashierId: cashierId,
+      allowPermanentBan: !isSolo,
+    );
     return null;
   }
 }

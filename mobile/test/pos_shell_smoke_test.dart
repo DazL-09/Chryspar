@@ -1,5 +1,6 @@
 import 'package:chryspar_mobile/core/theme/app_theme.dart';
 import 'package:chryspar_mobile/data/local/database.dart';
+import 'package:chryspar_mobile/l10n/app_localizations.dart';
 import 'package:chryspar_mobile/presentation/providers/app_providers.dart';
 import 'package:chryspar_mobile/presentation/screens/history_screen.dart';
 import 'package:chryspar_mobile/presentation/screens/home_dashboard_screen.dart';
@@ -23,7 +24,13 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [databaseProvider.overrideWithValue(db)],
-        child: MaterialApp(theme: AppTheme.lightTheme, home: const PosShell()),
+        child: MaterialApp(
+          locale: const Locale('en'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          theme: AppTheme.lightTheme,
+          home: const PosShell(),
+        ),
       ),
     );
     // Bounded pumps: the chart and progress widgets animate, so pumpAndSettle
@@ -73,6 +80,9 @@ void main() {
             }),
           ],
           child: MaterialApp(
+            locale: const Locale('en'),
+            supportedLocales: AppLocalizations.supportedLocales,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
             theme: AppTheme.lightTheme,
             home: Scaffold(body: screen),
           ),

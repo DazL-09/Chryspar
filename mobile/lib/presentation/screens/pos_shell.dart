@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/l10n/l10n_ext.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/responsive.dart';
 import '../../data/local/database.dart';
@@ -178,10 +179,10 @@ class _PosShellState extends ConsumerState<PosShell> with WidgetsBindingObserver
                             setState(() => _index = mapped);
                           },
                           destinations: [
-                            const NavigationRailDestination(
-                              icon: Icon(Icons.home_outlined),
-                              selectedIcon: Icon(Icons.home),
-                              label: Text('Home'),
+                            NavigationRailDestination(
+                              icon: const Icon(Icons.home_outlined),
+                              selectedIcon: const Icon(Icons.home),
+                              label: Text(context.l10n.navHome),
                             ),
                             NavigationRailDestination(
                               icon: Badge(
@@ -196,12 +197,12 @@ class _PosShellState extends ConsumerState<PosShell> with WidgetsBindingObserver
                                 backgroundColor: AppTheme.success,
                                 child: const Icon(Icons.point_of_sale),
                               ),
-                              label: const Text('Kasir'),
+                              label: Text(context.l10n.navCashier),
                             ),
-                            const NavigationRailDestination(
-                              icon: Icon(Icons.receipt_long_outlined),
-                              selectedIcon: Icon(Icons.receipt_long),
-                              label: Text('History'),
+                            NavigationRailDestination(
+                              icon: const Icon(Icons.receipt_long_outlined),
+                              selectedIcon: const Icon(Icons.receipt_long),
+                              label: Text(context.l10n.navHistory),
                             ),
                             NavigationRailDestination(
                               icon: Badge(
@@ -216,11 +217,11 @@ class _PosShellState extends ConsumerState<PosShell> with WidgetsBindingObserver
                                 backgroundColor: AppTheme.danger,
                                 child: const Icon(Icons.inventory_2),
                               ),
-                              label: const Text('Inventory'),
+                              label: Text(context.l10n.navInventory),
                             ),
-                            const NavigationRailDestination(
-                              icon: Icon(Icons.more_horiz),
-                              label: Text('More'),
+                            NavigationRailDestination(
+                              icon: const Icon(Icons.more_horiz),
+                              label: Text(context.l10n.navMore),
                             ),
                           ],
                           trailing: !isWideTablet
@@ -270,8 +271,8 @@ class _PosShellState extends ConsumerState<PosShell> with WidgetsBindingObserver
             ? null
             : SafeArea(
           top: false,
-          child: SizedBox(
-            height: 64,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 64),
             child: StreamBuilder<List<LocalProduct>>(
               stream: db.watchLowStock(5),
               builder: (context, snapshot) {
@@ -288,61 +289,72 @@ class _PosShellState extends ConsumerState<PosShell> with WidgetsBindingObserver
                         ),
                         child: Row(
                           children: [
-                            _NavItem(icon: Icons.home_outlined, label: 'Home', selected: _index == 0, onTap: () => setState(() => _index = 0)),
-                            _NavItem(icon: Icons.receipt_long_outlined, label: 'History', selected: _index == 1, onTap: () => setState(() => _index = 1)),
+                            _NavItem(icon: Icons.home_outlined, label: context.l10n.navHome, selected: _index == 0, onTap: () => setState(() => _index = 0)),
+                            _NavItem(icon: Icons.receipt_long_outlined, label: context.l10n.navHistory, selected: _index == 1, onTap: () => setState(() => _index = 1)),
                             const SizedBox(width: 76),
                             _NavItem(
                               icon: Icons.inventory_2_outlined,
-                              label: 'Inventory',
+                              label: context.l10n.navInventory,
                               selected: _index == 2,
                               badgeCount: lowStockCount,
                               onTap: () => setState(() => _index = 2),
                             ),
-                            _NavItem(icon: Icons.more_horiz, label: 'More', selected: _index == moreIndex, onTap: () => setState(() => _index = moreIndex)),
+                            _NavItem(icon: Icons.more_horiz, label: context.l10n.navMore, selected: _index == moreIndex, onTap: () => setState(() => _index = moreIndex)),
                           ],
                         ),
                       ),
                     ),
                     Positioned(
                       top: -14,
-                      child: GestureDetector(
-                        onTap: () => _openBasket(catalogIndex),
-                        child: Stack(
-                          clipBehavior: Clip.none,
-                          children: [
-                            Container(
-                              width: 60,
-                              height: 60,
-                              decoration: BoxDecoration(
-                                color: AppTheme.ink,
-                                shape: BoxShape.circle,
-                                border: Border.all(color: AppTheme.canvas, width: 3),
-                              ),
-                              child: Icon(
-                                cartCount > 0 ? Icons.shopping_basket_outlined : Icons.add,
-                                color: Colors.white,
-                              ),
-                            ),
-                            if (cartCount > 0)
-                              Positioned(
-                                top: 0,
-                                right: 0,
-                                child: Container(
-                                  width: 22,
-                                  height: 22,
-                                  alignment: Alignment.center,
+                      child: Semantics(
+                        button: true,
+                        label: cartCount > 0
+                            ? context.l10n.a11yOpenBasket(cartCount)
+                            : context.l10n.a11yOpenCatalog,
+                        child: Material(
+                          color: Colors.transparent,
+                          shape: const CircleBorder(),
+                          clipBehavior: Clip.antiAlias,
+                          child: InkWell(
+                            onTap: () => _openBasket(catalogIndex),
+                            child: Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                Container(
+                                  width: 60,
+                                  height: 60,
                                   decoration: BoxDecoration(
-                                    color: AppTheme.success,
+                                    color: AppTheme.ink,
                                     shape: BoxShape.circle,
-                                    border: Border.all(color: AppTheme.canvas, width: 2),
+                                    border: Border.all(color: AppTheme.canvas, width: 3),
                                   ),
-                                  child: Text(
-                                    '$cartCount',
-                                    style: AppTheme.label.copyWith(color: Colors.white, fontSize: 10),
+                                  child: Icon(
+                                    cartCount > 0 ? Icons.shopping_basket_outlined : Icons.add,
+                                    color: Colors.white,
                                   ),
                                 ),
-                              ),
-                          ],
+                                if (cartCount > 0)
+                                  Positioned(
+                                    top: 0,
+                                    right: 0,
+                                    child: Container(
+                                      width: 22,
+                                      height: 22,
+                                      alignment: Alignment.center,
+                                      decoration: BoxDecoration(
+                                        color: AppTheme.success,
+                                        shape: BoxShape.circle,
+                                        border: Border.all(color: AppTheme.canvas, width: 2),
+                                      ),
+                                      child: Text(
+                                        '$cartCount',
+                                        style: AppTheme.label.copyWith(color: Colors.white, fontSize: 10),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -376,11 +388,16 @@ class _NavItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = selected ? AppTheme.ink : AppTheme.inkMuted;
     return Expanded(
-      child: InkWell(
-        onTap: onTap,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
+      child: Semantics(
+        button: true,
+        selected: selected,
+        label: label,
+        child: InkWell(
+          onTap: onTap,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            children: [
             Stack(
               clipBehavior: Clip.none,
               children: [
@@ -411,8 +428,14 @@ class _NavItem extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 3),
-            Text(label, style: AppTheme.label.copyWith(color: color)),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTheme.label.copyWith(color: color),
+            ),
           ],
+        ),
         ),
       ),
     );

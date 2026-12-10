@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../core/constants/api_constants.dart';
+import '../../core/l10n/l10n_ext.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/responsive.dart';
 import '../../data/local/database.dart';
@@ -23,21 +24,20 @@ class AccountScreen extends ConsumerWidget {
     WidgetRef ref,
     AppDatabase db,
   ) async {
+    final l10n = context.l10n;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogCtx) => AlertDialog(
-        title: const Text('Ganti Mode Setup?'),
-        content: const Text(
-          'Semua data lokal di perangkat ini akan dihapus dan Anda kembali ke pemilihan mode Solo / Tim.',
-        ),
+        title: Text(l10n.accountResetTitle),
+        content: Text(l10n.accountResetBody),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogCtx).pop(false),
-            child: const Text('Batal'),
+            child: Text(l10n.commonCancel),
           ),
           ElevatedButton(
             onPressed: () => Navigator.of(dialogCtx).pop(true),
-            child: const Text('Lanjutkan'),
+            child: Text(l10n.commonContinue),
           ),
         ],
       ),
@@ -57,6 +57,8 @@ class AccountScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final locale = ref.watch(localeProvider);
     final cashier = ref.watch(cashierProvider);
     final identity = ref.watch(terminalIdentityProvider);
     final db = ref.watch(databaseProvider);
@@ -111,11 +113,11 @@ class AccountScreen extends ConsumerWidget {
                                         Icons.arrow_back,
                                         color: Colors.white,
                                       ),
-                                      tooltip: 'Kembali',
+                                      tooltip: l10n.commonBack,
                                     ),
                                     Expanded(
                                       child: Text(
-                                        'Account',
+                                        l10n.accountTitle,
                                         textAlign: TextAlign.center,
                                         style: AppTheme.pageTitle.copyWith(
                                           color: Colors.white,
@@ -149,21 +151,21 @@ class AccountScreen extends ConsumerWidget {
                                     const SizedBox(height: 2),
                                     Text(
                                       identity.isSolo
-                                          ? 'Solo Lokal'
+                                          ? l10n.pinSoloLocalBadge
                                           : (cashier.role ?? 'CASHIER'),
                                       textAlign: TextAlign.center,
                                       style: AppTheme.meta,
                                     ),
                                     const SizedBox(height: 24),
                                     Text(
-                                      'Terminal Status',
+                                      l10n.accountTerminalStatus,
                                       style: AppTheme.sectionTitle,
                                     ),
                                     const SizedBox(height: 10),
                                     ListCard(
                                       children: [
-                                        _kv('Outlet', identity.outletLabel),
-                                        _kv('Company', identity.companyLabel),
+                                        _kv(l10n.accountOutlet, identity.outletLabel),
+                                        _kv(l10n.accountCompany, identity.companyLabel),
                                         FutureBuilder<String>(
                                           future: security.getOrCreateDeviceFingerprint(),
                                           builder: (context, snapshot) {
@@ -171,15 +173,15 @@ class AccountScreen extends ConsumerWidget {
                                             final short = id == null || id.length < 8
                                                 ? '-'
                                                 : id.substring(0, 8).toUpperCase();
-                                            return _kv('Device ID', short);
+                                            return _kv(l10n.accountDeviceId, short);
                                           },
                                         ),
                                         if (!identity.isSolo) ...[
                                           _kv(
-                                            'Offline Queue',
+                                            l10n.moreOfflineQueue,
                                             queued == 0
-                                                ? 'Synced'
-                                                : '$queued Orders Queued',
+                                                ? l10n.moreSynced
+                                                : l10n.moreQueuedCount(queued),
                                             tone: queued == 0
                                                 ? PillTone.success
                                                 : PillTone.warn,
@@ -187,8 +189,8 @@ class AccountScreen extends ConsumerWidget {
                                           _kv('Last Sync', lastSync),
                                         ] else
                                           _kv(
-                                            'Mode',
-                                            'Solo UMKM (Lokal)',
+                                            l10n.accountMode,
+                                            l10n.accountModeSoloValue,
                                             tone: PillTone.success,
                                           ),
                                       ],
@@ -198,22 +200,32 @@ class AccountScreen extends ConsumerWidget {
                                       children: [
                                         _actionRow(
                                           icon: Icons.edit_outlined,
-                                          label: 'Edit Profil',
+                                          label: l10n.accountEditProfile,
                                           onTap: () => Navigator.of(context).push(
                                             smoothRoute(const EditProfileScreen()),
+                                          ),
+                                        ),
+                                        _actionRow(
+                                          icon: Icons.language_outlined,
+                                          label: '${l10n.languageLabel} (${locale.languageCode.toUpperCase()})',
+                                          onTap: () => showLanguagePickerDialog(
+                                            context,
+                                            currentCode: locale.languageCode,
+                                            onSelected: (code) =>
+                                                ref.read(localeProvider.notifier).setLocale(code),
                                           ),
                                         ),
                                         if (!identity.isSolo) ...[
                                           _actionRow(
                                             icon: Icons.person_add_outlined,
-                                            label: 'Tambah / Daftar Kasir',
+                                            label: l10n.accountAddCashier,
                                             onTap: () => Navigator.of(context).push(
                                               smoothRoute(const SignInScreen()),
                                             ),
                                           ),
                                           _actionRow(
                                             icon: Icons.qr_code_scanner_outlined,
-                                            label: 'Pasang Ulang Perangkat',
+                                            label: l10n.accountRePairDevice,
                                             onTap: () => Navigator.of(context).push(
                                               smoothRoute(const PairDeviceScreen()),
                                             ),
@@ -221,7 +233,7 @@ class AccountScreen extends ConsumerWidget {
                                         ],
                                         _actionRow(
                                           icon: Icons.swap_horiz,
-                                          label: 'Ganti Mode Setup (Solo / Tim)',
+                                          label: l10n.moreSwitchSetupMode,
                                           onTap: () =>
                                               _resetToSetupMode(context, ref, db),
                                         ),
@@ -230,7 +242,7 @@ class AccountScreen extends ConsumerWidget {
                                     const SizedBox(height: 24),
                                     ElevatedButton(
                                       onPressed: () => Navigator.of(context).pop(),
-                                      child: const Text('Enter To POS'),
+                                      child: Text(l10n.accountEnterPos),
                                     ),
                                     const SizedBox(height: 10),
                                     OutlinedButton.icon(
@@ -264,8 +276,8 @@ class AccountScreen extends ConsumerWidget {
                                       ),
                                       label: Text(
                                         identity.isSolo
-                                            ? 'Hapus Seluruh Data'
-                                            : 'Log Out',
+                                            ? l10n.accountDeleteAllData
+                                            : l10n.accountLogOut,
                                       ),
                                     ),
                                   ],

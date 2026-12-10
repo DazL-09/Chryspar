@@ -1,8 +1,8 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:uuid/uuid.dart';
+import '../../core/l10n/l10n_ext.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/responsive.dart';
@@ -83,6 +83,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final db = ref.watch(databaseProvider);
     final identity = ref.watch(terminalIdentityProvider);
     final outletLabel = identity.outletLabel;
@@ -117,31 +118,38 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
           children: [
             DarkHeader(
               eyebrow: outletLabel.toUpperCase(),
-              title: 'Inventory',
+              title: l10n.inventoryTitle,
               trailing: isSolo
-                  ? GestureDetector(
-                      onTap: () => _openSoloProductModal(db),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                        decoration: BoxDecoration(
-                          color: AppTheme.inkBorder,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(Icons.add, size: 16, color: Colors.white),
-                            const SizedBox(width: 6),
-                            Text('Produk', style: AppTheme.label.copyWith(color: Colors.white)),
-                          ],
+                  ? Semantics(
+                      button: true,
+                      label: l10n.a11yAddProduct,
+                      child: Material(
+                        color: AppTheme.inkBorder,
+                        borderRadius: BorderRadius.circular(999),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: () => _openSoloProductModal(db),
+                          child: Container(
+                            constraints: const BoxConstraints(minHeight: 48),
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.add, size: 16, color: Colors.white),
+                                const SizedBox(width: 6),
+                                Text(l10n.inventoryAddProduct, style: AppTheme.label.copyWith(color: Colors.white)),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
                     )
                   : null,
               stats: [
-                DarkStat(label: 'Active SKUs', value: '${all.length}'),
+                DarkStat(label: l10n.inventoryActiveSkus, value: '${all.length}'),
                 DarkStat(
-                  label: 'Low Stock',
-                  value: '${lowStock.length} Items',
+                  label: l10n.inventoryLowStock,
+                  value: l10n.inventoryLowStockCount(lowStock.length),
                   valueColor: AppTheme.warn,
                 ),
               ],
@@ -151,7 +159,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
               child: TextField(
                 onChanged: (val) => setState(() => _query = val.trim().toLowerCase()),
                 decoration: InputDecoration(
-                  hintText: 'Search SKU or ingredient...',
+                  hintText: l10n.inventorySearchHint,
                   prefixIcon: const Icon(Icons.search, size: 20, color: AppTheme.inkMuted),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(999),
@@ -169,7 +177,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
               ),
             ),
             PillTabs(
-              labels: ['All', 'Low Stock', ...categories],
+              labels: [l10n.inventoryFilterAll, l10n.inventoryFilterLowStock, ...categories],
               selectedIndex: filterIndex,
               onSelected: (index) => setState(() => _filterIndex = index),
             ),
@@ -179,12 +187,12 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                 builder: (context) {
                   final listContent = products.isEmpty
                       ? (isSolo
-                          ? const EmptyState(message: 'Belum ada produk.', icon: Icons.inventory_2_outlined)
+                          ? EmptyState(message: l10n.inventoryEmpty, icon: Icons.inventory_2_outlined)
                           : ListView(
                               physics: const AlwaysScrollableScrollPhysics(),
-                              children: const [
-                                SizedBox(height: 80),
-                                EmptyState(message: 'Belum ada produk.', icon: Icons.inventory_2_outlined),
+                              children: [
+                                const SizedBox(height: 80),
+                                EmptyState(message: l10n.inventoryEmpty, icon: Icons.inventory_2_outlined),
                               ],
                             ))
                       : LayoutBuilder(
@@ -198,50 +206,60 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                             Widget buildItem(int index) {
                               final product = products[index];
                               final low = product.currentStock <= 5;
-                              return GestureDetector(
-                                onTap: isSolo ? () => _openSoloProductModal(db, existing: product) : null,
-                                child: Container(
-                                  padding: const EdgeInsets.all(12),
-                                  decoration: AppTheme.card(
-                                    color: low ? AppTheme.warnSoft : AppTheme.surface,
-                                    borderColor: low ? AppTheme.warn : AppTheme.border,
+                              return Semantics(
+                                button: isSolo,
+                                label: product.name,
+                                child: Material(
+                                  color: low ? AppTheme.warnSoft : AppTheme.surface,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(AppTheme.radiusLg),
+                                    side: BorderSide(color: low ? AppTheme.warn : AppTheme.border),
                                   ),
-                                  child: Row(
-                                    children: [
-                                      ProductThumb(
-                                        size: 56,
-                                        lowStock: low,
-                                        imageUrl: product.imageUrl,
-                                      ),
-                                      const SizedBox(width: 12),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
-                                          mainAxisAlignment: MainAxisAlignment.center,
-                                          children: [
-                                            Text(product.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTheme.row),
-                                            const SizedBox(height: 2),
-                                            Text(
-                                              low ? 'Only ${product.currentStock} Left · Reorder' : '${product.currentStock} Unit · Ready',
-                                              style: AppTheme.meta.copyWith(color: low ? AppTheme.warn : AppTheme.inkMuted),
+                                  clipBehavior: Clip.antiAlias,
+                                  child: InkWell(
+                                    onTap: isSolo ? () => _openSoloProductModal(db, existing: product) : null,
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(12),
+                                      child: Row(
+                                        children: [
+                                          ProductThumb(
+                                            size: 56,
+                                            lowStock: low,
+                                            imageUrl: product.imageUrl,
+                                          ),
+                                          const SizedBox(width: 12),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                              mainAxisAlignment: MainAxisAlignment.center,
+                                              children: [
+                                                Text(product.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTheme.row),
+                                                const SizedBox(height: 2),
+                                                Text(
+                                                  low ? l10n.inventoryOnlyLeft(product.currentStock) : l10n.inventoryUnitReady(product.currentStock),
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: AppTheme.meta.copyWith(color: low ? AppTheme.warn : AppTheme.inkMuted),
+                                                ),
+                                              ],
                                             ),
-                                          ],
-                                        ),
+                                          ),
+                                          if (isSolo)
+                                            OutlinedButton(
+                                              onPressed: () => _openSoloStockModal(db, product),
+                                              style: OutlinedButton.styleFrom(
+                                                minimumSize: const Size(84, 48),
+                                                side: BorderSide(color: low ? AppTheme.warn : AppTheme.border),
+                                                padding: EdgeInsets.zero,
+                                              ),
+                                              child: Text(
+                                                l10n.inventoryAdjust,
+                                                style: AppTheme.label.copyWith(color: low ? AppTheme.warn : AppTheme.ink),
+                                              ),
+                                            ),
+                                        ],
                                       ),
-                                      if (isSolo)
-                                        OutlinedButton(
-                                          onPressed: () => _openSoloStockModal(db, product),
-                                          style: OutlinedButton.styleFrom(
-                                            minimumSize: const Size(84, 44),
-                                            side: BorderSide(color: low ? AppTheme.warn : AppTheme.border),
-                                            padding: EdgeInsets.zero,
-                                          ),
-                                          child: Text(
-                                            'Adjust',
-                                            style: AppTheme.label.copyWith(color: low ? AppTheme.warn : AppTheme.ink),
-                                          ),
-                                        ),
-                                    ],
+                                    ),
                                   ),
                                 ),
                               );
@@ -257,12 +275,16 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                               );
                             }
 
+                            final gridExtent = MediaQuery.textScalerOf(context)
+                                .scale(88)
+                                .clamp(88, 160)
+                                .toDouble();
                             return GridView.builder(
                               physics: isSolo ? null : const AlwaysScrollableScrollPhysics(),
                               padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                                 crossAxisCount: cols,
-                                mainAxisExtent: 88,
+                                mainAxisExtent: gridExtent,
                                 crossAxisSpacing: 12,
                                 mainAxisSpacing: 12,
                               ),
@@ -409,6 +431,7 @@ class _SoloProductModalState extends State<_SoloProductModal> {
                 if (_imagePath != null)
                   IconButton(
                     onPressed: () => setState(() => _imagePath = null),
+                    tooltip: context.l10n.a11yRemovePhoto,
                     icon: const Icon(Icons.close, color: AppTheme.danger),
                   ),
               ],

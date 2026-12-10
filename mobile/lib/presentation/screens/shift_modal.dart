@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/l10n/l10n_ext.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../providers/app_providers.dart';
@@ -130,6 +131,7 @@ class _ShiftModalState extends ConsumerState<ShiftModal> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: Container(
@@ -150,13 +152,14 @@ class _ShiftModalState extends ConsumerState<ShiftModal> {
                     ),
                     const SizedBox(width: 8),
                     Text(
-                      widget.isOpening ? 'Buka Shift Kasir' : 'Tutup Shift (Blind Count)',
+                      widget.isOpening ? l10n.shiftOpenTitle : l10n.shiftCloseTitle,
                       style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppTheme.slateDark),
                     ),
                   ],
                 ),
                 IconButton(
                   icon: const Icon(Icons.close),
+                  tooltip: l10n.commonClose,
                   onPressed: () => Navigator.of(context).pop(),
                 ),
               ],
@@ -173,12 +176,12 @@ class _ShiftModalState extends ConsumerState<ShiftModal> {
                   border: Border.all(color: Colors.amber.shade200),
                 ),
                 child: Row(
-                  children: const [
-                    Icon(Icons.visibility_off, color: AppTheme.accentAmber, size: 20),
-                    SizedBox(width: 8),
+                  children: [
+                    const Icon(Icons.visibility_off, color: AppTheme.accentAmber, size: 20),
+                    const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Prinsip Blind Count: Masukkan uang kas fisik riil di laci. Estimasi penjualan sistem disembunyikan.',
+                        l10n.shiftBlindCountNotice,
                         style: TextStyle(fontSize: 12, color: AppTheme.slateDark),
                       ),
                     ),

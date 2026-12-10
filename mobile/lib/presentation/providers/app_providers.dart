@@ -1,7 +1,9 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/local/database.dart';
 import '../../data/repositories/sync_repository.dart';
+import '../../core/security/biometric_auth_service.dart';
 import '../../core/security/pin_security_service.dart';
 import '../../core/network/auth_interceptor.dart';
 import '../../core/auth/firebase_auth_repository.dart';
@@ -18,9 +20,32 @@ final pinSecurityProvider = Provider<PinSecurityService>((ref) {
   return PinSecurityService();
 });
 
+final biometricAuthProvider = Provider<BiometricAuthService>((ref) {
+  return BiometricAuthService();
+});
+
 final initialStoreInfoProvider = Provider<Map<String, dynamic>?>((ref) => null);
 
 final initialAppModeProvider = Provider<String?>((ref) => null);
+
+final initialLocaleCodeProvider = Provider<String?>((ref) => null);
+
+class LocaleNotifier extends Notifier<Locale> {
+  @override
+  Locale build() {
+    final initial = ref.read(initialLocaleCodeProvider);
+    if (initial == 'en') return const Locale('en');
+    return const Locale('id');
+  }
+
+  Future<void> setLocale(String code) async {
+    final normalized = code == 'en' ? 'en' : 'id';
+    state = Locale(normalized);
+    await ref.read(pinSecurityProvider).saveLocaleCode(normalized);
+  }
+}
+
+final localeProvider = NotifierProvider<LocaleNotifier, Locale>(LocaleNotifier.new);
 
 class TerminalIdentity {
   final String? storeId;

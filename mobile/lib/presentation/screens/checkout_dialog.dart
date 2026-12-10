@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
+import '../../core/l10n/l10n_ext.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/responsive.dart';
@@ -250,6 +251,7 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final total = ref.watch(cartProvider.notifier).totalAmount.toInt();
     final change = _receivedAmount >= total ? (_receivedAmount - total) : 0;
 
@@ -280,14 +282,14 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
                 ),
               ),
               const SizedBox(height: 16),
-              Text('Payment', textAlign: TextAlign.center, style: AppTheme.pageTitle),
+              Text(l10n.checkoutTitle, textAlign: TextAlign.center, style: AppTheme.pageTitle),
               const SizedBox(height: 16),
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: AppTheme.card(radius: AppTheme.radiusMd),
                 child: Row(
                   children: [
-                    Expanded(child: Text('Total tagihan', style: AppTheme.meta)),
+                    Expanded(child: Text(l10n.checkoutTotalDue, style: AppTheme.meta)),
                     Text(CurrencyFormatter.format(total), style: AppTheme.stat),
                   ],
                 ),
@@ -299,23 +301,31 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
                     Expanded(
                       child: Padding(
                         padding: EdgeInsets.only(right: method == 'CASH' ? 8 : 0),
-                        child: GestureDetector(
-                          onTap: () => setState(() => _paymentMethod = method),
-                          child: Container(
-                            height: 48,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: _paymentMethod == method ? AppTheme.ink : AppTheme.surface,
+                        child: Semantics(
+                          button: true,
+                          selected: _paymentMethod == method,
+                          label: method == 'CASH' ? l10n.checkoutCashOption : l10n.checkoutQrisOption,
+                          child: Material(
+                            color: _paymentMethod == method ? AppTheme.ink : AppTheme.surface,
+                            shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-                              border: Border.all(
+                              side: BorderSide(
                                 color: _paymentMethod == method ? AppTheme.ink : AppTheme.border,
                               ),
                             ),
-                            child: Text(
-                              method == 'CASH' ? 'Tunai (CASH)' : 'QRIS Statis',
-                              style: AppTheme.label.copyWith(
-                                fontSize: 14,
-                                color: _paymentMethod == method ? Colors.white : AppTheme.inkMuted,
+                            clipBehavior: Clip.antiAlias,
+                            child: InkWell(
+                              onTap: () => setState(() => _paymentMethod = method),
+                              child: Container(
+                                height: 48,
+                                alignment: Alignment.center,
+                                child: Text(
+                                  method == 'CASH' ? l10n.checkoutCashOption : l10n.checkoutQrisOption,
+                                  style: AppTheme.label.copyWith(
+                                    fontSize: 14,
+                                    color: _paymentMethod == method ? Colors.white : AppTheme.inkMuted,
+                                  ),
+                                ),
                               ),
                             ),
                           ),
@@ -329,7 +339,7 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
                 TextField(
                   controller: _cashController,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(prefixText: 'Rp ', labelText: 'Uang diterima'),
+                  decoration: InputDecoration(prefixText: 'Rp ', labelText: l10n.checkoutReceivedLabel),
                   onChanged: (val) => setState(() => _receivedAmount = CurrencyFormatter.parse(val)),
                 ),
                 const SizedBox(height: 8),
@@ -337,7 +347,7 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-                    _quickAmount('Uang Pas', total),
+                    _quickAmount(l10n.checkoutExactCash, total),
                     _quickAmount('Rp 50.000', 50000),
                     _quickAmount('Rp 100.000', 100000),
                   ],
@@ -345,7 +355,7 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
                 const SizedBox(height: 12),
                 Row(
                   children: [
-                    Expanded(child: Text('Kembalian', style: AppTheme.meta)),
+                    Expanded(child: Text(l10n.checkoutChangeLabel, style: AppTheme.meta)),
                     Text(CurrencyFormatter.format(change), style: AppTheme.stat),
                   ],
                 ),
@@ -362,7 +372,7 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'Tunjukkan QRIS toko kepada pelanggan. Pastikan dana masuk sebelum menyelesaikan transaksi.',
+                          l10n.checkoutQrisInstruction,
                           style: AppTheme.meta,
                         ),
                       ),

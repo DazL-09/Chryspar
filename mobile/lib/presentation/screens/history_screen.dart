@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import '../../core/l10n/l10n_ext.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/responsive.dart';
@@ -64,11 +65,12 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
         final todaySales = todayOrders.fold<BigInt>(BigInt.zero, (sum, o) => sum + o.totalAmount);
         final orders = _applyFilter(all);
 
+        final l10n = context.l10n;
         return Column(
           children: [
             DarkHeader(
               eyebrow: outletLabel.toUpperCase(),
-              title: 'Transaction History',
+              title: l10n.historyTitle,
               trailing: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 decoration: BoxDecoration(
@@ -87,8 +89,8 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                 ),
               ),
               stats: [
-                DarkStat(label: 'Orders Today', value: '${todayOrders.length}'),
-                DarkStat(label: 'Total Sales', value: CurrencyFormatter.formatBigInt(todaySales)),
+                DarkStat(label: l10n.historyOrdersToday, value: '${todayOrders.length}'),
+                DarkStat(label: l10n.historyTotalSales, value: CurrencyFormatter.formatBigInt(todaySales)),
               ],
             ),
             Padding(
@@ -96,7 +98,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
               child: TextField(
                 onChanged: (val) => setState(() => _query = val.trim().toLowerCase()),
                 decoration: InputDecoration(
-                  hintText: 'Search invoice or payment...',
+                  hintText: l10n.historySearchHint,
                   prefixIcon: const Icon(Icons.search, size: 20, color: AppTheme.inkMuted),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(999),
@@ -124,12 +126,12 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                 builder: (context) {
                   final listContent = orders.isEmpty
                       ? (isSolo
-                          ? const EmptyState(message: 'Belum ada transaksi.', icon: Icons.receipt_long_outlined)
+                          ? EmptyState(message: l10n.historyEmpty, icon: Icons.receipt_long_outlined)
                           : ListView(
                               physics: const AlwaysScrollableScrollPhysics(),
-                              children: const [
-                                SizedBox(height: 80),
-                                EmptyState(message: 'Belum ada transaksi.', icon: Icons.receipt_long_outlined),
+                              children: [
+                                const SizedBox(height: 80),
+                                EmptyState(message: l10n.historyEmpty, icon: Icons.receipt_long_outlined),
                               ],
                             ))
                       : LayoutBuilder(
@@ -167,7 +169,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                                         Text(CurrencyFormatter.formatBigInt(order.totalAmount), style: AppTheme.row),
                                         const SizedBox(height: 4),
                                         StatusPill(
-                                          label: order.isSynced ? 'Synced' : 'Queued',
+                                          label: order.isSynced ? l10n.historySynced : l10n.historyQueued,
                                           tone: order.isSynced ? PillTone.success : PillTone.warn,
                                         ),
                                       ],

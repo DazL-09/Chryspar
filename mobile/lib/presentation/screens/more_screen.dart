@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../core/constants/api_constants.dart';
+import '../../core/l10n/l10n_ext.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/responsive.dart';
 import '../../data/local/database.dart';
@@ -67,21 +68,20 @@ class MoreScreen extends ConsumerWidget {
   }
 
   Future<void> _resetToSetupMode(BuildContext context, WidgetRef ref, AppDatabase db) async {
+    final l10n = context.l10n;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogCtx) => AlertDialog(
-        title: const Text('Reset Mode Perangkat?'),
-        content: const Text(
-          'Semua data lokal di perangkat ini akan dihapus dan Anda akan kembali ke pemilihan mode Solo / Tim.',
-        ),
+        title: Text(l10n.moreResetDialogTitle),
+        content: Text(l10n.moreResetDialogBody),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogCtx).pop(false),
-            child: const Text('Batal'),
+            child: Text(l10n.commonCancel),
           ),
           ElevatedButton(
             onPressed: () => Navigator.of(dialogCtx).pop(true),
-            child: const Text('Reset'),
+            child: Text(l10n.commonReset),
           ),
         ],
       ),
@@ -101,6 +101,8 @@ class MoreScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final locale = ref.watch(localeProvider);
     final cashier = ref.watch(cashierProvider);
     final identity = ref.watch(terminalIdentityProvider);
     final db = ref.watch(databaseProvider);
@@ -151,20 +153,20 @@ class MoreScreen extends ConsumerWidget {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  '${identity.isSolo ? 'Solo Lokal' : identity.companyLabel} · ${identity.outletLabel}',
+                                  '${identity.isSolo ? l10n.pinSoloLocalBadge : identity.companyLabel} · ${identity.outletLabel}',
                                   textAlign: TextAlign.center,
                                   style: AppTheme.meta,
                                 ),
                               ],
                             ),
                             const SizedBox(height: 20),
-                            Text('Shift & Cash', style: AppTheme.sectionTitle),
+                            Text(l10n.moreShiftSection, style: AppTheme.sectionTitle),
                             const SizedBox(height: 10),
                             ListCard(
                               children: [
                                 _MenuRow(
                                   icon: Icons.point_of_sale_outlined,
-                                  label: 'Close Shift (Blind Count)',
+                                  label: l10n.moreCloseShift,
                                   onTap: () => showDialog(
                                     context: context,
                                     builder: (_) => const ShiftModal(isOpening: false),
@@ -172,7 +174,7 @@ class MoreScreen extends ConsumerWidget {
                                 ),
                                 _MenuRow(
                                   icon: Icons.lock_open_outlined,
-                                  label: 'Open Register',
+                                  label: l10n.moreOpenRegister,
                                   onTap: () => showDialog(
                                     context: context,
                                     builder: (_) => const ShiftModal(isOpening: true),
@@ -182,34 +184,34 @@ class MoreScreen extends ConsumerWidget {
                             ),
                             if (identity.isSolo) ...[
                               const SizedBox(height: 20),
-                              Text('Backup Lokal (JSON)', style: AppTheme.sectionTitle),
+                              Text(l10n.moreBackupSection, style: AppTheme.sectionTitle),
                               const SizedBox(height: 10),
                               ListCard(
                                 children: [
                                   _MenuRow(
                                     icon: Icons.upload_file_outlined,
-                                    label: 'Export Backup JSON',
+                                    label: l10n.moreExportBackup,
                                     onTap: () => _exportJsonBackup(context, ref, db),
                                   ),
                                   _MenuRow(
                                     icon: Icons.restore_page_outlined,
-                                    label: 'Restore Backup JSON',
+                                    label: l10n.moreRestoreBackup,
                                     onTap: () => _importJsonBackup(context, ref, db),
                                   ),
                                 ],
                               ),
                             ] else ...[
                               const SizedBox(height: 20),
-                              Text('Hardware & Sync', style: AppTheme.sectionTitle),
+                              Text(l10n.moreHardwareSection, style: AppTheme.sectionTitle),
                               const SizedBox(height: 10),
                               ListCard(
                                 children: [
                                   _MenuRow(
                                     icon: Icons.sync_disabled_outlined,
-                                    label: 'Offline Sync Queue',
+                                    label: l10n.moreOfflineQueue,
                                     trailing: queued == 0
-                                        ? const StatusPill(label: 'Synced', tone: PillTone.success)
-                                        : StatusPill(label: '$queued Queued', tone: PillTone.warn),
+                                        ? StatusPill(label: l10n.moreSynced, tone: PillTone.success)
+                                        : StatusPill(label: l10n.moreQueuedCount(queued), tone: PillTone.warn),
                                     onTap: () => showModalBottomSheet(
                                       context: context,
                                       builder: (_) => const SyncStatusSheet(),
@@ -219,20 +221,34 @@ class MoreScreen extends ConsumerWidget {
                               ),
                             ],
                             const SizedBox(height: 20),
-                            Text('Sesi & Mode', style: AppTheme.sectionTitle),
+                            Text(l10n.moreSessionSection, style: AppTheme.sectionTitle),
                             const SizedBox(height: 10),
                             ListCard(
                               children: [
                                 _MenuRow(
                                   icon: Icons.manage_accounts_outlined,
-                                  label: 'Account Setting',
+                                  label: l10n.moreAccountSetting,
                                   onTap: () => Navigator.of(context).push(
                                     MaterialPageRoute(builder: (_) => const AccountScreen()),
                                   ),
                                 ),
                                 _MenuRow(
+                                  icon: Icons.language_outlined,
+                                  label: l10n.languageLabel,
+                                  trailing: StatusPill(
+                                    label: locale.languageCode.toUpperCase(),
+                                    tone: PillTone.neutral,
+                                  ),
+                                  onTap: () => showLanguagePickerDialog(
+                                    context,
+                                    currentCode: locale.languageCode,
+                                    onSelected: (code) =>
+                                        ref.read(localeProvider.notifier).setLocale(code),
+                                  ),
+                                ),
+                                _MenuRow(
                                   icon: Icons.lock_outline,
-                                  label: 'Lock Screen',
+                                  label: l10n.moreLockScreen,
                                   onTap: () {
                                     ref.read(cashierProvider.notifier).logout();
                                     Navigator.of(context).pushAndRemoveUntil(
@@ -243,7 +259,7 @@ class MoreScreen extends ConsumerWidget {
                                 ),
                                 _MenuRow(
                                   icon: Icons.swap_horiz,
-                                  label: 'Ganti Mode Setup (Solo / Tim)',
+                                  label: l10n.moreSwitchSetupMode,
                                   onTap: () => _resetToSetupMode(context, ref, db),
                                 ),
                               ],

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:chryspar_mobile/core/security/pin_security_service.dart';
+import 'package:chryspar_mobile/l10n/app_localizations.dart';
 import 'package:chryspar_mobile/presentation/providers/app_providers.dart';
 import 'package:chryspar_mobile/presentation/screens/pin_lock_screen.dart';
 
@@ -17,7 +18,12 @@ Future<void> _pumpPinLock(WidgetTester tester, {Map<String, dynamic>? storeInfo}
         pinSecurityProvider.overrideWithValue(mockSecurity),
         initialStoreInfoProvider.overrideWithValue(storeInfo),
       ],
-      child: const MaterialApp(home: PinLockScreen()),
+      child: const MaterialApp(
+        locale: Locale('en'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: PinLockScreen(),
+      ),
     ),
   );
   await tester.pumpAndSettle();

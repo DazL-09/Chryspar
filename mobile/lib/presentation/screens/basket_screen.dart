@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/l10n/l10n_ext.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../providers/app_providers.dart';
@@ -81,28 +82,29 @@ class _BasketScreenState extends ConsumerState<BasketScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final cart = ref.watch(cartProvider);
     final total = ref.watch(cartProvider.notifier).totalAmount;
 
     final body = Column(
       children: [
         ScreenHeader(
-          title: 'Basket',
-          actionLabel: cart.isEmpty ? null : 'Clear',
+          title: l10n.basketTitle,
+          actionLabel: cart.isEmpty ? null : l10n.basketClear,
           onAction: () => ref.read(cartProvider.notifier).clear(),
           onBack: widget.embedded ? null : () => Navigator.of(context).pop(),
         ),
         Expanded(
           child: cart.isEmpty
-              ? const EmptyState(
-                  message: 'Keranjang masih kosong',
+              ? EmptyState(
+                  message: l10n.basketEmpty,
                   icon: Icons.shopping_cart_outlined,
                 )
               : ListView(
                   padding: const EdgeInsets.all(16),
                   children: [
                     Text(
-                      'Total Product (${cart.length})',
+                      l10n.basketTotalProduct(cart.length),
                       style: AppTheme.sectionTitle,
                     ),
                     const SizedBox(height: 12),
@@ -125,7 +127,7 @@ class _BasketScreenState extends ConsumerState<BasketScreen> {
             children: [
               _SheetRow(
                 icon: Icons.person_outline,
-                label: _customerName ?? 'Select Customer Name',
+                label: _customerName ?? l10n.basketSelectCustomer,
                 trailing: _customerName != null
                     ? StatusPill(label: _customerName!, tone: PillTone.success)
                     : null,
@@ -134,7 +136,7 @@ class _BasketScreenState extends ConsumerState<BasketScreen> {
               const SizedBox(height: 8),
               _SheetRow(
                 icon: Icons.payments_outlined,
-                label: 'Select Payment Method',
+                label: l10n.basketSelectPayment,
                 trailing: StatusPill(
                   label: _paymentMethod,
                   tone: _paymentMethod == 'CASH' ? PillTone.success : PillTone.neutral,
@@ -151,7 +153,7 @@ class _BasketScreenState extends ConsumerState<BasketScreen> {
                       children: [
                         Expanded(
                           child: Text(
-                            'Total',
+                            l10n.basketSubtotal,
                             style: AppTheme.body.copyWith(color: AppTheme.inkMuted),
                           ),
                         ),
@@ -166,7 +168,7 @@ class _BasketScreenState extends ConsumerState<BasketScreen> {
                     const SizedBox(height: 10),
                     Row(
                       children: [
-                        Expanded(child: Text('TOTAL', style: AppTheme.sectionTitle)),
+                        Expanded(child: Text(l10n.basketTotal, style: AppTheme.sectionTitle)),
                         Text(
                           CurrencyFormatter.formatBigInt(total),
                           style: AppTheme.stat,
@@ -179,10 +181,10 @@ class _BasketScreenState extends ConsumerState<BasketScreen> {
               const SizedBox(height: 12),
               ElevatedButton(
                 onPressed: cart.isEmpty ? null : _checkout,
-                child: const Row(
+                child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Text('CHECK OUT'),
+                    Text(l10n.basketCheckout),
                     SizedBox(width: 8),
                     Icon(Icons.arrow_forward, size: 18),
                   ],

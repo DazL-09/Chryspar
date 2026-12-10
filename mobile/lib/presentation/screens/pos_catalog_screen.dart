@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+import '../../core/l10n/l10n_ext.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/responsive.dart';
@@ -86,6 +87,7 @@ class _PosCatalogScreenState extends ConsumerState<PosCatalogScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final db = ref.watch(databaseProvider);
     final isSolo = ref.watch(terminalIdentityProvider).isSolo;
 
@@ -105,7 +107,7 @@ class _PosCatalogScreenState extends ConsumerState<PosCatalogScreen> {
                     child: TextField(
                       onChanged: (val) => setState(() => _searchQuery = val.trim().toLowerCase()),
                       decoration: InputDecoration(
-                        hintText: 'Search product or SKU...',
+                        hintText: l10n.catalogSearchHint,
                         prefixIcon: const Icon(Icons.search, size: 20, color: AppTheme.inkMuted),
                         contentPadding: const EdgeInsets.symmetric(vertical: 14),
                         border: OutlineInputBorder(
@@ -124,24 +126,29 @@ class _PosCatalogScreenState extends ConsumerState<PosCatalogScreen> {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  GestureDetector(
-                    onTap: () => _openBarcodeScanner(db),
-                    child: Container(
-                      height: 48,
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      decoration: BoxDecoration(
-                        color: AppTheme.ink,
-                        borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-                      ),
-                      child: Row(
-                        children: [
-                          const Icon(Icons.qr_code_scanner, size: 20, color: Colors.white),
-                          const SizedBox(width: 4),
-                          Text(
-                            'SCAN',
-                            style: AppTheme.label.copyWith(color: Colors.white),
+                  Semantics(
+                    button: true,
+                    label: l10n.catalogScan,
+                    child: Material(
+                      color: AppTheme.ink,
+                      borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: () => _openBarcodeScanner(db),
+                        child: Container(
+                          height: 48,
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.qr_code_scanner, size: 20, color: Colors.white),
+                              const SizedBox(width: 4),
+                              Text(
+                                l10n.catalogScan,
+                                style: AppTheme.label.copyWith(color: Colors.white),
+                              ),
+                            ],
                           ),
-                        ],
+                        ),
                       ),
                     ),
                   ),
@@ -157,7 +164,7 @@ class _PosCatalogScreenState extends ConsumerState<PosCatalogScreen> {
                     child: ListView(
                       scrollDirection: Axis.horizontal,
                       children: [
-                        _categoryPill('All', selected: _selectedCategoryName == null, onTap: () {
+                        _categoryPill(l10n.catalogAll, selected: _selectedCategoryName == null, onTap: () {
                           setState(() => _selectedCategoryName = null);
                         }),
                         for (final cat in categories)
@@ -196,16 +203,16 @@ class _PosCatalogScreenState extends ConsumerState<PosCatalogScreen> {
 
               final listContent = products.isEmpty
                   ? (isSolo
-                      ? const EmptyState(
-                          message: 'Belum ada produk di database lokal.',
+                      ? EmptyState(
+                          message: l10n.catalogEmpty,
                           icon: Icons.inventory_2_outlined,
                         )
                       : ListView(
                           physics: const AlwaysScrollableScrollPhysics(),
-                          children: const [
-                            SizedBox(height: 80),
+                          children: [
+                            const SizedBox(height: 80),
                             EmptyState(
-                              message: 'Belum ada produk di database lokal.',
+                              message: l10n.catalogEmpty,
                               icon: Icons.inventory_2_outlined,
                             ),
                           ],

@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/constants/api_constants.dart';
+import '../../core/l10n/l10n_ext.dart';
 import '../../core/security/pin_security_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/responsive.dart';
@@ -10,6 +11,7 @@ import '../providers/app_providers.dart';
 import '../widgets/auth_ui.dart';
 import 'account_screen.dart';
 import 'pos_shell.dart';
+import 'setup_mode_screen.dart';
 import 'setup_pin_screen.dart';
 
 class PinLockScreen extends ConsumerStatefulWidget {
@@ -63,8 +65,9 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
 
   Future<void> _checkLockoutStatus() async {
     final security = ref.read(pinSecurityProvider);
+    final isSolo = ref.read(terminalIdentityProvider).isSolo;
     final cashierId = _selectedCashierId;
-    final banned = await security.isBanned(cashierId: cashierId);
+    final banned = isSolo ? false : await security.isBanned(cashierId: cashierId);
     if (!mounted) return;
     if (banned) {
       _lockoutTimer?.cancel();
@@ -334,8 +337,93 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
     );
   }
 
+  Future<void> _handleSoloResetPin() async {
+    final l10n = context.l10n;
+    final biometric = ref.read(biometricAuthProvider);
+    final available = await biometric.isBiometricAvailable();
+    if (!mounted) return;
+
+    if (available) {
+      final ok = await biometric.authenticate(
+        localizedReason: l10n.pinBiometricReason,
+      );
+      if (!mounted) return;
+      if (!ok) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(l10n.pinBiometricFailed),
+            backgroundColor: AppTheme.danger,
+          ),
+        );
+        return;
+      }
+      await _showSoloNewPinDialog();
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        title: Text(l10n.pinBiometricUnavailableTitle),
+        content: Text(l10n.pinBiometricUnavailableBody),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(false),
+            child: Text(l10n.commonCancel),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(true),
+            child: Text(l10n.pinResetAndWipe),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    await ref.read(pinSecurityProvider).clearTerminalData();
+    await ref.read(databaseProvider).clearLocalSessionData();
+    ref.read(cashierProvider.notifier).logout();
+    await ref.read(terminalIdentityProvider.notifier).refresh();
+    if (!mounted) return;
+    Navigator.of(context).pushAndRemoveUntil(
+      smoothRoute(const SetupModeScreen()),
+      (route) => false,
+    );
+  }
+
+  Future<void> _showSoloNewPinDialog() async {
+    final updated = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _SoloNewPinDialog(
+        onSave: (pin) => ref.read(pinSecurityProvider).resetSoloPin(pin),
+      ),
+    );
+
+    if (updated == true && mounted) {
+      _lockoutTimer?.cancel();
+      setState(() {
+        _enteredPin = '';
+        _errorMessage = null;
+        _isLockedOut = false;
+        _isBanned = false;
+        _remainingLockout = Duration.zero;
+      });
+      await _loadCashiers();
+      await _checkLockoutStatus();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('PIN berhasil diperbarui.'),
+          backgroundColor: AppTheme.success,
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final identity = ref.watch(terminalIdentityProvider);
     final selectedCashier = _cashiers.cast<Map<String, dynamic>?>().firstWhere(
           (c) => c?['id'] == _selectedCashierId,
@@ -344,7 +432,7 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
     final selectedNeedsPin = selectedCashier != null &&
         ((selectedCashier['pin_hash'] as String?) ?? '').isEmpty;
     final storeBadgeLabel = identity.isPaired
-        ? '${identity.outletLabel} · ${identity.isSolo ? 'Solo Lokal' : 'Device Bound'}'
+        ? '${identity.outletLabel} · ${identity.isSolo ? l10n.pinSoloLocalBadge : l10n.pinTeamBoundBadge}'
         : identity.outletLabel;
 
     return Scaffold(
@@ -367,8 +455,8 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
                             clipBehavior: Clip.antiAlias,
                             child: InkWell(
                               onTap: _openAccountSettings,
-                              child: const Tooltip(
-                                message: 'Account Setting',
+                              child: Tooltip(
+                                message: l10n.moreAccountSetting,
                                 child: SizedBox(
                                   width: 48,
                                   height: 48,
@@ -434,13 +522,13 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
                           ),
                           const SizedBox(height: 12),
                           Text(
-                            'Masukkan PIN Kasir',
+                            l10n.pinTitle,
                             textAlign: TextAlign.center,
                             style: AppTheme.hero.copyWith(color: AppTheme.ink),
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            'Gunakan 6-digit PIN untuk mulai shift.',
+                            l10n.pinSubtitle,
                             textAlign: TextAlign.center,
                             style: AppTheme.meta.copyWith(
                               fontWeight: FontWeight.w400,
@@ -448,34 +536,39 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
                             ),
                           ),
                           const SizedBox(height: 20),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: List.generate(6, (index) {
-                              final filled = index < _enteredPin.length;
-                              return Container(
-                                width: 44,
-                                height: 48,
-                                margin: const EdgeInsets.symmetric(horizontal: 4),
-                                alignment: Alignment.center,
-                                decoration: BoxDecoration(
-                                  color: AppTheme.surface,
-                                  borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-                                  border: Border.all(
-                                    color: filled ? AppTheme.ink : AppTheme.border,
-                                  ),
-                                ),
-                                child: filled
-                                    ? Container(
-                                        width: 10,
-                                        height: 10,
-                                        decoration: const BoxDecoration(
-                                          color: AppTheme.ink,
-                                          shape: BoxShape.circle,
-                                        ),
-                                      )
-                                    : null,
-                              );
-                            }),
+                          Semantics(
+                            label: l10n.a11yPinDots(_enteredPin.length, 6),
+                            child: ExcludeSemantics(
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: List.generate(6, (index) {
+                                  final filled = index < _enteredPin.length;
+                                  return Container(
+                                    width: 44,
+                                    height: 48,
+                                    margin: const EdgeInsets.symmetric(horizontal: 4),
+                                    alignment: Alignment.center,
+                                    decoration: BoxDecoration(
+                                      color: AppTheme.surface,
+                                      borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                                      border: Border.all(
+                                        color: filled ? AppTheme.ink : AppTheme.border,
+                                      ),
+                                    ),
+                                    child: filled
+                                        ? Container(
+                                            width: 10,
+                                            height: 10,
+                                            decoration: const BoxDecoration(
+                                              color: AppTheme.ink,
+                                              shape: BoxShape.circle,
+                                            ),
+                                          )
+                                        : null,
+                                  );
+                                }),
+                              ),
+                            ),
                           ),
                           if (_cashiers.length > 1) ...[
                             const SizedBox(height: 16),
@@ -577,11 +670,19 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
                                 textAlign: TextAlign.center,
                                 style: AppTheme.label.copyWith(color: AppTheme.warn),
                               ),
-                              if (_isLockedOut)
+                              if (_isLockedOut && !identity.isSolo)
                                 TextButton(
                                   onPressed: _handleManagerOverride,
                                   child: Text(
                                     'Override Owner/Manager (Online)',
+                                    style: AppTheme.label.copyWith(color: AppTheme.warn),
+                                  ),
+                                )
+                              else if (_isLockedOut && identity.isSolo)
+                                TextButton(
+                                  onPressed: _handleSoloResetPin,
+                                  child: Text(
+                                    l10n.pinResetButton,
                                     style: AppTheme.label.copyWith(color: AppTheme.warn),
                                   ),
                                 ),
@@ -592,14 +693,23 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
                       const SizedBox(height: 24),
                       _buildKeypad(),
                       const SizedBox(height: 16),
-                      Text(
-                        'Forgot Your Pin ? Contact Manager',
-                        textAlign: TextAlign.center,
-                        style: AppTheme.meta.copyWith(
-                          fontWeight: FontWeight.w400,
-                          color: AppTheme.inkMuted,
+                      if (identity.isSolo)
+                        TextButton(
+                          onPressed: _handleSoloResetPin,
+                          child: Text(
+                            l10n.pinForgotSolo,
+                            style: AppTheme.meta.copyWith(color: AppTheme.inkMuted),
+                          ),
+                        )
+                      else
+                        Text(
+                          l10n.pinForgotTeam,
+                          textAlign: TextAlign.center,
+                          style: AppTheme.meta.copyWith(
+                            fontWeight: FontWeight.w400,
+                            color: AppTheme.inkMuted,
+                          ),
                         ),
-                      ),
                     ],
                   ),
                 ),
@@ -630,13 +740,20 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
           ],
           Row(
             children: [
-              Expanded(child: _buildActionKey(label: 'C', onTap: _onClear)),
+              Expanded(
+                child: _buildActionKey(
+                  label: 'C',
+                  semanticLabel: context.l10n.a11yClearPin,
+                  onTap: _onClear,
+                ),
+              ),
               const SizedBox(width: 8),
               Expanded(child: _buildNumpadButton('0')),
               const SizedBox(width: 8),
               Expanded(
                 child: _buildActionKey(
                   icon: Icons.backspace_outlined,
+                  semanticLabel: context.l10n.a11yBackspacePin,
                   onTap: _onBackspace,
                 ),
               ),
@@ -650,14 +767,21 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
   Widget _buildNumpadButton(String digit) {
     return _keypadButton(
       onTap: _isLockedOut ? null : () => _onKeyPress(digit),
+      semanticLabel: digit,
       child: Text(digit, style: AppTheme.pageTitle.copyWith(color: AppTheme.ink)),
     );
   }
 
-  Widget _buildActionKey({String? label, IconData? icon, required VoidCallback onTap}) {
+  Widget _buildActionKey({
+    String? label,
+    IconData? icon,
+    required String semanticLabel,
+    required VoidCallback onTap,
+  }) {
     return _keypadButton(
       onTap: _isLockedOut ? null : onTap,
       filled: false,
+      semanticLabel: semanticLabel,
       child: label != null
           ? Text(label, style: AppTheme.pageTitle.copyWith(color: AppTheme.inkMuted))
           : Icon(icon, color: AppTheme.ink, size: 22),
@@ -667,22 +791,115 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
   Widget _keypadButton({
     required VoidCallback? onTap,
     required Widget child,
+    required String semanticLabel,
     bool filled = true,
   }) {
-    return SizedBox(
-      height: 60,
-      child: Material(
-        color: filled ? AppTheme.surface : AppTheme.fill,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-          side: const BorderSide(color: AppTheme.border),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Center(child: child),
+    return Semantics(
+      button: true,
+      label: semanticLabel,
+      excludeSemantics: true,
+      child: SizedBox(
+        height: 60,
+        child: Material(
+          color: filled ? AppTheme.surface : AppTheme.fill,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+            side: const BorderSide(color: AppTheme.border),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Center(child: child),
+          ),
         ),
       ),
+    );
+  }
+}
+
+class _SoloNewPinDialog extends StatefulWidget {
+  const _SoloNewPinDialog({required this.onSave});
+
+  final Future<void> Function(String pin) onSave;
+
+  @override
+  State<_SoloNewPinDialog> createState() => _SoloNewPinDialogState();
+}
+
+class _SoloNewPinDialogState extends State<_SoloNewPinDialog> {
+  final TextEditingController _pinCtrl = TextEditingController();
+  final TextEditingController _confirmCtrl = TextEditingController();
+  String? _error;
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _pinCtrl.dispose();
+    _confirmCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_saving) return;
+    final pin = _pinCtrl.text.trim();
+    final confirm = _confirmCtrl.text.trim();
+    if (!RegExp(r'^\d{6}$').hasMatch(pin)) {
+      setState(() => _error = 'PIN harus berupa tepat 6 digit angka.');
+      return;
+    }
+    if (pin != confirm) {
+      setState(() => _error = 'Konfirmasi PIN tidak cocok.');
+      return;
+    }
+    setState(() => _saving = true);
+    await widget.onSave(pin);
+    if (mounted) Navigator.of(context).pop(true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Atur PIN Baru'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_error != null) ...[
+            Text(
+              _error!,
+              style: AppTheme.meta.copyWith(color: AppTheme.danger),
+            ),
+            const SizedBox(height: 8),
+          ],
+          TextField(
+            controller: _pinCtrl,
+            keyboardType: TextInputType.number,
+            obscureText: true,
+            maxLength: 6,
+            enabled: !_saving,
+            decoration: const InputDecoration(labelText: 'PIN Baru 6-Digit'),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _confirmCtrl,
+            keyboardType: TextInputType.number,
+            obscureText: true,
+            maxLength: 6,
+            enabled: !_saving,
+            decoration: const InputDecoration(labelText: 'Konfirmasi PIN Baru'),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: _saving ? null : () => Navigator.of(context).pop(false),
+          child: const Text('Batal'),
+        ),
+        ElevatedButton(
+          onPressed: _saving ? null : _submit,
+          child: const Text('Simpan PIN'),
+        ),
+      ],
     );
   }
 }

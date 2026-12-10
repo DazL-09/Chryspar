@@ -1,6 +1,7 @@
 import 'package:chryspar_mobile/core/theme/app_theme.dart';
 import 'package:chryspar_mobile/data/local/database.dart';
 import 'package:chryspar_mobile/data/repositories/sync_repository.dart';
+import 'package:chryspar_mobile/l10n/app_localizations.dart';
 import 'package:chryspar_mobile/presentation/providers/app_providers.dart';
 import 'package:chryspar_mobile/presentation/screens/basket_screen.dart';
 import 'package:chryspar_mobile/presentation/screens/checkout_dialog.dart';
@@ -44,6 +45,9 @@ void main() {
       ProviderScope(
         overrides: [databaseProvider.overrideWithValue(db)],
         child: MaterialApp(
+          locale: const Locale('en'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
           theme: AppTheme.lightTheme,
           home: const Scaffold(body: PosCatalogScreen()),
         ),
@@ -90,6 +94,9 @@ void main() {
       UncontrolledProviderScope(
         container: container,
         child: MaterialApp(
+          locale: const Locale('en'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
           theme: AppTheme.lightTheme,
           home: const BasketScreen(),
         ),
@@ -156,6 +163,9 @@ void main() {
       UncontrolledProviderScope(
         container: container,
         child: MaterialApp(
+          locale: const Locale('id'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
           theme: AppTheme.lightTheme,
           home: const Scaffold(
             body: CheckoutDialog(paymentMethod: 'QRIS', customerName: 'Budi'),

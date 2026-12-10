@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/l10n/l10n_ext.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/responsive.dart';
 import '../../services/json_backup_service.dart';
@@ -45,7 +46,7 @@ class SoloModeEntryScreen extends ConsumerWidget {
                     onPressed: () => Navigator.of(context).pop(),
                     padding: EdgeInsets.zero,
                     constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                    tooltip: 'Kembali',
+                    tooltip: context.l10n.commonBack,
                     icon: const Icon(
                       Icons.arrow_back,
                       size: 22,
@@ -75,7 +76,7 @@ class SoloModeEntryScreen extends ConsumerWidget {
                         ),
                         const SizedBox(height: 12),
                         Text(
-                          'Mode Solo UMKM',
+                          context.l10n.soloEntryTitle,
                           textAlign: TextAlign.center,
                           style: AppTheme.hero,
                         ),
@@ -83,7 +84,7 @@ class SoloModeEntryScreen extends ConsumerWidget {
                         ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 290),
                           child: Text(
-                            'Kelola toko mandiri 100% offline langsung di perangkat ini.',
+                            context.l10n.soloEntrySubtitle,
                             textAlign: TextAlign.center,
                             style: AppTheme.body.copyWith(color: AppTheme.inkMuted),
                           ),
@@ -97,19 +98,19 @@ class SoloModeEntryScreen extends ConsumerWidget {
                             borderRadius: BorderRadius.circular(AppTheme.radiusMd),
                             border: Border.all(color: AppTheme.border),
                           ),
-                          child: const Column(
+                          child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               _FeatureBullet(
-                                text: 'Data tersimpan aman di HP (tanpa internet) saja',
+                                text: context.l10n.soloEntryBullet1,
                               ),
-                              SizedBox(height: 12),
+                              const SizedBox(height: 12),
                               _FeatureBullet(
-                                text: 'Langsung atur produk, stok & kasir',
+                                text: context.l10n.soloEntryBullet2,
                               ),
-                              SizedBox(height: 12),
+                              const SizedBox(height: 12),
                               _FeatureBullet(
-                                text: 'Ekspor & pulihkan cadangan kapan saja',
+                                text: context.l10n.soloEntryBullet3,
                               ),
                             ],
                           ),
@@ -133,7 +134,7 @@ class SoloModeEntryScreen extends ConsumerWidget {
                   ),
                 ),
                 child: Text(
-                  'Mulai Toko Baru',
+                  context.l10n.soloEntryStartNew,
                   style: AppTheme.label.copyWith(
                     fontSize: 14,
                     color: Colors.white,
@@ -159,7 +160,7 @@ class SoloModeEntryScreen extends ConsumerWidget {
                   color: AppTheme.ink,
                 ),
                 label: Text(
-                  'Pulihkan Data Sebelumnya',
+                  context.l10n.soloEntryRestore,
                   style: AppTheme.label.copyWith(
                     fontSize: 14,
                     color: AppTheme.ink,
@@ -176,7 +177,7 @@ class SoloModeEntryScreen extends ConsumerWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                   ),
                   child: Text(
-                    'Ganti Mode',
+                    context.l10n.soloEntrySwitchMode,
                     style: AppTheme.label.copyWith(
                       color: AppTheme.inkMuted,
                     ),

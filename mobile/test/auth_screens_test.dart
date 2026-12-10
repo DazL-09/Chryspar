@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:chryspar_mobile/core/security/pin_security_service.dart';
 import 'package:chryspar_mobile/data/local/database.dart';
+import 'package:chryspar_mobile/l10n/app_localizations.dart';
 import 'package:chryspar_mobile/presentation/providers/app_providers.dart';
 import 'package:chryspar_mobile/presentation/screens/account_screen.dart';
 import 'package:chryspar_mobile/presentation/screens/email_verification_screen.dart';
@@ -22,7 +23,12 @@ Widget _app(Widget home, {Map<String, dynamic>? storeInfo, String? mode}) {
       initialStoreInfoProvider.overrideWithValue(storeInfo),
       initialAppModeProvider.overrideWithValue(mode),
     ],
-    child: MaterialApp(home: home),
+    child: MaterialApp(
+      locale: const Locale('id'),
+      supportedLocales: AppLocalizations.supportedLocales,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      home: home,
+    ),
   );
 }
 
@@ -52,7 +58,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(PinLockScreen), findsOneWidget);
-    expect(find.text('Outlet Dago · Device Bound'), findsOneWidget);
+    expect(find.text('Outlet Dago · Perangkat Terikat'), findsOneWidget);
   });
 
   testWidgets('[T-AUTH-UI-08] A configured solo terminal lands on the PIN lock with Solo Lokal badge', (tester) async {
@@ -102,7 +108,12 @@ void main() {
           }),
           initialAppModeProvider.overrideWithValue(PinSecurityService.modeTeam),
         ],
-        child: const MaterialApp(home: PinLockScreen()),
+        child: const MaterialApp(
+          locale: Locale('id'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: PinLockScreen(),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -229,7 +240,12 @@ void main() {
           }),
           initialAppModeProvider.overrideWithValue(PinSecurityService.modeTeam),
         ],
-        child: const MaterialApp(home: PinLockScreen()),
+        child: const MaterialApp(
+          locale: Locale('id'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: PinLockScreen(),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -238,7 +254,7 @@ void main() {
     expect(find.text('ACCOUNT SETTING'), findsNothing);
     expect(find.byIcon(Icons.qr_code_scanner_outlined), findsNothing);
     expect(find.byIcon(Icons.manage_accounts_outlined), findsOneWidget);
-    expect(find.text('Forgot Your Pin ? Contact Manager'), findsOneWidget);
+    expect(find.text('Lupa PIN? Hubungi Manager'), findsOneWidget);
 
     await tester.tap(find.byIcon(Icons.manage_accounts_outlined));
     await tester.pump();
@@ -247,7 +263,7 @@ void main() {
     expect(find.byType(AccountScreen), findsOneWidget);
     expect(find.text('Tambah / Daftar Kasir'), findsOneWidget);
 
-    final logOutBtn = find.text('Log Out');
+    final logOutBtn = find.text('Keluar');
     await tester.ensureVisible(logOutBtn);
     await tester.tap(logOutBtn);
     await tester.pump();

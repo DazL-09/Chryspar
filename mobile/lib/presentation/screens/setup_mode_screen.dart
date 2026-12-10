@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/l10n/l10n_ext.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/responsive.dart';
 import '../widgets/auth_ui.dart';
@@ -22,7 +23,7 @@ class SetupModeScreen extends StatelessWidget {
             children: [
               const SizedBox(height: 48),
               Text(
-                'Sesuaikan\nKebutuhan mu',
+                context.l10n.setupModeHeadline,
                 style: AppTheme.hero.copyWith(
                   fontSize: 30,
                   height: 36 / 30,
@@ -33,17 +34,16 @@ class SetupModeScreen extends StatelessWidget {
               ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 280),
                 child: Text(
-                  'Mode ini dapat diubah kapan saja\ndi Pengaturan.',
+                  context.l10n.setupModeSubtitle,
                   style: AppTheme.body.copyWith(color: AppTheme.inkMuted),
                 ),
               ),
               const SizedBox(height: 28),
               _ModeOptionCard(
-                badge: '100% Offline di HP',
+                badge: context.l10n.setupModeSoloBadge,
                 badgeColor: AppTheme.success,
-                title: 'Solo UMKM',
-                description:
-                    'Kelola produk, stok, dan transaksi mandiri tanpa internet.',
+                title: context.l10n.setupModeSoloTitle,
+                description: context.l10n.setupModeSoloDesc,
                 thumbnail: const _SoloReceiptThumbnail(),
                 thumbnailBackground: AppTheme.successSoft,
                 onTap: () => Navigator.of(context).push(
@@ -52,11 +52,10 @@ class SetupModeScreen extends StatelessWidget {
               ),
               const SizedBox(height: 16),
               _ModeOptionCard(
-                badge: 'Sinkronisasi Cloud',
+                badge: context.l10n.setupModeTeamBadge,
                 badgeColor: AppTheme.ink,
-                title: 'Gabung ke Dashboard Pusat',
-                description:
-                    'Gunakan perangkat ini sebagai kasir cabang yang terhubung dengan CMS pusat.',
+                title: context.l10n.setupModeTeamTitle,
+                description: context.l10n.setupModeTeamDesc,
                 thumbnail: const _TeamQrThumbnail(),
                 thumbnailBackground: AppTheme.fill,
                 onTap: () => Navigator.of(context).push(
