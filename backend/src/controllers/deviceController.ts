@@ -153,7 +153,7 @@ export async function pairDevice(req: Request, res: Response): Promise<void> {
     );
 
     const storeRes = await client.query(
-      `SELECT s.id, s.name, c.id AS company_id, c.name AS company_name
+      `SELECT s.id, s.name, s.address, s.phone, c.id AS company_id, c.name AS company_name
        FROM stores s
        JOIN companies c ON c.id = s.company_id
        WHERE s.id = $1 AND s.company_id = $2`,
@@ -162,18 +162,19 @@ export async function pairDevice(req: Request, res: Response): Promise<void> {
 
     await client.query('COMMIT');
 
-    const info = storeRes.rows[0];
+    const info = storeRes.rows[0] || {
+      id: pairing.store_id,
+      name: 'Toko',
+      address: null,
+      phone: null,
+      company_id: pairing.company_id,
+      company_name: '',
+    };
+    const responseData = buildPairResponseData(deviceToken, device, info, null);
     res.status(200).json({
       success: true,
       message: 'Perangkat POS berhasil dipasangkan ke toko.',
-      data: {
-        device_token: deviceToken,
-        store_id: info?.id ?? pairing.store_id,
-        store_name: info?.name ?? null,
-        company_id: info?.company_id ?? pairing.company_id,
-        company_name: info?.company_name ?? null,
-        device_id: device.id,
-      },
+      data: responseData,
     });
   } catch (error: any) {
     await client.query('ROLLBACK').catch(() => {});

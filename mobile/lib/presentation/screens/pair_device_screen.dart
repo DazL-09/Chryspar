@@ -24,8 +24,18 @@ Future<void> completePairingSession(
   final database = ref.read(databaseProvider);
 
   final deviceToken = data['device_token'] as String;
-  final store = Map<String, dynamic>.from(data['store'] as Map);
-  final company = Map<String, dynamic>.from(data['company'] as Map);
+  final store = data['store'] is Map
+      ? Map<String, dynamic>.from(data['store'] as Map)
+      : <String, dynamic>{
+          'id': data['store_id'],
+          'name': data['store_name'],
+        };
+  final company = data['company'] is Map
+      ? Map<String, dynamic>.from(data['company'] as Map)
+      : <String, dynamic>{
+          'id': data['company_id'],
+          'name': data['company_name'],
+        };
   final storeId = store['id'] as String;
 
   final existingStoreId = (await security.getStoreInfo())?['id'] as String?;
