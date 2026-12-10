@@ -8,7 +8,9 @@ import 'checkout_dialog.dart';
 import 'shift_modal.dart';
 
 class BasketScreen extends ConsumerStatefulWidget {
-  const BasketScreen({super.key});
+  const BasketScreen({super.key, this.embedded = false});
+
+  final bool embedded;
 
   @override
   ConsumerState<BasketScreen> createState() => _BasketScreenState();
@@ -82,119 +84,128 @@ class _BasketScreenState extends ConsumerState<BasketScreen> {
     final cart = ref.watch(cartProvider);
     final total = ref.watch(cartProvider.notifier).totalAmount;
 
+    final body = Column(
+      children: [
+        ScreenHeader(
+          title: 'Basket',
+          actionLabel: cart.isEmpty ? null : 'Clear',
+          onAction: () => ref.read(cartProvider.notifier).clear(),
+          onBack: widget.embedded ? null : () => Navigator.of(context).pop(),
+        ),
+        Expanded(
+          child: cart.isEmpty
+              ? const EmptyState(
+                  message: 'Keranjang masih kosong',
+                  icon: Icons.shopping_cart_outlined,
+                )
+              : ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    Text(
+                      'Total Product (${cart.length})',
+                      style: AppTheme.sectionTitle,
+                    ),
+                    const SizedBox(height: 12),
+                    for (final item in cart.values) ...[
+                      _BasketRow(item: item),
+                      const SizedBox(height: 10),
+                    ],
+                  ],
+                ),
+        ),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
+          decoration: const BoxDecoration(
+            color: AppTheme.surface,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(AppTheme.radiusSheet)),
+            border: Border(top: BorderSide(color: AppTheme.border)),
+          ),
+          child: Column(
+            children: [
+              _SheetRow(
+                icon: Icons.person_outline,
+                label: _customerName ?? 'Select Customer Name',
+                trailing: _customerName != null
+                    ? StatusPill(label: _customerName!, tone: PillTone.success)
+                    : null,
+                onTap: _editCustomerName,
+              ),
+              const SizedBox(height: 8),
+              _SheetRow(
+                icon: Icons.payments_outlined,
+                label: 'Select Payment Method',
+                trailing: StatusPill(
+                  label: _paymentMethod,
+                  tone: _paymentMethod == 'CASH' ? PillTone.success : PillTone.neutral,
+                ),
+                onTap: _pickPaymentMethod,
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: AppTheme.card(radius: AppTheme.radiusMd),
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Total',
+                            style: AppTheme.body.copyWith(color: AppTheme.inkMuted),
+                          ),
+                        ),
+                        Text(
+                          CurrencyFormatter.formatBigInt(total),
+                          style: AppTheme.row,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    const Divider(),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(child: Text('TOTAL', style: AppTheme.sectionTitle)),
+                        Text(
+                          CurrencyFormatter.formatBigInt(total),
+                          style: AppTheme.stat,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              ElevatedButton(
+                onPressed: cart.isEmpty ? null : _checkout,
+                child: const Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text('CHECK OUT'),
+                    SizedBox(width: 8),
+                    Icon(Icons.arrow_forward, size: 18),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+
+    if (widget.embedded) {
+      return Container(
+        color: AppTheme.canvas,
+        child: body,
+      );
+    }
+
     return Scaffold(
       backgroundColor: AppTheme.canvas,
       body: SafeArea(
         bottom: false,
-        child: Column(
-          children: [
-            ScreenHeader(
-              title: 'Basket',
-              actionLabel: cart.isEmpty ? null : 'Clear',
-              onAction: () => ref.read(cartProvider.notifier).clear(),
-              onBack: () => Navigator.of(context).pop(),
-            ),
-            Expanded(
-              child: cart.isEmpty
-                  ? const EmptyState(
-                      message: 'Keranjang masih kosong',
-                      icon: Icons.shopping_cart_outlined,
-                    )
-                  : ListView(
-                      padding: const EdgeInsets.all(16),
-                      children: [
-                        Text(
-                          'Total Product (${cart.length})',
-                          style: AppTheme.sectionTitle,
-                        ),
-                        const SizedBox(height: 12),
-                        for (final item in cart.values) ...[
-                          _BasketRow(item: item),
-                          const SizedBox(height: 10),
-                        ],
-                      ],
-                    ),
-            ),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
-              decoration: const BoxDecoration(
-                color: AppTheme.surface,
-                borderRadius: BorderRadius.vertical(top: Radius.circular(AppTheme.radiusSheet)),
-                border: Border(top: BorderSide(color: AppTheme.border)),
-              ),
-              child: Column(
-                children: [
-                  _SheetRow(
-                    icon: Icons.person_outline,
-                    label: _customerName ?? 'Select Customer Name',
-                    trailing: _customerName != null
-                        ? StatusPill(label: _customerName!, tone: PillTone.success)
-                        : null,
-                    onTap: _editCustomerName,
-                  ),
-                  const SizedBox(height: 8),
-                  _SheetRow(
-                    icon: Icons.payments_outlined,
-                    label: 'Select Payment Method',
-                    trailing: StatusPill(
-                      label: _paymentMethod,
-                      tone: _paymentMethod == 'CASH' ? PillTone.success : PillTone.neutral,
-                    ),
-                    onTap: _pickPaymentMethod,
-                  ),
-                  const SizedBox(height: 12),
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: AppTheme.card(radius: AppTheme.radiusMd),
-                    child: Column(
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                'Total',
-                                style: AppTheme.body.copyWith(color: AppTheme.inkMuted),
-                              ),
-                            ),
-                            Text(
-                              CurrencyFormatter.formatBigInt(total),
-                              style: AppTheme.row,
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        const Divider(),
-                        const SizedBox(height: 10),
-                        Row(
-                          children: [
-                            Expanded(child: Text('TOTAL', style: AppTheme.sectionTitle)),
-                            Text(
-                              CurrencyFormatter.formatBigInt(total),
-                              style: AppTheme.stat,
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  ElevatedButton(
-                    onPressed: cart.isEmpty ? null : _checkout,
-                    child: const Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text('CHECK OUT'),
-                        SizedBox(width: 8),
-                        Icon(Icons.arrow_forward, size: 18),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
+        child: body,
       ),
     );
   }

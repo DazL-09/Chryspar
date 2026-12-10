@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/constants/api_constants.dart';
 import '../../core/security/pin_security_service.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/responsive.dart';
 import '../providers/app_providers.dart';
 import '../widgets/auth_ui.dart';
 import 'account_screen.dart';
@@ -351,7 +352,9 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
-          child: Column(
+          child: ResponsiveCenter(
+            maxWidth: 480,
+            child: Column(
             children: [
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -599,10 +602,11 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
                       ),
                     ],
                   ),
-        ),
-      ),
-    );
-  }
+                ),
+              ),
+            ),
+          );
+        }
 
   Widget _buildKeypad() {
     return SizedBox(

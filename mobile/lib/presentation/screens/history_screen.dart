@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/currency_formatter.dart';
+import '../../core/utils/responsive.dart';
 import '../../data/local/database.dart';
 import '../providers/app_providers.dart';
 import '../widgets/app_ui.dart';
@@ -131,45 +132,72 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                                 EmptyState(message: 'Belum ada transaksi.', icon: Icons.receipt_long_outlined),
                               ],
                             ))
-                      : ListView.separated(
-                          physics: isSolo ? null : const AlwaysScrollableScrollPhysics(),
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                          itemCount: orders.length,
-                          separatorBuilder: (_, _) => const SizedBox(height: 10),
-                          itemBuilder: (context, index) {
-                            final order = orders[index];
-                            return Container(
-                              padding: const EdgeInsets.all(14),
-                              decoration: AppTheme.card(),
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
+                      : LayoutBuilder(
+                          builder: (context, constraints) {
+                            final cols = Responsive.gridColumns(
+                              constraints.maxWidth,
+                              minColumnWidth: 320,
+                              minCols: 1,
+                              maxCols: 3,
+                            );
+                            Widget buildOrderCard(int index) {
+                              final order = orders[index];
+                              return Container(
+                                padding: const EdgeInsets.all(14),
+                                decoration: AppTheme.card(),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(order.invoiceNumber, style: AppTheme.row),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            '${DateFormat('HH:mm').format(order.createdAt)} · ${order.paymentMethod}',
+                                            style: AppTheme.meta,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    Column(
+                                      crossAxisAlignment: CrossAxisAlignment.end,
                                       children: [
-                                        Text(order.invoiceNumber, style: AppTheme.row),
-                                        const SizedBox(height: 2),
-                                        Text(
-                                          '${DateFormat('HH:mm').format(order.createdAt)} · ${order.paymentMethod}',
-                                          style: AppTheme.meta,
+                                        Text(CurrencyFormatter.formatBigInt(order.totalAmount), style: AppTheme.row),
+                                        const SizedBox(height: 4),
+                                        StatusPill(
+                                          label: order.isSynced ? 'Synced' : 'Queued',
+                                          tone: order.isSynced ? PillTone.success : PillTone.warn,
                                         ),
                                       ],
                                     ),
-                                  ),
-                                  Column(
-                                    crossAxisAlignment: CrossAxisAlignment.end,
-                                    children: [
-                                      Text(CurrencyFormatter.formatBigInt(order.totalAmount), style: AppTheme.row),
-                                      const SizedBox(height: 4),
-                                      StatusPill(
-                                        label: order.isSynced ? 'Synced' : 'Queued',
-                                        tone: order.isSynced ? PillTone.success : PillTone.warn,
-                                      ),
-                                    ],
-                                  ),
-                                ],
+                                  ],
+                                ),
+                              );
+                            }
+
+                            if (cols == 1) {
+                              return ListView.separated(
+                                physics: isSolo ? null : const AlwaysScrollableScrollPhysics(),
+                                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                                itemCount: orders.length,
+                                separatorBuilder: (_, _) => const SizedBox(height: 10),
+                                itemBuilder: (_, index) => buildOrderCard(index),
+                              );
+                            }
+
+                            return GridView.builder(
+                              physics: isSolo ? null : const AlwaysScrollableScrollPhysics(),
+                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: cols,
+                                mainAxisExtent: 86,
+                                crossAxisSpacing: 12,
+                                mainAxisSpacing: 12,
                               ),
+                              itemCount: orders.length,
+                              itemBuilder: (_, index) => buildOrderCard(index),
                             );
                           },
                         );

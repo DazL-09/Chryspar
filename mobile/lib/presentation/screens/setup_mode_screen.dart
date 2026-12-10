@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/responsive.dart';
 import '../widgets/auth_ui.dart';
 import 'solo_mode_entry_screen.dart';
 import 'team_mode_entry_screen.dart';
@@ -14,7 +15,9 @@ class SetupModeScreen extends StatelessWidget {
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(24, 48, 24, 24),
-          child: Column(
+          child: ResponsiveCenter(
+            maxWidth: 540,
+            child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const SizedBox(height: 48),
@@ -64,7 +67,8 @@ class SetupModeScreen extends StatelessWidget {
           ),
         ),
       ),
-    );
+    ),
+  );
   }
 }
 

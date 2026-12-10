@@ -93,6 +93,8 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
 
   Future<void> _finishSignIn(User user) async {
     if (!mounted) return;
+    final resumed = await tryResumePairedDevice(context, ref);
+    if (resumed || !mounted) return;
     Navigator.of(context).pushReplacement(
       smoothRoute(const PairDeviceScreen()),
     );

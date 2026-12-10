@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/currency_formatter.dart';
+import '../../core/utils/responsive.dart';
 import '../../services/receipt_service.dart';
 import '../providers/app_providers.dart';
 import '../widgets/app_ui.dart';
@@ -28,9 +29,11 @@ class ReceiptScreen extends ConsumerWidget {
               onBack: () => Navigator.of(context).pop(),
             ),
             Expanded(
-              child: ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
+              child: ResponsiveCenter(
+                maxWidth: 540,
+                child: ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [
                   Container(
                     padding: const EdgeInsets.all(16),
                     decoration: AppTheme.card(),
@@ -149,10 +152,11 @@ class ReceiptScreen extends ConsumerWidget {
                 ],
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
-    );
+    ),
+  );
   }
 
   Widget _kv(String label, String value) {

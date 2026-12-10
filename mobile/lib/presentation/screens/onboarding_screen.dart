@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/responsive.dart';
 import '../widgets/auth_ui.dart';
 import 'setup_mode_screen.dart';
 
@@ -73,9 +74,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     return Scaffold(
       backgroundColor: AppTheme.canvas,
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
+        child: ResponsiveCenter(
+          maxWidth: 560,
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
             children: [
               Expanded(
                 flex: 52,
@@ -211,7 +214,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           ),
         ),
       ),
-    );
+    ),
+  );
   }
 }
 

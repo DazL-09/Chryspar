@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/responsive.dart';
 import '../../services/json_backup_service.dart';
 import '../providers/app_providers.dart';
 import '../widgets/auth_ui.dart';
@@ -29,9 +30,11 @@ class SoloModeEntryScreen extends ConsumerWidget {
     return Scaffold(
       backgroundColor: AppTheme.canvas,
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
-          child: Column(
+        child: ResponsiveCenter(
+          maxWidth: 540,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+            child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               SizedBox(
@@ -184,7 +187,8 @@ class SoloModeEntryScreen extends ConsumerWidget {
           ),
         ),
       ),
-    );
+    ),
+  );
   }
 }
 

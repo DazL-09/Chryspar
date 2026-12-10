@@ -598,6 +598,33 @@ test('Issue #76: updateMyProfile only updates name and avatar_url and never modi
   }
 });
 
+test('Issue #84: deviceRoutes POST /resume enforces authenticateFirebaseIdentity', async () => {
+  const deviceRoutesModule = await import('../../src/routes/deviceRoutes.ts');
+  const router = deviceRoutesModule.default as any;
+  const resumeLayer = router.stack.find((l: any) => l.route?.path === '/resume' && l.route?.methods?.post);
+  assert.ok(resumeLayer, 'POST /resume route must exist on deviceRoutes');
+  const handlerNames = resumeLayer.route.stack.map((s: any) => s.handle?.name);
+  assert.ok(
+    handlerNames.includes('authenticateFirebaseIdentity'),
+    `Expected authenticateFirebaseIdentity on POST /resume, got ${handlerNames.join(', ')}`
+  );
+});
+
+test('Issue #84: resumeDevice requires X-Device-Fingerprint and firebaseIdentity', async () => {
+  const { resumeDevice } = await import('../../src/controllers/deviceController.ts');
+
+  const noFpReq = { headers: {}, body: {}, firebaseIdentity: { firebaseUid: 'fb-1', email: 'a@b.com' } } as any;
+  const noFpRes = mockRes();
+  await resumeDevice(noFpReq, noFpRes);
+  assert.equal(noFpRes.statusCode, 400);
+
+  const noAuthReq = { headers: { 'x-device-fingerprint': 'fp-1' }, body: {} } as any;
+  const noAuthRes = mockRes();
+  await resumeDevice(noAuthReq, noAuthRes);
+  assert.equal(noAuthRes.statusCode, 401);
+});
+
+
 
 
 

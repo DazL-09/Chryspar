@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:uuid/uuid.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/currency_formatter.dart';
+import '../../core/utils/responsive.dart';
 import '../../data/local/database.dart';
 import '../providers/app_providers.dart';
 import '../widgets/app_ui.dart';
@@ -185,59 +187,87 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
                                 EmptyState(message: 'Belum ada produk.', icon: Icons.inventory_2_outlined),
                               ],
                             ))
-                      : ListView.separated(
-                          physics: isSolo ? null : const AlwaysScrollableScrollPhysics(),
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                          itemCount: products.length,
-                          separatorBuilder: (_, _) => const SizedBox(height: 10),
-                          itemBuilder: (context, index) {
-                            final product = products[index];
-                            final low = product.currentStock <= 5;
-                            return GestureDetector(
-                              onTap: isSolo ? () => _openSoloProductModal(db, existing: product) : null,
-                              child: Container(
-                                padding: const EdgeInsets.all(12),
-                                decoration: AppTheme.card(
-                                  color: low ? AppTheme.warnSoft : AppTheme.surface,
-                                  borderColor: low ? AppTheme.warn : AppTheme.border,
-                                ),
-                                child: Row(
-                                  children: [
-                                    ProductThumb(
-                                      size: 56,
-                                      lowStock: low,
-                                      imageUrl: product.imageUrl,
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          Text(product.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTheme.row),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            low ? 'Only ${product.currentStock} Left · Reorder' : '${product.currentStock} Unit · Ready',
-                                            style: AppTheme.meta.copyWith(color: low ? AppTheme.warn : AppTheme.inkMuted),
+                      : LayoutBuilder(
+                          builder: (context, constraints) {
+                            final cols = Responsive.gridColumns(
+                              constraints.maxWidth,
+                              minColumnWidth: 320,
+                              minCols: 1,
+                              maxCols: 3,
+                            );
+                            Widget buildItem(int index) {
+                              final product = products[index];
+                              final low = product.currentStock <= 5;
+                              return GestureDetector(
+                                onTap: isSolo ? () => _openSoloProductModal(db, existing: product) : null,
+                                child: Container(
+                                  padding: const EdgeInsets.all(12),
+                                  decoration: AppTheme.card(
+                                    color: low ? AppTheme.warnSoft : AppTheme.surface,
+                                    borderColor: low ? AppTheme.warn : AppTheme.border,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      ProductThumb(
+                                        size: 56,
+                                        lowStock: low,
+                                        imageUrl: product.imageUrl,
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          mainAxisAlignment: MainAxisAlignment.center,
+                                          children: [
+                                            Text(product.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTheme.row),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              low ? 'Only ${product.currentStock} Left · Reorder' : '${product.currentStock} Unit · Ready',
+                                              style: AppTheme.meta.copyWith(color: low ? AppTheme.warn : AppTheme.inkMuted),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      if (isSolo)
+                                        OutlinedButton(
+                                          onPressed: () => _openSoloStockModal(db, product),
+                                          style: OutlinedButton.styleFrom(
+                                            minimumSize: const Size(84, 44),
+                                            side: BorderSide(color: low ? AppTheme.warn : AppTheme.border),
+                                            padding: EdgeInsets.zero,
                                           ),
-                                        ],
-                                      ),
-                                    ),
-                                    if (isSolo)
-                                      OutlinedButton(
-                                        onPressed: () => _openSoloStockModal(db, product),
-                                        style: OutlinedButton.styleFrom(
-                                          minimumSize: const Size(84, 44),
-                                          side: BorderSide(color: low ? AppTheme.warn : AppTheme.border),
-                                          padding: EdgeInsets.zero,
+                                          child: Text(
+                                            'Adjust',
+                                            style: AppTheme.label.copyWith(color: low ? AppTheme.warn : AppTheme.ink),
+                                          ),
                                         ),
-                                        child: Text(
-                                          'Adjust',
-                                          style: AppTheme.label.copyWith(color: low ? AppTheme.warn : AppTheme.ink),
-                                        ),
-                                      ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
+                              );
+                            }
+
+                            if (cols == 1) {
+                              return ListView.separated(
+                                physics: isSolo ? null : const AlwaysScrollableScrollPhysics(),
+                                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                                itemCount: products.length,
+                                separatorBuilder: (_, _) => const SizedBox(height: 10),
+                                itemBuilder: (_, index) => buildItem(index),
+                              );
+                            }
+
+                            return GridView.builder(
+                              physics: isSolo ? null : const AlwaysScrollableScrollPhysics(),
+                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: cols,
+                                mainAxisExtent: 88,
+                                crossAxisSpacing: 12,
+                                mainAxisSpacing: 12,
                               ),
+                              itemCount: products.length,
+                              itemBuilder: (_, index) => buildItem(index),
                             );
                           },
                         );
@@ -281,6 +311,7 @@ class _SoloProductModalState extends State<_SoloProductModal> {
   );
   late String? _imagePath = widget.existing?.imageUrl;
   String? _errorMsg;
+  bool _saving = false;
 
   @override
   void dispose() {
@@ -384,32 +415,41 @@ class _SoloProductModalState extends State<_SoloProductModal> {
             ),
             const SizedBox(height: 16),
             ElevatedButton(
-              onPressed: () async {
-                final name = _nameCtrl.text.trim();
-                final price = int.tryParse(_priceCtrl.text.trim());
-                final stock = int.tryParse(_stockCtrl.text.trim()) ?? 0;
-                if (name.isEmpty || price == null || price < 0) {
-                  setState(() => _errorMsg = 'Nama produk dan harga valid wajib diisi.');
-                  return;
-                }
-                final catName = _categoryCtrl.text.trim();
-                if (catName.isNotEmpty) {
-                  await db.upsertLocalCategory(
-                    id: 'cat-${catName.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-')}',
-                    name: catName,
-                  );
-                }
-                await db.upsertLocalProduct(
-                  id: existing?.id ?? const Uuid().v4(),
-                  name: name,
-                  barcode: _barcodeCtrl.text,
-                  sellingPrice: price,
-                  categoryName: catName,
-                  currentStock: stock,
-                  imageUrl: _imagePath,
-                );
-                if (context.mounted) Navigator.of(context).pop();
-              },
+              onPressed: _saving
+                  ? null
+                  : () async {
+                      final name = _nameCtrl.text.trim();
+                      final rawPrice = _priceCtrl.text.trim();
+                      final hasDigits = RegExp(r'\d').hasMatch(rawPrice);
+                      final price = hasDigits ? CurrencyFormatter.parse(rawPrice) : null;
+                      final stock = int.tryParse(_stockCtrl.text.trim()) ?? 0;
+                      if (name.isEmpty || price == null || price < 0) {
+                        setState(() => _errorMsg = 'Nama produk dan harga valid wajib diisi.');
+                        return;
+                      }
+                      setState(() => _saving = true);
+                      try {
+                        final catName = _categoryCtrl.text.trim();
+                        if (catName.isNotEmpty) {
+                          await db.upsertLocalCategory(
+                            id: 'cat-${catName.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-')}',
+                            name: catName,
+                          );
+                        }
+                        await db.upsertLocalProduct(
+                          id: existing?.id ?? const Uuid().v4(),
+                          name: name,
+                          barcode: _barcodeCtrl.text,
+                          sellingPrice: price,
+                          categoryName: catName,
+                          currentStock: stock,
+                          imageUrl: _imagePath,
+                        );
+                        if (context.mounted) Navigator.of(context).pop();
+                      } finally {
+                        if (mounted) setState(() => _saving = false);
+                      }
+                    },
               child: Text(existing == null ? 'Simpan Produk' : 'Simpan Perubahan'),
             ),
             if (existing != null) ...[

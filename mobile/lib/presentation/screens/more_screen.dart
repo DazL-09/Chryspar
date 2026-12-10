@@ -5,6 +5,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../core/constants/api_constants.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/responsive.dart';
 import '../../data/local/database.dart';
 import '../../services/json_backup_service.dart';
 import '../providers/app_providers.dart';
@@ -47,6 +48,7 @@ class MoreScreen extends ConsumerWidget {
 
     try {
       final counts = await JsonBackupService().importFromJson(db, raw);
+      await ref.read(activeShiftProvider.notifier).refreshActiveShift();
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -135,10 +137,12 @@ class MoreScreen extends ConsumerWidget {
                           color: AppTheme.canvas,
                           borderRadius: BorderRadius.vertical(top: Radius.circular(AppTheme.radiusSheet)),
                         ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Column(
+                        child: ResponsiveCenter(
+                          maxWidth: 640,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Column(
                               children: [
                                 Text(
                                   displayName,
@@ -245,6 +249,7 @@ class MoreScreen extends ConsumerWidget {
                               ],
                             ),
                           ],
+                          ),
                         ),
                       ),
                     ],

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/currency_formatter.dart';
+import '../../core/utils/responsive.dart';
 import '../../data/local/database.dart';
 import '../providers/app_providers.dart';
 import '../widgets/app_ui.dart';
@@ -209,34 +210,36 @@ class _PosCatalogScreenState extends ConsumerState<PosCatalogScreen> {
                             ),
                           ],
                         ))
-                  : GridView.builder(
-                      physics: isSolo ? null : const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.all(16),
-                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 2,
-                        mainAxisExtent: 187,
-                        crossAxisSpacing: 12,
-                        mainAxisSpacing: 12,
+                  : LayoutBuilder(
+                      builder: (context, constraints) => GridView.builder(
+                        physics: isSolo ? null : const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.all(16),
+                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: Responsive.gridColumns(constraints.maxWidth),
+                          mainAxisExtent: 187,
+                          crossAxisSpacing: 12,
+                          mainAxisSpacing: 12,
+                        ),
+                        itemCount: products.length,
+                        itemBuilder: (context, index) {
+                          final product = products[index];
+                          final cartItems = ref.watch(cartProvider);
+                          final cartQty = cartItems[product.id]?.quantity ?? 0;
+                          final inCart = cartQty > 0;
+                          return _ProductCard(
+                            product: product,
+                            lowStock: product.currentStock <= lowStockThreshold,
+                            inCart: inCart,
+                            onToggleCart: () {
+                              if (inCart) {
+                                ref.read(cartProvider.notifier).updateQuantity(product.id, cartQty - 1);
+                              } else {
+                                ref.read(cartProvider.notifier).addProduct(product);
+                              }
+                            },
+                          );
+                        },
                       ),
-                      itemCount: products.length,
-                      itemBuilder: (context, index) {
-                        final product = products[index];
-                        final cartItems = ref.watch(cartProvider);
-                        final cartQty = cartItems[product.id]?.quantity ?? 0;
-                        final inCart = cartQty > 0;
-                        return _ProductCard(
-                          product: product,
-                          lowStock: product.currentStock <= lowStockThreshold,
-                          inCart: inCart,
-                          onToggleCart: () {
-                            if (inCart) {
-                              ref.read(cartProvider.notifier).updateQuantity(product.id, cartQty - 1);
-                            } else {
-                              ref.read(cartProvider.notifier).addProduct(product);
-                            }
-                          },
-                        );
-                      },
                     );
 
               if (isSolo) {

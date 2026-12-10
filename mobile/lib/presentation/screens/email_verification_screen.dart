@@ -71,6 +71,8 @@ class _EmailVerificationScreenState
           .reloadAndCheckEmailVerified();
       if (!mounted) return;
       if (verified) {
+        final resumed = await tryResumePairedDevice(context, ref);
+        if (resumed || !mounted) return;
         Navigator.of(context).pushReplacement(
           smoothRoute(const PairDeviceScreen()),
         );

@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/responsive.dart';
 import '../screens/legal_document_screen.dart';
 
 Route<T> smoothRoute<T>(Widget page) {
@@ -168,15 +169,18 @@ class AuthScaffold extends StatelessWidget {
                 ),
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (sheetHeader != null) ...[
-                        sheetHeader!,
-                        const SizedBox(height: 20),
+                  child: ResponsiveCenter(
+                    maxWidth: 520,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (sheetHeader != null) ...[
+                          sheetHeader!,
+                          const SizedBox(height: 20),
+                        ],
+                        ...children,
                       ],
-                      ...children,
-                    ],
+                    ),
                   ),
                 ),
               ),

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../core/constants/api_constants.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/responsive.dart';
 import '../../data/local/database.dart';
 import '../providers/app_providers.dart';
 import '../widgets/app_ui.dart';
@@ -135,9 +136,11 @@ class AccountScreen extends ConsumerWidget {
                                     top: Radius.circular(AppTheme.radiusSheet),
                                   ),
                                 ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                                  children: [
+                                child: ResponsiveCenter(
+                                  maxWidth: 640,
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                                    children: [
                                     Text(
                                       displayName,
                                       textAlign: TextAlign.center,
@@ -231,19 +234,21 @@ class AccountScreen extends ConsumerWidget {
                                     ),
                                     const SizedBox(height: 10),
                                     OutlinedButton.icon(
-                                      onPressed: () async {
-                                        await security.clearTerminalData();
-                                        await db.clearLocalSessionData();
-                                        ref.read(cashierProvider.notifier).logout();
-                                        await ref
-                                            .read(terminalIdentityProvider.notifier)
-                                            .refresh();
-                                        if (!context.mounted) return;
-                                        Navigator.of(context).pushAndRemoveUntil(
-                                          smoothRoute(const SetupModeScreen()),
-                                          (route) => false,
-                                        );
-                                      },
+                                      onPressed: identity.isSolo
+                                          ? () => _resetToSetupMode(context, ref, db)
+                                          : () async {
+                                              await security.clearTerminalData();
+                                              await db.clearLocalSessionData();
+                                              ref.read(cashierProvider.notifier).logout();
+                                              await ref
+                                                  .read(terminalIdentityProvider.notifier)
+                                                  .refresh();
+                                              if (!context.mounted) return;
+                                              Navigator.of(context).pushAndRemoveUntil(
+                                                smoothRoute(const SetupModeScreen()),
+                                                (route) => false,
+                                              );
+                                            },
                                       style: OutlinedButton.styleFrom(
                                         backgroundColor: AppTheme.dangerSoft,
                                         foregroundColor: AppTheme.danger,
@@ -251,11 +256,21 @@ class AccountScreen extends ConsumerWidget {
                                           color: AppTheme.danger,
                                         ),
                                       ),
-                                      icon: const Icon(Icons.logout, size: 18),
-                                      label: const Text('Log Out'),
+                                      icon: Icon(
+                                        identity.isSolo
+                                            ? Icons.delete_forever_outlined
+                                            : Icons.logout,
+                                        size: 18,
+                                      ),
+                                      label: Text(
+                                        identity.isSolo
+                                            ? 'Hapus Seluruh Data'
+                                            : 'Log Out',
+                                      ),
                                     ),
                                   ],
                                 ),
+                              ),
                               ),
                             ],
                           ),

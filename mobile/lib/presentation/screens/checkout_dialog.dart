@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/currency_formatter.dart';
+import '../../core/utils/responsive.dart';
 import '../../services/receipt_service.dart';
 import '../providers/app_providers.dart';
 import 'receipt_screen.dart';
@@ -213,6 +214,7 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
                   : null))
           : null;
 
+      final isSolo = ref.read(terminalIdentityProvider).isSolo;
       await syncRepo.saveAndEnqueueOrder(
         orderId: orderId,
         shiftId: activeShift.id,
@@ -225,9 +227,10 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
         customerName: widget.customerName,
         createdAt: now,
         items: itemsPayload,
+        enqueueSync: !isSolo,
       );
 
-      if (!ref.read(terminalIdentityProvider).isSolo) {
+      if (!isSolo) {
         ref.read(syncWorkerProvider).flushOutbox();
       }
 
@@ -252,8 +255,10 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
 
     return SafeArea(
       top: false,
-      child: Padding(
-        padding: EdgeInsets.only(
+      child: ResponsiveCenter(
+        maxWidth: 520,
+        child: Padding(
+          padding: EdgeInsets.only(
           left: 16,
           right: 16,
           top: 12,
@@ -442,7 +447,8 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
           ),
         ),
       ),
-    );
+    ),
+  );
   }
 
   Widget _quickAmount(String label, int amount) {

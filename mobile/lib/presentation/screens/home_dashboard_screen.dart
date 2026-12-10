@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/currency_formatter.dart';
+import '../../core/utils/responsive.dart';
 import '../../data/local/database.dart';
 import '../providers/app_providers.dart';
 import '../widgets/app_ui.dart';
@@ -65,6 +66,117 @@ class HomeDashboardScreen extends ConsumerWidget {
           return total;
         });
         final weekTotal = week.fold<BigInt>(BigInt.zero, (sum, v) => sum + v);
+
+        final isWide = Responsive.isWideTablet(context);
+
+        final lowStockSection = StreamBuilder<List<LocalProduct>>(
+          stream: db.watchLowStock(5),
+          builder: (context, productSnapshot) {
+            final products = productSnapshot.data ?? [];
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (products.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    child: InkWell(
+                      onTap: onOpenInventory,
+                      borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: AppTheme.warnSoft,
+                          borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                          border: Border.all(color: AppTheme.warn.withValues(alpha: 0.45)),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.warning_amber_rounded, size: 18, color: AppTheme.warn),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                '${products.length} produk stok menipis (<= 5)',
+                                style: AppTheme.label.copyWith(color: AppTheme.warn),
+                              ),
+                            ),
+                            const Icon(Icons.chevron_right, size: 18, color: AppTheme.warn),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: SectionTitleRow(
+                    title: 'Low Stock Product',
+                    actionLabel: 'View all',
+                    onAction: onOpenInventory,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  height: 196,
+                  child: products.isEmpty
+                      ? const EmptyState(message: 'Tidak ada produk stok rendah.', icon: Icons.inventory_outlined)
+                      : ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          itemCount: products.length,
+                          separatorBuilder: (_, _) => const SizedBox(width: 12),
+                          itemBuilder: (context, index) => _LowStockCard(product: products[index]),
+                        ),
+                ),
+              ],
+            );
+          },
+        );
+
+        final salesTrendSection = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: SectionTitleRow(
+                title: '7 Days Sales',
+                actionLabel: 'View all',
+                onAction: onOpenHistory,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+              child: Container(
+                padding: const EdgeInsets.all(16),
+                decoration: AppTheme.card(),
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(child: Text('Weekly Revenue Trend', style: AppTheme.meta)),
+                        Text(CurrencyFormatter.formatBigInt(weekTotal), style: AppTheme.row),
+                      ],
+                    ),
+                    const SizedBox(height: 20),
+                    SizedBox(height: 130, child: _WeekChart(week: week)),
+                    const SizedBox(height: 12),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        for (var i = 0; i < 7; i++)
+                          Text(
+                            DateFormat('E').format(today.subtract(Duration(days: 6 - i))),
+                            style: AppTheme.label.copyWith(
+                              color: i == 6 ? AppTheme.ink : AppTheme.inkMuted,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        );
 
         final listView = ListView(
           physics: isSolo ? null : const AlwaysScrollableScrollPhysics(),
@@ -152,136 +264,49 @@ class HomeDashboardScreen extends ConsumerWidget {
             ),
             Transform.translate(
               offset: const Offset(0, -28),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Container(
-                  decoration: AppTheme.card(),
-                  clipBehavior: Clip.antiAlias,
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: _PaymentStat(
-                          icon: Icons.payments_outlined,
-                          label: 'Cash',
-                          value: CurrencyFormatter.formatBigInt(cash),
+              child: ResponsiveCenter(
+                maxWidth: 720,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Container(
+                    decoration: AppTheme.card(),
+                    clipBehavior: Clip.antiAlias,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: _PaymentStat(
+                            icon: Icons.payments_outlined,
+                            label: 'Cash',
+                            value: CurrencyFormatter.formatBigInt(cash),
+                          ),
                         ),
-                      ),
-                      Container(width: 1, height: 80, color: AppTheme.border),
-                      Expanded(
-                        child: _PaymentStat(
-                          icon: Icons.qr_code_2,
-                          label: 'Transfer',
-                          value: CurrencyFormatter.formatBigInt(transfer),
+                        Container(width: 1, height: 80, color: AppTheme.border),
+                        Expanded(
+                          child: _PaymentStat(
+                            icon: Icons.qr_code_2,
+                            label: 'Transfer',
+                            value: CurrencyFormatter.formatBigInt(transfer),
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
             ),
-            StreamBuilder<List<LocalProduct>>(
-              stream: db.watchLowStock(5),
-              builder: (context, productSnapshot) {
-                final products = productSnapshot.data ?? [];
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (products.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                        child: InkWell(
-                          onTap: onOpenInventory,
-                          borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                            decoration: BoxDecoration(
-                              color: AppTheme.warnSoft,
-                              borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-                              border: Border.all(color: AppTheme.warn.withValues(alpha: 0.45)),
-                            ),
-                            child: Row(
-                              children: [
-                                const Icon(Icons.warning_amber_rounded, size: 18, color: AppTheme.warn),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    '${products.length} produk stok menipis (<= 5)',
-                                    style: AppTheme.label.copyWith(color: AppTheme.warn),
-                                  ),
-                                ),
-                                const Icon(Icons.chevron_right, size: 18, color: AppTheme.warn),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: SectionTitleRow(
-                        title: 'Low Stock Product',
-                        actionLabel: 'View all',
-                        onAction: onOpenInventory,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    SizedBox(
-                      height: 196,
-                      child: products.isEmpty
-                          ? const EmptyState(message: 'Tidak ada produk stok rendah.', icon: Icons.inventory_outlined)
-                          : ListView.separated(
-                              scrollDirection: Axis.horizontal,
-                              padding: const EdgeInsets.symmetric(horizontal: 16),
-                              itemCount: products.length,
-                              separatorBuilder: (_, _) => const SizedBox(width: 12),
-                              itemBuilder: (context, index) => _LowStockCard(product: products[index]),
-                            ),
-                    ),
-                  ],
-                );
-              },
-            ),
-            const SizedBox(height: 20),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: SectionTitleRow(
-                title: '7 Days Sales',
-                actionLabel: 'View all',
-                onAction: onOpenHistory,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-              child: Container(
-                padding: const EdgeInsets.all(16),
-                decoration: AppTheme.card(),
-                child: Column(
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(child: Text('Weekly Revenue Trend', style: AppTheme.meta)),
-                        Text(CurrencyFormatter.formatBigInt(weekTotal), style: AppTheme.row),
-                      ],
-                    ),
-                    const SizedBox(height: 20),
-                    SizedBox(height: 130, child: _WeekChart(week: week)),
-                    const SizedBox(height: 12),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        for (var i = 0; i < 7; i++)
-                          Text(
-                            DateFormat('E').format(today.subtract(Duration(days: 6 - i))),
-                            style: AppTheme.label.copyWith(
-                              color: i == 6 ? AppTheme.ink : AppTheme.inkMuted,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
+            if (isWide)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: lowStockSection),
+                  Expanded(child: salesTrendSection),
+                ],
+              )
+            else ...[
+              lowStockSection,
+              const SizedBox(height: 20),
+              salesTrendSection,
+            ],
           ],
         );
         if (isSolo) {

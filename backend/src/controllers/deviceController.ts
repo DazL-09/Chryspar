@@ -269,6 +269,125 @@ export async function pairDevice(req: Request, res: Response): Promise<void> {
   }
 }
 
+export async function resumeDevice(req: Request, res: Response): Promise<void> {
+  const headerFp = req.headers['x-device-fingerprint'];
+  const rawFp = (typeof headerFp === 'string' ? headerFp : undefined) || req.body?.device_fingerprint;
+  const deviceFingerprint = typeof rawFp === 'string' ? rawFp.trim() : '';
+
+  if (!deviceFingerprint) {
+    res.status(400).json({ success: false, message: 'Header X-Device-Fingerprint wajib diisi' });
+    return;
+  }
+
+  const firebaseIdentity = req.firebaseIdentity;
+  if (!firebaseIdentity) {
+    res.status(401).json({ success: false, message: 'Autentikasi Firebase diperlukan' });
+    return;
+  }
+
+  const normalizedEmail = firebaseIdentity.email ? firebaseIdentity.email.trim().toLowerCase() : null;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const userRes = await client.query(
+      `SELECT id, company_id, store_id, name, role, firebase_uid, pin_hash
+       FROM users
+       WHERE is_active = true
+         AND (firebase_uid = $1 OR ($2::text IS NOT NULL AND LOWER(email) = $2))
+       ORDER BY (CASE WHEN firebase_uid = $1 THEN 0 ELSE 1 END)
+       LIMIT 1`,
+      [firebaseIdentity.firebaseUid, normalizedEmail]
+    );
+
+    if (userRes.rows.length === 0) {
+      await client.query('ROLLBACK');
+      res.status(404).json({
+        success: false,
+        code: 'DEVICE_NOT_PAIRED',
+        message: 'Akun belum terdaftar pada toko. Silakan lakukan pairing perangkat.',
+      });
+      return;
+    }
+
+    const matchedUser = userRes.rows[0];
+    const deviceRes = await client.query(
+      `SELECT id, company_id, store_id, device_fingerprint, device_name, is_active, last_sync_at, created_at, updated_at
+       FROM devices
+       WHERE company_id = $1 AND device_fingerprint = $2 AND is_active = true
+       LIMIT 1
+       FOR UPDATE`,
+      [matchedUser.company_id, deviceFingerprint]
+    );
+
+    if (deviceRes.rows.length === 0) {
+      await client.query('ROLLBACK');
+      res.status(404).json({
+        success: false,
+        code: 'DEVICE_NOT_PAIRED',
+        message: 'Perangkat belum dipasangkan. Masukkan kode pairing dari Web CMS.',
+      });
+      return;
+    }
+
+    const existingDevice = deviceRes.rows[0];
+    const deviceToken = `chrdev_${crypto.randomBytes(32).toString('hex')}`;
+    const tokenHash = hashDeviceToken(deviceToken);
+
+    const updatedDeviceRes = await client.query(
+      `UPDATE devices
+       SET device_token_hash = $1,
+           last_sync_at = NOW(),
+           updated_at = NOW()
+       WHERE id = $2
+       RETURNING id, company_id, store_id, device_fingerprint, device_name, is_active, last_sync_at, created_at, updated_at`,
+      [tokenHash, existingDevice.id]
+    );
+
+    if (!matchedUser.firebase_uid || String(matchedUser.firebase_uid).startsWith('pending-')) {
+      await client.query(
+        'UPDATE users SET firebase_uid = $1, updated_at = NOW() WHERE id = $2',
+        [firebaseIdentity.firebaseUid, matchedUser.id]
+      );
+    }
+
+    const storeRes = await client.query(
+      `SELECT s.id, s.name, s.address, s.phone, c.id AS company_id, c.name AS company_name
+       FROM stores s
+       JOIN companies c ON c.id = s.company_id
+       WHERE s.id = $1 AND s.company_id = $2`,
+      [existingDevice.store_id, existingDevice.company_id]
+    );
+
+    if (storeRes.rows.length === 0) {
+      await client.query('ROLLBACK');
+      res.status(404).json({
+        success: false,
+        code: 'DEVICE_NOT_PAIRED',
+        message: 'Toko untuk perangkat ini tidak ditemukan.',
+      });
+      return;
+    }
+
+    await client.query('COMMIT');
+
+    const info = storeRes.rows[0];
+    const responseData = buildPairResponseData(deviceToken, updatedDeviceRes.rows[0], info, matchedUser);
+
+    res.status(200).json({
+      success: true,
+      message: 'Perangkat POS dikenali dan sesi berhasil dipulihkan.',
+      data: responseData,
+    });
+  } catch (error: any) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error('[DeviceController.resumeDevice] Error:', error);
+    res.status(500).json({ success: false, message: 'Gagal memulihkan sesi perangkat.' });
+  } finally {
+    client.release();
+  }
+}
+
 function buildPairResponseData(
   deviceToken: string,
   device: any,

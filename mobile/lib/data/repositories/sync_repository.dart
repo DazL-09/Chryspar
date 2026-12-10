@@ -85,6 +85,7 @@ class SyncRepository {
     required String status,
     required DateTime openedAt,
     DateTime? closedAt,
+    bool enqueueSync = true,
   }) async {
     await database.into(database.localShifts).insertOnConflictUpdate(
           LocalShiftsCompanion.insert(
@@ -100,6 +101,8 @@ class SyncRepository {
             isSynced: const Value(false),
           ),
         );
+
+    if (!enqueueSync) return;
 
     final payloadMap = {
       'id': shiftId,
@@ -134,6 +137,7 @@ class SyncRepository {
     String? customerName,
     required DateTime createdAt,
     required List<Map<String, dynamic>> items,
+    bool enqueueSync = true,
   }) async {
     await database.transaction(() async {
       await database.into(database.localOrders).insert(
@@ -194,14 +198,16 @@ class SyncRepository {
             .toList(),
       };
 
-      await database.into(database.syncOutbox).insert(
-            SyncOutboxCompanion.insert(
-              recordId: orderId,
-              recordType: 'ORDER',
-              payloadJson: jsonEncode(payloadMap),
-              createdAt: DateTime.now(),
-            ),
-          );
+      if (enqueueSync) {
+        await database.into(database.syncOutbox).insert(
+              SyncOutboxCompanion.insert(
+                recordId: orderId,
+                recordType: 'ORDER',
+                payloadJson: jsonEncode(payloadMap),
+                createdAt: DateTime.now(),
+              ),
+            );
+      }
     });
   }
 

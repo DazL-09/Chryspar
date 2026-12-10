@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/responsive.dart';
 import '../widgets/auth_ui.dart';
 import 'sign_in_screen.dart';
 
@@ -11,9 +12,11 @@ class TeamModeEntryScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: AppTheme.canvas,
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
-          child: Column(
+        child: ResponsiveCenter(
+          maxWidth: 540,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+            child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               SizedBox(
@@ -140,7 +143,8 @@ class TeamModeEntryScreen extends StatelessWidget {
           ),
         ),
       ),
-    );
+    ),
+  );
   }
 }
 

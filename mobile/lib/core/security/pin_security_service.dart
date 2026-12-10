@@ -131,7 +131,7 @@ class PinSecurityService {
       {
         'id': 'solo-owner',
         'name': trimmedOwner,
-        'role': 'CASHIER',
+        'role': 'OWNER',
         'pin_hash': hashPin(pin),
         'failed_attempts': 0,
         'cooldown_count': 0,

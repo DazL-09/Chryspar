@@ -57,6 +57,7 @@ class _ShiftModalState extends ConsumerState<ShiftModal> {
 
     setState(() => _submitting = true);
     try {
+      final isSolo = ref.read(terminalIdentityProvider).isSolo;
       if (widget.isOpening) {
         final shiftId = syncRepo.generateUUID();
         final now = DateTime.now();
@@ -69,10 +70,10 @@ class _ShiftModalState extends ConsumerState<ShiftModal> {
           startCash: BigInt.from(_amount),
           status: 'OPEN',
           openedAt: now,
+          enqueueSync: !isSolo,
         );
 
         await ref.read(activeShiftProvider.notifier).refreshActiveShift();
-        final isSolo = ref.read(terminalIdentityProvider).isSolo;
         if (!isSolo) {
           ref.read(syncWorkerProvider).flushOutbox();
         }
@@ -98,10 +99,10 @@ class _ShiftModalState extends ConsumerState<ShiftModal> {
           status: 'CLOSED',
           openedAt: activeShift.openedAt,
           closedAt: now,
+          enqueueSync: !isSolo,
         );
 
         await ref.read(activeShiftProvider.notifier).refreshActiveShift();
-        final isSolo = ref.read(terminalIdentityProvider).isSolo;
         if (!isSolo) {
           ref.read(syncWorkerProvider).flushOutbox();
         }

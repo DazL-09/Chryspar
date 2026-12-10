@@ -12,6 +12,149 @@ import '../widgets/auth_ui.dart';
 import 'pin_lock_screen.dart';
 import 'setup_pin_screen.dart';
 
+Future<void> completePairingSession(
+  BuildContext context,
+  WidgetRef ref, {
+  required Map<String, dynamic> data,
+  required String serverUrl,
+  required String fingerprint,
+}) async {
+  final security = ref.read(pinSecurityProvider);
+  final dio = ref.read(dioProvider);
+  final database = ref.read(databaseProvider);
+
+  final deviceToken = data['device_token'] as String;
+  final store = Map<String, dynamic>.from(data['store'] as Map);
+  final company = Map<String, dynamic>.from(data['company'] as Map);
+  final storeId = store['id'] as String;
+
+  final existingStoreId = (await security.getStoreInfo())?['id'] as String?;
+  final switchingStore = existingStoreId != null && existingStoreId != storeId;
+  if (switchingStore) {
+    await security.clearTenantData();
+    await database.clearLocalSessionData();
+  }
+  await security.saveAppMode(PinSecurityService.modeTeam);
+  await security.saveDeviceToken(deviceToken);
+  await security.saveServerUrl(serverUrl);
+  await security.saveStoreInfo({
+    'id': storeId,
+    'name': store['name'],
+    'company_id': company['id'],
+    'company_name': company['name'],
+  });
+
+  final staffRes = await dio.get(
+    '$serverUrl${ApiConstants.storeStaff(storeId)}',
+    options: Options(
+      headers: {
+        'Authorization': 'Bearer $deviceToken',
+        'X-Device-Fingerprint': fingerprint,
+      },
+    ),
+  );
+  List<Map<String, dynamic>> syncedCashiers = [];
+  if (staffRes.data['success'] == true) {
+    final rawStaff = staffRes.data['data'] as List<dynamic>? ?? const [];
+    syncedCashiers = rawStaff.map((c) => Map<String, dynamic>.from(c as Map)).map((c) {
+      return {
+        'id': c['id'],
+        'name': c['name'],
+        'role': c['role'],
+        'pin_hash': c['pin_hash'],
+        'pin_updated_at': c['pin_updated_at'],
+        'failed_attempts': c['failed_attempts'] ?? 0,
+        'cooldown_count': c['cooldown_count'] ?? 0,
+        'locked_until': c['locked_until'],
+        'is_banned': c['is_banned'] ?? false,
+        'store_id': storeId,
+        'store_name': store['name'],
+        'company_name': company['name'],
+      };
+    }).toList();
+    await security.saveCashiers(syncedCashiers);
+  }
+
+  await ref.read(syncRepositoryProvider).refreshCatalogFromServer(
+        token: deviceToken,
+        storeId: storeId,
+      );
+  await ref.read(terminalIdentityProvider.notifier).refresh();
+
+  final needsPinSetup = data['needs_pin_setup'] == true;
+  final currentUser = data['current_user'] is Map
+      ? Map<String, dynamic>.from(data['current_user'] as Map)
+      : null;
+  final singleUnsetUser = syncedCashiers.length == 1 &&
+          ((syncedCashiers.first['pin_hash'] as String?) ?? '').isEmpty
+      ? syncedCashiers.first
+      : null;
+  final setupTarget = (needsPinSetup && currentUser != null && currentUser['id'] is String)
+      ? currentUser
+      : singleUnsetUser;
+
+  if (!context.mounted) return;
+  if (setupTarget != null && setupTarget['id'] is String) {
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(
+        builder: (_) => SetupPinScreen(
+          userId: setupTarget['id'] as String,
+          userName: (setupTarget['name'] as String?) ?? 'Kasir',
+          storeId: storeId,
+          storeName: (store['name'] as String?) ?? 'Toko',
+          companyName: (company['name'] as String?) ?? '',
+        ),
+      ),
+      (route) => false,
+    );
+  } else {
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const PinLockScreen()),
+      (route) => false,
+    );
+  }
+}
+
+Future<bool> tryResumePairedDevice(BuildContext context, WidgetRef ref) async {
+  try {
+    final currentFbUser = FirebaseAuth.instance.currentUser;
+    if (currentFbUser == null) return false;
+    final fbIdToken = await currentFbUser.getIdToken();
+    if (fbIdToken == null || fbIdToken.isEmpty) return false;
+
+    final security = ref.read(pinSecurityProvider);
+    final dio = ref.read(dioProvider);
+    final serverUrl = await security.getServerUrl() ?? ApiConstants.defaultBaseUrl;
+    final fingerprint = await security.getOrCreateDeviceFingerprint();
+
+    final res = await dio.post(
+      '$serverUrl${ApiConstants.devicesResume}',
+      options: Options(
+        headers: {
+          'Authorization': 'Bearer $fbIdToken',
+          'X-Device-Fingerprint': fingerprint,
+        },
+      ),
+      data: {'device_fingerprint': fingerprint},
+    );
+
+    final data = res.data is Map ? res.data['data'] : null;
+    if (data is! Map<String, dynamic> && data is! Map) return false;
+    if (!context.mounted) return true;
+
+    await completePairingSession(
+      context,
+      ref,
+      data: Map<String, dynamic>.from(data as Map),
+      serverUrl: serverUrl,
+      fingerprint: fingerprint,
+    );
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
 class PairDeviceScreen extends ConsumerStatefulWidget {
   const PairDeviceScreen({super.key});
 
@@ -24,6 +167,27 @@ class _PairDeviceScreenState extends ConsumerState<PairDeviceScreen> {
   final TextEditingController _deviceNameController = TextEditingController(text: 'POS Kasir');
   bool _loading = false;
   String? _error;
+
+  bool get _isReviewerAccount {
+    try {
+      final email = FirebaseAuth.instance.currentUser?.email?.trim().toLowerCase();
+      return email != null && email == ApiConstants.reviewerDemoEmail.toLowerCase();
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    if (_isReviewerAccount) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_loading) {
+          _submitDemoPair();
+        }
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -94,7 +258,6 @@ class _PairDeviceScreenState extends ConsumerState<PairDeviceScreen> {
     try {
       final security = ref.read(pinSecurityProvider);
       final dio = ref.read(dioProvider);
-      final database = ref.read(databaseProvider);
       final serverUrl = await security.getServerUrl() ?? ApiConstants.defaultBaseUrl;
       final fingerprint = await security.getOrCreateDeviceFingerprint();
       final deviceName = _deviceNameController.text.trim().isEmpty
@@ -124,97 +287,15 @@ class _PairDeviceScreenState extends ConsumerState<PairDeviceScreen> {
         },
       );
 
-      final data = pairRes.data['data'] as Map<String, dynamic>;
-      final deviceToken = data['device_token'] as String;
-      final store = Map<String, dynamic>.from(data['store'] as Map);
-      final company = Map<String, dynamic>.from(data['company'] as Map);
-      final storeId = store['id'] as String;
-
-      final existingStoreId = (await security.getStoreInfo())?['id'] as String?;
-      final switchingStore = existingStoreId != null && existingStoreId != storeId;
-      if (switchingStore) {
-        await security.clearTenantData();
-        await database.clearLocalSessionData();
-      }
-      await security.saveAppMode(PinSecurityService.modeTeam);
-      await security.saveDeviceToken(deviceToken);
-      await security.saveServerUrl(serverUrl);
-      await security.saveStoreInfo({
-        'id': storeId,
-        'name': store['name'],
-        'company_id': company['id'],
-        'company_name': company['name'],
-      });
-
-      final staffRes = await dio.get(
-        '$serverUrl${ApiConstants.storeStaff(storeId)}',
-        options: Options(
-          headers: {
-            'Authorization': 'Bearer $deviceToken',
-            'X-Device-Fingerprint': fingerprint,
-          },
-        ),
-      );
-      List<Map<String, dynamic>> syncedCashiers = [];
-      if (staffRes.data['success'] == true) {
-        final rawStaff = staffRes.data['data'] as List<dynamic>? ?? const [];
-        syncedCashiers = rawStaff.map((c) => Map<String, dynamic>.from(c as Map)).map((c) {
-          return {
-            'id': c['id'],
-            'name': c['name'],
-            'role': c['role'],
-            'pin_hash': c['pin_hash'],
-            'pin_updated_at': c['pin_updated_at'],
-            'failed_attempts': c['failed_attempts'] ?? 0,
-            'cooldown_count': c['cooldown_count'] ?? 0,
-            'locked_until': c['locked_until'],
-            'is_banned': c['is_banned'] ?? false,
-            'store_id': storeId,
-            'store_name': store['name'],
-            'company_name': company['name'],
-          };
-        }).toList();
-        await security.saveCashiers(syncedCashiers);
-      }
-
-      await ref.read(syncRepositoryProvider).refreshCatalogFromServer(
-            token: deviceToken,
-            storeId: storeId,
-          );
-      await ref.read(terminalIdentityProvider.notifier).refresh();
-
-      final needsPinSetup = data['needs_pin_setup'] == true;
-      final currentUser = data['current_user'] is Map
-          ? Map<String, dynamic>.from(data['current_user'] as Map)
-          : null;
-      final singleUnsetUser = syncedCashiers.length == 1 &&
-              ((syncedCashiers.first['pin_hash'] as String?) ?? '').isEmpty
-          ? syncedCashiers.first
-          : null;
-      final setupTarget = (needsPinSetup && currentUser != null && currentUser['id'] is String)
-          ? currentUser
-          : singleUnsetUser;
-
+      final data = Map<String, dynamic>.from(pairRes.data['data'] as Map);
       if (!mounted) return;
-      if (setupTarget != null && setupTarget['id'] is String) {
-        Navigator.of(context).pushAndRemoveUntil(
-          MaterialPageRoute(
-            builder: (_) => SetupPinScreen(
-              userId: setupTarget['id'] as String,
-              userName: (setupTarget['name'] as String?) ?? 'Kasir',
-              storeId: storeId,
-              storeName: (store['name'] as String?) ?? 'Toko',
-              companyName: (company['name'] as String?) ?? '',
-            ),
-          ),
-          (route) => false,
-        );
-      } else {
-        Navigator.of(context).pushAndRemoveUntil(
-          MaterialPageRoute(builder: (_) => const PinLockScreen()),
-          (route) => false,
-        );
-      }
+      await completePairingSession(
+        context,
+        ref,
+        data: data,
+        serverUrl: serverUrl,
+        fingerprint: fingerprint,
+      );
     } on DioException catch (e) {
       if (!mounted) return;
       final body = e.response?.data;

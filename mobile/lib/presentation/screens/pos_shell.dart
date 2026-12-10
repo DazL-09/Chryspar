@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/responsive.dart';
 import '../../data/local/database.dart';
 import '../providers/app_providers.dart';
 import 'basket_screen.dart';
@@ -130,6 +131,16 @@ class _PosShellState extends ConsumerState<PosShell> with WidgetsBindingObserver
       const PosCatalogScreen(),
     ];
 
+    final isTablet = Responsive.isTablet(context);
+    final isWideTablet = Responsive.isWideTablet(context);
+    final railIndex = switch (_index) {
+      0 => 0,
+      4 => 1,
+      1 => 2,
+      2 => 3,
+      _ => 4,
+    };
+
     return PopScope(
       canPop: !shouldInterceptExit,
       onPopInvokedWithResult: (didPop, result) async {
@@ -140,9 +151,124 @@ class _PosShellState extends ConsumerState<PosShell> with WidgetsBindingObserver
         backgroundColor: AppTheme.canvas,
         body: SafeArea(
           bottom: false,
-          child: IndexedStack(index: _index, children: pages),
+          child: isTablet
+              ? StreamBuilder<List<LocalProduct>>(
+                  stream: db.watchLowStock(5),
+                  builder: (context, snapshot) {
+                    final lowStockCount = snapshot.data?.length ?? 0;
+                    return Row(
+                      children: [
+                        NavigationRail(
+                          backgroundColor: AppTheme.surface,
+                          selectedIndex: railIndex,
+                          labelType: NavigationRailLabelType.all,
+                          indicatorColor: AppTheme.ink.withValues(alpha: 0.1),
+                          selectedIconTheme: const IconThemeData(color: AppTheme.ink),
+                          unselectedIconTheme: const IconThemeData(color: AppTheme.inkMuted),
+                          selectedLabelTextStyle: AppTheme.label.copyWith(color: AppTheme.ink, fontSize: 11),
+                          unselectedLabelTextStyle: AppTheme.label.copyWith(color: AppTheme.inkMuted, fontSize: 11),
+                          onDestinationSelected: (idx) {
+                            final mapped = switch (idx) {
+                              0 => 0,
+                              1 => catalogIndex,
+                              2 => 1,
+                              3 => 2,
+                              _ => moreIndex,
+                            };
+                            setState(() => _index = mapped);
+                          },
+                          destinations: [
+                            const NavigationRailDestination(
+                              icon: Icon(Icons.home_outlined),
+                              selectedIcon: Icon(Icons.home),
+                              label: Text('Home'),
+                            ),
+                            NavigationRailDestination(
+                              icon: Badge(
+                                isLabelVisible: !isWideTablet && cartCount > 0,
+                                label: Text('$cartCount'),
+                                backgroundColor: AppTheme.success,
+                                child: const Icon(Icons.point_of_sale_outlined),
+                              ),
+                              selectedIcon: Badge(
+                                isLabelVisible: !isWideTablet && cartCount > 0,
+                                label: Text('$cartCount'),
+                                backgroundColor: AppTheme.success,
+                                child: const Icon(Icons.point_of_sale),
+                              ),
+                              label: const Text('Kasir'),
+                            ),
+                            const NavigationRailDestination(
+                              icon: Icon(Icons.receipt_long_outlined),
+                              selectedIcon: Icon(Icons.receipt_long),
+                              label: Text('History'),
+                            ),
+                            NavigationRailDestination(
+                              icon: Badge(
+                                isLabelVisible: lowStockCount > 0,
+                                label: Text(lowStockCount > 9 ? '9+' : '$lowStockCount'),
+                                backgroundColor: AppTheme.danger,
+                                child: const Icon(Icons.inventory_2_outlined),
+                              ),
+                              selectedIcon: Badge(
+                                isLabelVisible: lowStockCount > 0,
+                                label: Text(lowStockCount > 9 ? '9+' : '$lowStockCount'),
+                                backgroundColor: AppTheme.danger,
+                                child: const Icon(Icons.inventory_2),
+                              ),
+                              label: const Text('Inventory'),
+                            ),
+                            const NavigationRailDestination(
+                              icon: Icon(Icons.more_horiz),
+                              label: Text('More'),
+                            ),
+                          ],
+                          trailing: !isWideTablet
+                              ? Expanded(
+                                  child: Align(
+                                    alignment: Alignment.bottomCenter,
+                                    child: Padding(
+                                      padding: const EdgeInsets.only(bottom: 16),
+                                      child: FloatingActionButton(
+                                        heroTag: 'tablet_basket_fab',
+                                        backgroundColor: AppTheme.ink,
+                                        foregroundColor: Colors.white,
+                                        onPressed: () => _openBasket(catalogIndex),
+                                        child: Badge(
+                                          isLabelVisible: cartCount > 0,
+                                          label: Text('$cartCount'),
+                                          backgroundColor: AppTheme.success,
+                                          child: Icon(
+                                            cartCount > 0 ? Icons.shopping_basket_outlined : Icons.add,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                )
+                              : null,
+                        ),
+                        const VerticalDivider(width: 1, thickness: 1, color: AppTheme.border),
+                        Expanded(
+                          child: isWideTablet && _index == catalogIndex
+                              ? const Row(
+                                  children: [
+                                    Expanded(flex: 3, child: PosCatalogScreen()),
+                                    VerticalDivider(width: 1, thickness: 1, color: AppTheme.border),
+                                    SizedBox(width: 370, child: BasketScreen(embedded: true)),
+                                  ],
+                                )
+                              : IndexedStack(index: _index, children: pages),
+                        ),
+                      ],
+                    );
+                  },
+                )
+              : IndexedStack(index: _index, children: pages),
         ),
-        bottomNavigationBar: SafeArea(
+        bottomNavigationBar: isTablet
+            ? null
+            : SafeArea(
           top: false,
           child: SizedBox(
             height: 64,
