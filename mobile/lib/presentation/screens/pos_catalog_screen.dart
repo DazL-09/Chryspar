@@ -20,6 +20,47 @@ class _PosCatalogScreenState extends ConsumerState<PosCatalogScreen> {
 
   static const int lowStockThreshold = 5;
 
+  Future<void> _refreshCatalog() async {
+    final syncRepo = ref.read(syncRepositoryProvider);
+    final cashier = ref.read(cashierProvider);
+    final pinSecurity = ref.read(pinSecurityProvider);
+    final identity = ref.read(terminalIdentityProvider);
+    final storeId = identity.storeId ?? '';
+
+    try {
+      final token = (cashier.token != null && cashier.token!.isNotEmpty)
+          ? cashier.token!
+          : ((await pinSecurity.getDeviceToken()) ?? '');
+      if (storeId.isEmpty) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Store ID belum tersedia.')),
+          );
+        }
+        return;
+      }
+      await syncRepo.refreshCatalogFromServer(
+        token: token,
+        storeId: storeId,
+      );
+      await syncRepo.refreshInventoryStockFromServer(
+        token: token,
+        storeId: storeId,
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Katalog produk & stok diperbarui.')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Gagal memperbarui katalog: $e')),
+        );
+      }
+    }
+  }
+
   Future<void> _openBarcodeScanner(AppDatabase db) async {
     final code = await showDialog<String>(
       context: context,
@@ -45,6 +86,7 @@ class _PosCatalogScreenState extends ConsumerState<PosCatalogScreen> {
   @override
   Widget build(BuildContext context) {
     final db = ref.watch(databaseProvider);
+    final isSolo = ref.watch(terminalIdentityProvider).isSolo;
 
     return Column(
       children: [
@@ -151,40 +193,58 @@ class _PosCatalogScreenState extends ConsumerState<PosCatalogScreen> {
                 }).toList();
               }
 
-              if (products.isEmpty) {
-                return const EmptyState(
-                  message: 'Belum ada produk di database lokal.',
-                  icon: Icons.inventory_2_outlined,
-                );
-              }
+              final listContent = products.isEmpty
+                  ? (isSolo
+                      ? const EmptyState(
+                          message: 'Belum ada produk di database lokal.',
+                          icon: Icons.inventory_2_outlined,
+                        )
+                      : ListView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          children: const [
+                            SizedBox(height: 80),
+                            EmptyState(
+                              message: 'Belum ada produk di database lokal.',
+                              icon: Icons.inventory_2_outlined,
+                            ),
+                          ],
+                        ))
+                  : GridView.builder(
+                      physics: isSolo ? null : const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.all(16),
+                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 2,
+                        mainAxisExtent: 187,
+                        crossAxisSpacing: 12,
+                        mainAxisSpacing: 12,
+                      ),
+                      itemCount: products.length,
+                      itemBuilder: (context, index) {
+                        final product = products[index];
+                        final cartItems = ref.watch(cartProvider);
+                        final cartQty = cartItems[product.id]?.quantity ?? 0;
+                        final inCart = cartQty > 0;
+                        return _ProductCard(
+                          product: product,
+                          lowStock: product.currentStock <= lowStockThreshold,
+                          inCart: inCart,
+                          onToggleCart: () {
+                            if (inCart) {
+                              ref.read(cartProvider.notifier).updateQuantity(product.id, cartQty - 1);
+                            } else {
+                              ref.read(cartProvider.notifier).addProduct(product);
+                            }
+                          },
+                        );
+                      },
+                    );
 
-              return GridView.builder(
-                padding: const EdgeInsets.all(16),
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
-                  mainAxisExtent: 187,
-                  crossAxisSpacing: 12,
-                  mainAxisSpacing: 12,
-                ),
-                itemCount: products.length,
-                itemBuilder: (context, index) {
-                  final product = products[index];
-                  final cartItems = ref.watch(cartProvider);
-                  final cartQty = cartItems[product.id]?.quantity ?? 0;
-                  final inCart = cartQty > 0;
-                  return _ProductCard(
-                    product: product,
-                    lowStock: product.currentStock <= lowStockThreshold,
-                    inCart: inCart,
-                    onToggleCart: () {
-                      if (inCart) {
-                        ref.read(cartProvider.notifier).updateQuantity(product.id, cartQty - 1);
-                      } else {
-                        ref.read(cartProvider.notifier).addProduct(product);
-                      }
-                    },
-                  );
-                },
+              if (isSolo) {
+                return listContent;
+              }
+              return RefreshIndicator(
+                onRefresh: _refreshCatalog,
+                child: listContent,
               );
             },
           ),

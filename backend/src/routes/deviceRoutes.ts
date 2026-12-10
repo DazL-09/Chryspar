@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { bindDevice, createPairingCode, getDevices, pairDevice, updateDevice } from '../controllers/deviceController';
+import { bindDevice, createPairingCode, getDevices, pairDemoDevice, pairDevice, updateDevice } from '../controllers/deviceController';
 import { authenticateToken, requireMfa, requireRole } from '../middleware/auth';
 import { createRateLimiter } from '../middleware/rateLimit';
 
@@ -13,6 +13,7 @@ const pairDeviceLimiter = createRateLimiter({
 });
 
 router.post('/pair', pairDeviceLimiter, pairDevice);
+router.post('/pair-demo', pairDeviceLimiter, authenticateToken, pairDemoDevice);
 
 router.use(authenticateToken);
 

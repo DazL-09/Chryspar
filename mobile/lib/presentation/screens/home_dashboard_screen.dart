@@ -14,10 +14,38 @@ class HomeDashboardScreen extends ConsumerWidget {
   final VoidCallback? onOpenInventory;
   final VoidCallback? onOpenHistory;
 
+  Future<void> _refreshData(BuildContext context, WidgetRef ref) async {
+    try {
+      final result = await ref.read(syncWorkerProvider).flushOutbox();
+      await ref.read(activeShiftProvider.notifier).refreshActiveShift();
+      if (!context.mounted) return;
+      if (!result.success) {
+        final err = result.errorMessage ?? 'Sinkronisasi gagal.';
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(err)),
+        );
+        return;
+      }
+      final msg = result.processed > 0
+          ? '${result.processed} data disinkronkan.'
+          : 'Data sudah sinkron.';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(msg)),
+      );
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Gagal menyinkronkan data: $e')),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final cashier = ref.watch(cashierProvider);
     final identity = ref.watch(terminalIdentityProvider);
+    final isSolo = identity.isSolo;
     final db = ref.watch(databaseProvider);
     final today = DateTime.now();
 
@@ -37,7 +65,8 @@ class HomeDashboardScreen extends ConsumerWidget {
         });
         final weekTotal = week.fold<BigInt>(BigInt.zero, (sum, v) => sum + v);
 
-        return ListView(
+        final listView = ListView(
+          physics: isSolo ? null : const AlwaysScrollableScrollPhysics(),
           padding: EdgeInsets.zero,
           children: [
             Container(
@@ -210,6 +239,13 @@ class HomeDashboardScreen extends ConsumerWidget {
               ),
             ),
           ],
+        );
+        if (isSolo) {
+          return listView;
+        }
+        return RefreshIndicator(
+          onRefresh: () => _refreshData(context, ref),
+          child: listView,
         );
       },
     );

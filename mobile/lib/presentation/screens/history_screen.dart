@@ -20,10 +20,39 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
 
   static const List<String> _filters = ['All', 'Synced', 'Queued', 'Void'];
 
+  Future<void> _refreshData() async {
+    try {
+      final result = await ref.read(syncWorkerProvider).flushOutbox();
+      await ref.read(activeShiftProvider.notifier).refreshActiveShift();
+      if (!mounted) return;
+      if (!result.success) {
+        final err = result.errorMessage ?? 'Sinkronisasi gagal.';
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(err)),
+        );
+        return;
+      }
+      final msg = result.processed > 0
+          ? '${result.processed} data disinkronkan.'
+          : 'Data sudah sinkron.';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(msg)),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Gagal menyinkronkan data: $e')),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final db = ref.watch(databaseProvider);
-    final outletLabel = ref.watch(terminalIdentityProvider).outletLabel;
+    final identity = ref.watch(terminalIdentityProvider);
+    final outletLabel = identity.outletLabel;
+    final isSolo = identity.isSolo;
     final today = DateTime.now();
 
     return StreamBuilder<List<LocalOrder>>(
@@ -93,49 +122,70 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
             ),
             const SizedBox(height: 12),
             Expanded(
-              child: orders.isEmpty
-                  ? const EmptyState(message: 'Belum ada transaksi.', icon: Icons.receipt_long_outlined)
-                  : ListView.separated(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                      itemCount: orders.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 10),
-                      itemBuilder: (context, index) {
-                        final order = orders[index];
-                        return Container(
-                          padding: const EdgeInsets.all(14),
-                          decoration: AppTheme.card(),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(order.invoiceNumber, style: AppTheme.row),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      '${DateFormat('HH:mm').format(order.createdAt)} · ${order.paymentMethod}',
-                                      style: AppTheme.meta,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.end,
+              child: Builder(
+                builder: (context) {
+                  final listContent = orders.isEmpty
+                      ? (isSolo
+                          ? const EmptyState(message: 'Belum ada transaksi.', icon: Icons.receipt_long_outlined)
+                          : ListView(
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              children: const [
+                                SizedBox(height: 80),
+                                EmptyState(message: 'Belum ada transaksi.', icon: Icons.receipt_long_outlined),
+                              ],
+                            ))
+                      : ListView.separated(
+                          physics: isSolo ? null : const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                          itemCount: orders.length,
+                          separatorBuilder: (_, _) => const SizedBox(height: 10),
+                          itemBuilder: (context, index) {
+                            final order = orders[index];
+                            return Container(
+                              padding: const EdgeInsets.all(14),
+                              decoration: AppTheme.card(),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text(CurrencyFormatter.formatBigInt(order.totalAmount), style: AppTheme.row),
-                                  const SizedBox(height: 4),
-                                  StatusPill(
-                                    label: order.isSynced ? 'Synced' : 'Queued',
-                                    tone: order.isSynced ? PillTone.success : PillTone.warn,
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(order.invoiceNumber, style: AppTheme.row),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          '${DateFormat('HH:mm').format(order.createdAt)} · ${order.paymentMethod}',
+                                          style: AppTheme.meta,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Column(
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    children: [
+                                      Text(CurrencyFormatter.formatBigInt(order.totalAmount), style: AppTheme.row),
+                                      const SizedBox(height: 4),
+                                      StatusPill(
+                                        label: order.isSynced ? 'Synced' : 'Queued',
+                                        tone: order.isSynced ? PillTone.success : PillTone.warn,
+                                      ),
+                                    ],
                                   ),
                                 ],
                               ),
-                            ],
-                          ),
+                            );
+                          },
                         );
-                      },
-                    ),
+
+                  if (isSolo) {
+                    return listContent;
+                  }
+                  return RefreshIndicator(
+                    onRefresh: _refreshData,
+                    child: listContent,
+                  );
+                },
+              ),
             ),
           ],
         );

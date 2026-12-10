@@ -29,4 +29,6 @@ export const config = {
   firebaseAuthMode: process.env.FIREBASE_AUTH_MODE || (process.env.NODE_ENV === 'test' ? 'mock' : 'auto'),
   supabaseUrl: process.env.SUPABASE_URL || '',
   supabaseServiceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY || '',
+  reviewerDemoEmail: (process.env.REVIEWER_DEMO_EMAIL || '').trim().toLowerCase(),
+  reviewerDemoStoreId: (process.env.REVIEWER_DEMO_STORE_ID || '').trim(),
 };

@@ -69,6 +69,23 @@ class _PairDeviceScreenState extends ConsumerState<PairDeviceScreen> {
       return;
     }
 
+    await _executePairing(
+      endpoint: ApiConstants.devicesPair,
+      payloadBuilder: (_) => {'code': code},
+    );
+  }
+
+  Future<void> _submitDemoPair() async {
+    await _executePairing(
+      endpoint: ApiConstants.devicesPairDemo,
+      payloadBuilder: (fingerprint) => {'device_fingerprint': fingerprint},
+    );
+  }
+
+  Future<void> _executePairing({
+    required String endpoint,
+    required Map<String, dynamic> Function(String fingerprint) payloadBuilder,
+  }) async {
     setState(() {
       _loading = true;
       _error = null;
@@ -99,10 +116,10 @@ class _PairDeviceScreenState extends ConsumerState<PairDeviceScreen> {
       }
 
       final pairRes = await dio.post(
-        '$serverUrl${ApiConstants.devicesPair}',
+        '$serverUrl$endpoint',
         options: Options(headers: pairHeaders),
         data: {
-          'code': code,
+          ...payloadBuilder(fingerprint),
           'device_name': deviceName,
         },
       );
@@ -215,6 +232,10 @@ class _PairDeviceScreenState extends ConsumerState<PairDeviceScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final reviewerEmail = ApiConstants.reviewerDemoEmail.trim().toLowerCase();
+    final currentEmail = FirebaseAuth.instance.currentUser?.email?.trim().toLowerCase();
+    final isReviewerDemo = reviewerEmail.isNotEmpty && currentEmail == reviewerEmail;
+
     return AuthScaffold(
       title: 'Pasangkan Perangkat POS',
       subtitle: 'Minta kode 6-digit atau QR Pairing dari Owner/Manager di Web CMS.',
@@ -243,6 +264,20 @@ class _PairDeviceScreenState extends ConsumerState<PairDeviceScreen> {
           loading: _loading,
           onPressed: _submitPair,
         ),
+        if (isReviewerDemo) ...[
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: _loading ? null : _submitDemoPair,
+            icon: const Icon(Icons.storefront_outlined),
+            label: const Text('Masuk Akun Demo Reviewer'),
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size.fromHeight(48),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+              ),
+            ),
+          ),
+        ],
         const SizedBox(height: 12),
         OutlinedButton.icon(
           onPressed: _loading ? null : _openQrScanner,

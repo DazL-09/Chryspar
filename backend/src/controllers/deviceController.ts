@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import crypto from 'crypto';
 import { pool } from '../config/db';
+import { config } from '../config/env';
 import { resolveStoreForCompany } from '../services/storeService';
 import { getFirebaseAuthService, VerifiedFirebaseToken } from '../services/firebaseAuthService';
 
@@ -252,30 +253,7 @@ export async function pairDevice(req: Request, res: Response): Promise<void> {
     }
 
     const info = storeRes.rows[0];
-    const responseData: Record<string, any> = {
-      device_token: deviceToken,
-      device,
-      company: {
-        id: info.company_id,
-        name: info.company_name,
-      },
-      store: {
-        id: info.id,
-        name: info.name,
-        address: info.address,
-        phone: info.phone,
-      },
-    };
-
-    if (enrolledUser) {
-      responseData.needs_pin_setup = !enrolledUser.pin_hash;
-      responseData.current_user = {
-        id: enrolledUser.id,
-        name: enrolledUser.name,
-        role: enrolledUser.role,
-        pin_set: Boolean(enrolledUser.pin_hash),
-      };
-    }
+    const responseData = buildPairResponseData(deviceToken, device, info, enrolledUser);
 
     res.status(200).json({
       success: true,
@@ -288,6 +266,133 @@ export async function pairDevice(req: Request, res: Response): Promise<void> {
     res.status(500).json({ success: false, message: 'Gagal memasangkan perangkat.' });
   } finally {
     client.release();
+  }
+}
+
+function buildPairResponseData(
+  deviceToken: string,
+  device: any,
+  info: { id: string; name: string; address: string | null; phone: string | null; company_id: string; company_name: string },
+  enrolledUser: { id: string; name: string; role: 'OWNER' | 'MANAGER' | 'CASHIER'; pin_hash: string | null } | null
+): Record<string, any> {
+  const responseData: Record<string, any> = {
+    device_token: deviceToken,
+    device,
+    company: {
+      id: info.company_id,
+      name: info.company_name,
+    },
+    store: {
+      id: info.id,
+      name: info.name,
+      address: info.address,
+      phone: info.phone,
+    },
+  };
+
+  if (enrolledUser) {
+    responseData.needs_pin_setup = !enrolledUser.pin_hash;
+    responseData.current_user = {
+      id: enrolledUser.id,
+      name: enrolledUser.name,
+      role: enrolledUser.role,
+      pin_set: Boolean(enrolledUser.pin_hash),
+    };
+  }
+
+  return responseData;
+}
+
+export async function pairDemoDevice(req: Request, res: Response): Promise<void> {
+  if (!config.reviewerDemoEmail || !config.reviewerDemoStoreId) {
+    res.status(403).json({ success: false, message: 'Demo pairing tidak aktif.' });
+    return;
+  }
+
+  try {
+    let userEmail = typeof req.user?.email === 'string' ? req.user.email.trim().toLowerCase() : '';
+    const registeredBy = UUID_REGEX.test(req.user?.userId || '') ? req.user!.userId : null;
+
+    if (!userEmail && (registeredBy || req.user?.firebaseUid)) {
+      const userLookup = await pool.query(
+        `SELECT email
+         FROM users
+         WHERE ($1::uuid IS NOT NULL AND id = $1)
+            OR ($2::text IS NOT NULL AND firebase_uid = $2)
+         LIMIT 1`,
+        [registeredBy, req.user?.firebaseUid || null]
+      );
+      userEmail = typeof userLookup.rows[0]?.email === 'string' ? userLookup.rows[0].email.trim().toLowerCase() : '';
+    }
+
+    if (!userEmail || userEmail !== config.reviewerDemoEmail) {
+      res.status(403).json({ success: false, message: 'Akses demo pairing ditolak.' });
+      return;
+    }
+
+    const headerFp = req.headers['x-device-fingerprint'];
+    const rawFp = (typeof headerFp === 'string' ? headerFp : undefined) || req.body?.device_fingerprint;
+    const deviceFingerprint = typeof rawFp === 'string' ? rawFp.trim() : '';
+    const deviceName = typeof req.body?.device_name === 'string' ? req.body.device_name.trim() || 'POS Terminal' : 'POS Terminal';
+
+    if (!deviceFingerprint) {
+      res.status(400).json({ success: false, message: 'Header X-Device-Fingerprint wajib diisi' });
+      return;
+    }
+
+    const storeRes = await pool.query(
+      `SELECT s.id, s.name, s.address, s.phone, c.id AS company_id, c.name AS company_name
+       FROM stores s
+       JOIN companies c ON c.id = s.company_id
+       WHERE s.id = $1`,
+      [config.reviewerDemoStoreId]
+    );
+
+    if (storeRes.rows.length === 0) {
+      res.status(404).json({ success: false, message: 'Store demo tidak ditemukan.' });
+      return;
+    }
+
+    const info = storeRes.rows[0];
+    const deviceToken = `chrdev_${crypto.randomBytes(32).toString('hex')}`;
+    const tokenHash = hashDeviceToken(deviceToken);
+
+    const upsertRes = await pool.query(
+      `INSERT INTO devices (company_id, store_id, device_fingerprint, device_name, device_token_hash, registered_by, is_active, last_sync_at)
+       VALUES ($1, $2, $3, $4, $5, $6, true, NOW())
+       ON CONFLICT (company_id, device_fingerprint)
+       DO UPDATE SET
+         store_id = EXCLUDED.store_id,
+         device_name = COALESCE(EXCLUDED.device_name, devices.device_name),
+         device_token_hash = EXCLUDED.device_token_hash,
+         registered_by = COALESCE(EXCLUDED.registered_by, devices.registered_by),
+         is_active = true,
+         last_sync_at = NOW(),
+         updated_at = NOW()
+       RETURNING id, company_id, store_id, device_fingerprint, device_name, is_active, last_sync_at, created_at, updated_at`,
+      [info.company_id, info.id, deviceFingerprint, deviceName, tokenHash, registeredBy]
+    );
+
+    const device = upsertRes.rows[0];
+    const userRes = await pool.query(
+      `SELECT id, name, role, pin_hash
+       FROM users
+       WHERE company_id = $1
+         AND (($2::uuid IS NOT NULL AND id = $2) OR ($3::text IS NOT NULL AND firebase_uid = $3) OR LOWER(email) = $4)
+       LIMIT 1`,
+      [info.company_id, registeredBy, req.user?.firebaseUid || null, userEmail]
+    );
+    const enrolledUser = userRes.rows[0] || null;
+    const responseData = buildPairResponseData(deviceToken, device, info, enrolledUser);
+
+    res.status(200).json({
+      success: true,
+      message: 'Perangkat POS berhasil dipasangkan ke toko.',
+      data: responseData,
+    });
+  } catch (error: any) {
+    console.error('[DeviceController.pairDemoDevice] Error:', error);
+    res.status(500).json({ success: false, message: 'Gagal memasangkan perangkat.' });
   }
 }
 

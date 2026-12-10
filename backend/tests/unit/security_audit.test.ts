@@ -437,6 +437,66 @@ test('Empty Shift Void: voidShift controller validates UUID id and non-empty rea
   assert.equal(emptyReasonRes.body?.success, false);
 });
 
+test('Issue #73: pairDemoDevice fails closed when reviewer demo env vars are unset and rejects non-reviewer users', async () => {
+  const { config } = await import('../../src/config/env.ts');
+  const { pairDemoDevice } = await import('../../src/controllers/deviceController.ts');
+  const deviceRoutesModule = await import('../../src/routes/deviceRoutes.ts');
+
+  const prevEmail = config.reviewerDemoEmail;
+  const prevStoreId = config.reviewerDemoStoreId;
+
+  try {
+    config.reviewerDemoEmail = '';
+    config.reviewerDemoStoreId = '';
+    const unsetReq = {
+      headers: { 'x-device-fingerprint': 'fp-demo' },
+      user: {
+        userId: '11111111-1111-1111-1111-111111111111',
+        firebaseUid: 'fb-reviewer',
+        companyId: 'comp-1',
+        role: 'CASHIER',
+        email: 'reviewer@chryspar.app',
+        name: 'Reviewer',
+        mfaVerified: false,
+      },
+      body: { device_fingerprint: 'fp-demo', device_name: 'POS Demo' },
+    } as unknown as Request;
+    const unsetRes = mockRes();
+    await pairDemoDevice(unsetReq, unsetRes);
+    assert.equal(unsetRes.statusCode, 403);
+    assert.equal(unsetRes.body?.success, false);
+
+    config.reviewerDemoEmail = 'reviewer@chryspar.app';
+    config.reviewerDemoStoreId = '22222222-2222-2222-2222-222222222222';
+    const nonReviewerReq = {
+      headers: { 'x-device-fingerprint': 'fp-demo' },
+      user: {
+        userId: '11111111-1111-1111-1111-111111111111',
+        firebaseUid: 'fb-other',
+        companyId: 'comp-1',
+        role: 'CASHIER',
+        email: 'other@example.com',
+        name: 'Other User',
+        mfaVerified: false,
+      },
+      body: { device_fingerprint: 'fp-demo', device_name: 'POS Demo' },
+    } as unknown as Request;
+    const nonReviewerRes = mockRes();
+    await pairDemoDevice(nonReviewerReq, nonReviewerRes);
+    assert.equal(nonReviewerRes.statusCode, 403);
+    assert.equal(nonReviewerRes.body?.success, false);
+
+    const router = deviceRoutesModule.default as any;
+    const pairDemoLayer = router.stack.find((l: any) => l.route?.path === '/pair-demo' && l.route?.methods?.post);
+    assert.ok(pairDemoLayer, 'POST /pair-demo route must exist on deviceRoutes');
+    const handlers = pairDemoLayer.route.stack.map((s: any) => s.handle?.name);
+    assert.ok(handlers.includes('authenticateToken'), `Expected authenticateToken on POST /pair-demo, got ${handlers.join(', ')}`);
+  } finally {
+    config.reviewerDemoEmail = prevEmail;
+    config.reviewerDemoStoreId = prevStoreId;
+  }
+});
+
 
 
 

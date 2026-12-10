@@ -12,6 +12,11 @@ class ApiConstants {
   static const String storeSyncProfile = '$apiPrefix/auth/store-sync-profile';
   static const String devicesBind = '$apiPrefix/devices/bind';
   static const String devicesPair = '$apiPrefix/devices/pair';
+  static const String devicesPairDemo = '$apiPrefix/devices/pair-demo';
+  static const String reviewerDemoEmail = String.fromEnvironment(
+    'REVIEWER_DEMO_EMAIL',
+    defaultValue: 'reviewer@chryspar.app',
+  );
   static String storeStaff(String storeId) => '$apiPrefix/stores/$storeId/staff';
   static const String setMyPin = '$apiPrefix/users/me/pin';
   static String userById(String userId) => '$apiPrefix/users/$userId';

@@ -1,6 +1,9 @@
 import 'package:chryspar_mobile/core/theme/app_theme.dart';
 import 'package:chryspar_mobile/data/local/database.dart';
 import 'package:chryspar_mobile/presentation/providers/app_providers.dart';
+import 'package:chryspar_mobile/presentation/screens/history_screen.dart';
+import 'package:chryspar_mobile/presentation/screens/home_dashboard_screen.dart';
+import 'package:chryspar_mobile/presentation/screens/pos_catalog_screen.dart';
 import 'package:chryspar_mobile/presentation/screens/pos_shell.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
@@ -45,6 +48,41 @@ void main() {
 
     // Unmount and flush drift's zero-duration stream-close timers, otherwise
     // the test binding reports a pending Timer after disposal.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(milliseconds: 10));
+    await db.close();
+  });
+
+  testWidgets('Team Mode renders RefreshIndicator on Home, History, and Catalog screens', (tester) async {
+    final db = AppDatabase(NativeDatabase.memory());
+
+    for (final screen in const <Widget>[
+      HomeDashboardScreen(),
+      HistoryScreen(),
+      PosCatalogScreen(),
+    ]) {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            databaseProvider.overrideWithValue(db),
+            initialAppModeProvider.overrideWithValue('team'),
+            initialStoreInfoProvider.overrideWithValue({
+              'id': 'store-1',
+              'name': 'Outlet Utama',
+              'company_name': 'Chryspar',
+            }),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: Scaffold(body: screen),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.byType(RefreshIndicator), findsOneWidget);
+    }
+
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(milliseconds: 10));
     await db.close();
