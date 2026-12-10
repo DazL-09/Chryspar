@@ -56,65 +56,26 @@ export async function runAuthFirebaseMfaTests(): Promise<void> {
   }
   console.log('[T-AUTH-03] POST /api/v1/auth/onboard atomic creation + Custom Claims: PASSED');
 
-  const beforeMfaCreate = await request('/api/v1/categories', {
+  const afterOnboardCreate = await request('/api/v1/categories', {
     method: 'POST',
     token: preOnboardToken,
-    body: { name: 'Blocked Before MFA' },
+    body: { name: 'Allowed After Onboard' },
   });
-  if (beforeMfaCreate.status !== 403 || beforeMfaCreate.data?.code !== 'MFA_REQUIRED') {
+  if (afterOnboardCreate.status !== 201) {
     throw new Error(
-      `[T-AUTH-04a] Expected 403 MFA_REQUIRED before MFA verify, got ${beforeMfaCreate.status} ${JSON.stringify(beforeMfaCreate.data)}`
+      `[T-AUTH-04a] Expected 201 after onboard without MFA, got ${afterOnboardCreate.status} ${JSON.stringify(afterOnboardCreate.data)}`
     );
   }
 
   for (const mgmtGetPath of ['/api/v1/products', '/api/v1/inventory/stock', '/api/v1/orders', '/api/v1/stores']) {
     const mgmtRes = await request(mgmtGetPath, { token: preOnboardToken });
-    if (mgmtRes.status !== 403 || mgmtRes.data?.code !== 'MFA_REQUIRED') {
+    if (mgmtRes.status !== 200) {
       throw new Error(
-        `[T-AUTH-04a] Expected 403 MFA_REQUIRED on GET ${mgmtGetPath} before MFA verify, got ${mgmtRes.status} ${JSON.stringify(mgmtRes.data)}`
+        `[T-AUTH-04b] Expected 200 on GET ${mgmtGetPath} without MFA, got ${mgmtRes.status} ${JSON.stringify(mgmtRes.data)}`
       );
     }
   }
-
-  const mfaSetupRes = await request('/api/v1/auth/mfa/setup', {
-    method: 'POST',
-    token: preOnboardToken,
-  });
-  if (mfaSetupRes.status !== 200 || !mfaSetupRes.data?.data?.secret || !mfaSetupRes.data?.data?.otpauth_url) {
-    throw new Error(`[T-AUTH-04b] MFA setup failed: ${mfaSetupRes.status} ${JSON.stringify(mfaSetupRes.data)}`);
-  }
-
-  const totpCode = generateTotpCode(mfaSetupRes.data.data.secret);
-
-  const badVerify = await request('/api/v1/auth/mfa/verify', {
-    method: 'POST',
-    token: preOnboardToken,
-    body: { code: '000000' },
-  });
-  if (badVerify.status !== 401 && badVerify.status !== 400) {
-    throw new Error(`[T-AUTH-04c] Expected 401/400 for invalid TOTP code, got ${badVerify.status}`);
-  }
-
-  const mfaVerifyRes = await request('/api/v1/auth/mfa/verify', {
-    method: 'POST',
-    token: preOnboardToken,
-    body: { code: totpCode },
-  });
-  if (mfaVerifyRes.status !== 200 || !mfaVerifyRes.data?.data?.mfa_enabled) {
-    throw new Error(`[T-AUTH-04d] MFA verify failed: ${mfaVerifyRes.status} ${JSON.stringify(mfaVerifyRes.data)}`);
-  }
-
-  const afterMfaCreate = await request('/api/v1/categories', {
-    method: 'POST',
-    token: preOnboardToken,
-    body: { name: 'Allowed After MFA' },
-  });
-  if (afterMfaCreate.status !== 201) {
-    throw new Error(
-      `[T-AUTH-04e] Expected 201 after MFA verify, got ${afterMfaCreate.status} ${JSON.stringify(afterMfaCreate.data)}`
-    );
-  }
-  console.log('[T-AUTH-04] TOTP MFA setup, verification & 403->201 gate: PASSED');
+  console.log('[T-AUTH-04] Owner CMS access immediately after onboard (MFA-free): PASSED');
 
   const logoutRes = await request('/api/v1/auth/logout', {
     method: 'POST',

@@ -97,22 +97,6 @@ export async function onboardTestOwner(options: {
     throw new Error('Owner onboard failed: ' + JSON.stringify(onboardRes.data));
   }
 
-  if (options.completeMfa !== false) {
-    const setup = await request('/api/v1/auth/mfa/setup', { method: 'POST', token });
-    if (!setup.data?.success) {
-      throw new Error('MFA setup failed: ' + JSON.stringify(setup.data));
-    }
-    const code = generateTotpCode(setup.data.data.secret);
-    const verify = await request('/api/v1/auth/mfa/verify', {
-      method: 'POST',
-      token,
-      body: { code },
-    });
-    if (!verify.data?.success) {
-      throw new Error('MFA verify failed: ' + JSON.stringify(verify.data));
-    }
-  }
-
   return {
     token,
     user: onboardRes.data.data.user,

@@ -15,7 +15,6 @@ import 'package:chryspar_mobile/presentation/screens/setup_mode_screen.dart';
 import 'package:chryspar_mobile/presentation/screens/setup_pin_screen.dart';
 import 'package:chryspar_mobile/presentation/screens/sign_in_screen.dart';
 import 'package:chryspar_mobile/presentation/screens/sign_up_screen.dart';
-import 'package:chryspar_mobile/presentation/screens/team_mode_entry_screen.dart';
 
 Widget _app(Widget home, {Map<String, dynamic>? storeInfo, String? mode}) {
   return ProviderScope(
@@ -136,13 +135,9 @@ void main() {
     expect(find.text('Konfirmasi PIN tidak cocok. Ulangi konfirmasi PIN.'), findsOneWidget);
   });
 
-  testWidgets('[T-AUTH-UI-10] SetupModeScreen Team option opens TeamModeEntryScreen and PairDeviceScreen', (tester) async {
+  testWidgets('[T-AUTH-UI-10] SetupModeScreen Team option opens PairDeviceScreen directly', (tester) async {
     await tester.pumpWidget(_app(const SetupModeScreen()));
     await tester.tap(find.text('Gabung ke Dashboard Pusat'));
-    await tester.pumpAndSettle();
-
-    expect(find.byType(TeamModeEntryScreen), findsOneWidget);
-    await tester.tap(find.widgetWithText(ElevatedButton, 'Lanjut'));
     await tester.pumpAndSettle();
 
     expect(find.byType(PairDeviceScreen), findsOneWidget);

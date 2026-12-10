@@ -4,7 +4,6 @@ import { recordAuditLog } from '../services/auditService';
 import { getFirebaseAuthService } from '../services/firebaseAuthService';
 import { HttpError } from '../utils/httpError';
 import { verifyPinHash } from '../utils/pinHash';
-import { buildOtpAuthUrl, generateTotpSecret, verifyTotpCode } from '../services/totpService';
 
 export async function onboardOwner(req: Request, res: Response): Promise<void> {
   if (!req.firebaseIdentity) {
@@ -109,98 +108,6 @@ export async function onboardOwner(req: Request, res: Response): Promise<void> {
     }
     console.error('[AuthController.onboardOwner] Error:', error);
     res.status(500).json({ success: false, message: 'Gagal melakukan onboarding bisnis' });
-  }
-}
-
-export async function setupTotpMfa(req: Request, res: Response): Promise<void> {
-  if (!req.user) {
-    res.status(401).json({ success: false, message: 'Kredensial tidak valid atau sesi kedaluwarsa' });
-    return;
-  }
-
-  try {
-    const secret = generateTotpSecret();
-    const result = await pool.query(
-      `UPDATE users SET totp_secret = $1, updated_at = NOW()
-       WHERE id = $2 AND company_id = $3
-       RETURNING email, name`,
-      [secret, req.user.userId, req.user.companyId]
-    );
-
-    if (result.rows.length === 0) {
-      res.status(404).json({ success: false, message: 'User tidak ditemukan' });
-      return;
-    }
-
-    const accountLabel = result.rows[0].email || result.rows[0].name || req.user.userId;
-    const otpauthUrl = buildOtpAuthUrl(accountLabel, secret);
-
-    res.json({
-      success: true,
-      data: {
-        secret,
-        otpauth_url: otpauthUrl,
-      },
-    });
-  } catch (error) {
-    console.error('[AuthController.setupTotpMfa] Error:', error);
-    res.status(500).json({ success: false, message: 'Gagal menyiapkan TOTP MFA' });
-  }
-}
-
-export async function verifyTotpMfa(req: Request, res: Response): Promise<void> {
-  if (!req.user) {
-    res.status(401).json({ success: false, message: 'Kredensial tidak valid atau sesi kedaluwarsa' });
-    return;
-  }
-
-  const { code } = req.body;
-  if (!code || typeof code !== 'string') {
-    res.status(400).json({ success: false, message: 'Kode TOTP 6 digit wajib diisi' });
-    return;
-  }
-
-  try {
-    const userRes = await pool.query(
-      'SELECT id, totp_secret FROM users WHERE id = $1 AND company_id = $2',
-      [req.user.userId, req.user.companyId]
-    );
-
-    if (userRes.rows.length === 0 || !userRes.rows[0].totp_secret) {
-      res.status(400).json({ success: false, message: 'TOTP MFA belum disiapkan' });
-      return;
-    }
-
-    const isValid = verifyTotpCode(userRes.rows[0].totp_secret, code);
-    if (!isValid) {
-      res.status(401).json({ success: false, message: 'Kode TOTP tidak valid' });
-      return;
-    }
-
-    await pool.query(
-      'UPDATE users SET mfa_enabled = true, mfa_verified_at = NOW(), updated_at = NOW() WHERE id = $1 AND company_id = $2',
-      [req.user.userId, req.user.companyId]
-    );
-
-    await getFirebaseAuthService().setCustomUserClaims(req.user.firebaseUid, {
-      companyId: req.user.companyId,
-      storeId: req.user.storeId ?? null,
-      role: req.user.role,
-      userId: req.user.userId,
-      mfaVerified: true,
-    });
-
-    res.json({
-      success: true,
-      message: 'Verifikasi TOTP MFA berhasil.',
-      data: {
-        mfa_enabled: true,
-        mfa_verified: true,
-      },
-    });
-  } catch (error) {
-    console.error('[AuthController.verifyTotpMfa] Error:', error);
-    res.status(500).json({ success: false, message: 'Gagal memverifikasi TOTP MFA' });
   }
 }
 

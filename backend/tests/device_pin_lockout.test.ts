@@ -27,10 +27,9 @@ export async function runDevicePinLockoutTests(
     method: 'POST',
     token: unverifiedOwner.token,
     headers: { 'X-Device-Fingerprint': deviceFingerprint },
-    body: { device_name: 'Blocked Device', store_id: unverifiedOwner.store.id },
+    body: { device_name: 'Owner Device', store_id: unverifiedOwner.store.id },
   });
-  assert.strictEqual(unverifiedBind.status, 403, 'Expected 403 MFA_REQUIRED for unverified owner');
-  assert.strictEqual(unverifiedBind.data?.code, 'MFA_REQUIRED');
+  assert.strictEqual(unverifiedBind.status, 200, 'Expected 200 for onboarded owner without MFA');
 
   const crossTenantBind = await request('/api/v1/devices/bind', {
     method: 'POST',
@@ -228,7 +227,7 @@ export async function runDevicePinLockoutTests(
     token: unverifiedOwner.token,
     body: { store_id: unverifiedOwner.store.id },
   });
-  assert.strictEqual(unverifiedPairingRes.status, 403, `Expected 403 MFA_REQUIRED for unverified pairing-codes, got ${unverifiedPairingRes.status}`);
+  assert.strictEqual(unverifiedPairingRes.status, 201, `Expected 201 for owner pairing-codes without MFA, got ${unverifiedPairingRes.status}`);
 
   const pairingCodeRes = await request('/api/v1/devices/pairing-codes', {
     method: 'POST',

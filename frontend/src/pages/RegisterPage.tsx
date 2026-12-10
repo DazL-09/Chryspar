@@ -36,10 +36,8 @@ export const RegisterPage: React.FC = () => {
 
     setLoading(true);
     try {
-      const result = await registerOwnerWithEmail(formData);
-      if (!result.mfaRequired) {
-        navigate('/');
-      }
+      await registerOwnerWithEmail(formData);
+      navigate('/');
     } catch (err: any) {
       console.error('Registration error:', err);
       const msg = err.response?.data?.message || err.message || 'Registrasi gagal. Silakan coba kembali.';
@@ -58,9 +56,7 @@ export const RegisterPage: React.FC = () => {
         navigate('/login');
         return;
       }
-      if (!result.mfaRequired) {
-        navigate('/');
-      }
+      navigate('/');
     } catch (err: any) {
       console.error('Google Sign-Up error:', err);
       setError(err.response?.data?.message || err.message || 'Gagal mendaftar dengan Google.');

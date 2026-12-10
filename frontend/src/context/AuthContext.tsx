@@ -30,11 +30,6 @@ export interface Store {
   name: string;
 }
 
-export interface MfaSetupData {
-  secret: string;
-  otpauth_url: string;
-}
-
 interface AuthContextType {
   user: User | null;
   company: Company | null;
@@ -45,22 +40,19 @@ interface AuthContextType {
   isAuthenticated: boolean;
   isLoading: boolean;
   needsOnboarding: boolean;
-  mfaRequired: boolean;
   login: (token: string, user: User, company: Company, store: Store, refreshToken?: string) => void;
-  loginWithEmail: (email: string, password: string) => Promise<{ mfaRequired: boolean; needsOnboarding: boolean }>;
-  loginWithGoogle: () => Promise<{ mfaRequired: boolean; needsOnboarding: boolean }>;
+  loginWithEmail: (email: string, password: string) => Promise<{ needsOnboarding: boolean }>;
+  loginWithGoogle: () => Promise<{ needsOnboarding: boolean }>;
   registerOwnerWithEmail: (input: {
     company_name: string;
     store_name?: string;
     name: string;
     email: string;
     password: string;
-  }) => Promise<{ mfaRequired: boolean }>;
+  }) => Promise<void>;
   completeOnboarding: (input: { company_name: string; store_name?: string; name?: string }) => Promise<void>;
-  setupTotpMfa: () => Promise<MfaSetupData>;
-  verifyTotpMfa: (code: string) => Promise<void>;
   logout: () => Promise<void>;
-  refreshProfile: () => Promise<{ mfaRequired: boolean; needsOnboarding: boolean }>;
+  refreshProfile: () => Promise<{ needsOnboarding: boolean }>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -76,7 +68,7 @@ function clearLocalSession() {
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const activeCompanyIdRef = useRef<string | null>(null);
-  const refreshProfilePromiseRef = useRef<Promise<{ mfaRequired: boolean; needsOnboarding: boolean }> | null>(null);
+  const refreshProfilePromiseRef = useRef<Promise<{ needsOnboarding: boolean }> | null>(null);
   const authActionInFlightRef = useRef<boolean>(false);
   const [user, setUser] = useState<User | null>(null);
   const [company, setCompany] = useState<Company | null>(null);
@@ -85,18 +77,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [needsOnboarding, setNeedsOnboarding] = useState<boolean>(false);
-  const [mfaRequired, setMfaRequired] = useState<boolean>(false);
 
-  const refreshProfile = async (): Promise<{ mfaRequired: boolean; needsOnboarding: boolean }> => {
+  const refreshProfile = async (): Promise<{ needsOnboarding: boolean }> => {
     if (refreshProfilePromiseRef.current) {
       return refreshProfilePromiseRef.current;
     }
 
-    const run = async (): Promise<{ mfaRequired: boolean; needsOnboarding: boolean }> => {
+    const run = async (): Promise<{ needsOnboarding: boolean }> => {
       if (!auth.currentUser) {
         setToken(null);
         setIsLoading(false);
-        return { mfaRequired: false, needsOnboarding: false };
+        return { needsOnboarding: false };
       }
 
       try {
@@ -106,7 +97,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const response = await api.get('/auth/me');
         if (response.data.success) {
           const { user: u, company: c, stores, storeId } = response.data.data;
-          const requiresMfa = false;
           if (activeCompanyIdRef.current && c?.id && activeCompanyIdRef.current !== c.id) {
             queryClient.clear();
           }
@@ -125,15 +115,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             localStorage.setItem(ACTIVE_STORE_STORAGE_KEY, currentStore.id);
           }
           setNeedsOnboarding(false);
-          setMfaRequired(requiresMfa);
-          return { mfaRequired: requiresMfa, needsOnboarding: false };
+          return { needsOnboarding: false };
         }
       } catch (err: any) {
         const code = err?.response?.data?.code;
         if (err?.response?.status === 403 && code === 'ONBOARDING_REQUIRED') {
           setNeedsOnboarding(true);
-          setMfaRequired(false);
-          return { mfaRequired: false, needsOnboarding: true };
+          return { needsOnboarding: true };
         }
         console.error('Failed to verify token:', err);
         clearLocalSession();
@@ -144,11 +132,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setStore(null);
         setStores([]);
         setNeedsOnboarding(false);
-        setMfaRequired(false);
       } finally {
         setIsLoading(false);
       }
-      return { mfaRequired: false, needsOnboarding: false };
+      return { needsOnboarding: false };
     };
 
     const promise = run().finally(() => {
@@ -214,7 +201,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const loginWithEmail = async (
     email: string,
     password: string
-  ): Promise<{ mfaRequired: boolean; needsOnboarding: boolean }> => {
+  ): Promise<{ needsOnboarding: boolean }> => {
     if (!isFirebaseConfigured) {
       throw new Error('Firebase authentication is not configured.');
     }
@@ -229,7 +216,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const loginWithGoogle = async (): Promise<{ mfaRequired: boolean; needsOnboarding: boolean }> => {
+  const loginWithGoogle = async (): Promise<{ needsOnboarding: boolean }> => {
     if (!isFirebaseConfigured) {
       throw new Error('Firebase authentication is not configured.');
     }
@@ -250,7 +237,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     name: string;
     email: string;
     password: string;
-  }): Promise<{ mfaRequired: boolean }> => {
+  }): Promise<void> => {
     if (!isFirebaseConfigured) {
       throw new Error('Firebase authentication is not configured.');
     }
@@ -265,7 +252,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         store_name: input.store_name,
         name: input.name,
       });
-      return { mfaRequired: false };
     } finally {
       authActionInFlightRef.current = false;
     }
@@ -284,31 +270,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     await refreshProfile();
   };
 
-  const setupTotpMfa = async (): Promise<MfaSetupData> => {
-    const res = await api.post('/auth/mfa/setup');
-    return res.data.data;
-  };
-
-  const verifyTotpMfa = async (code: string): Promise<void> => {
-    await api.post('/auth/mfa/verify', { code });
-    if (auth.currentUser) {
-      const freshToken = await auth.currentUser.getIdToken(true);
-      setToken(freshToken);
-    }
-    setMfaRequired(false);
-    await refreshProfile();
-  };
-
   const logout = async () => {
     try {
       await api.post('/auth/logout');
     } catch {
-      // Proceed with local & Firebase signOut regardless
     }
     try {
       await signOut(auth);
     } catch {
-      // Ignore if not signed into Firebase
     }
     clearLocalSession();
     activeCompanyIdRef.current = null;
@@ -318,7 +287,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setStore(null);
     setStores([]);
     setNeedsOnboarding(false);
-    setMfaRequired(false);
     window.location.href = '/login';
   };
 
@@ -331,17 +299,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         stores,
         selectStore,
         token,
-        isAuthenticated: !!token && !!user && !mfaRequired && !needsOnboarding,
+        isAuthenticated: !!token && !!user && !needsOnboarding,
         isLoading,
         needsOnboarding,
-        mfaRequired,
         login,
         loginWithEmail,
         loginWithGoogle,
         registerOwnerWithEmail,
         completeOnboarding,
-        setupTotpMfa,
-        verifyTotpMfa,
         logout,
         refreshProfile,
       }}

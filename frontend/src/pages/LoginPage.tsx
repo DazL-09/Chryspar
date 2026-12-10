@@ -55,7 +55,7 @@ export const LoginPage: React.FC = () => {
 
     try {
       const result = await loginWithEmail(email, password);
-      if (!result.mfaRequired && !result.needsOnboarding) {
+      if (!result.needsOnboarding) {
         navigate('/');
       }
     } catch (err: any) {
@@ -72,7 +72,7 @@ export const LoginPage: React.FC = () => {
     setLoading(true);
     try {
       const result = await loginWithGoogle();
-      if (!result.mfaRequired && !result.needsOnboarding) {
+      if (!result.needsOnboarding) {
         navigate('/');
       }
     } catch (err: any) {
