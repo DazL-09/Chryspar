@@ -32,8 +32,9 @@ import {
 } from 'lucide-react';
 import {
   ResponsiveContainer,
-  AreaChart,
-  Area,
+  ComposedChart,
+  Bar,
+  Line,
   XAxis,
   YAxis,
   Tooltip,
@@ -454,24 +455,10 @@ export const ReportsPage: React.FC = () => {
         ) : (
           <div className="h-72">
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart
+              <ComposedChart
                 data={chartData}
                 margin={{ top: 8, right: 16, left: 0, bottom: 0 }}
               >
-                <defs>
-                  <linearGradient id="reportSalesGradient" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#15803D" stopOpacity={0.2} />
-                    <stop offset="95%" stopColor="#15803D" stopOpacity={0} />
-                  </linearGradient>
-                  <linearGradient id="reportCogsGradient" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#D97706" stopOpacity={0.18} />
-                    <stop offset="95%" stopColor="#D97706" stopOpacity={0} />
-                  </linearGradient>
-                  <linearGradient id="reportProfitGradient" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#2563EB" stopOpacity={0.2} />
-                    <stop offset="95%" stopColor="#2563EB" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E5E7EB" />
                 <XAxis dataKey="date" tick={{ fontSize: 12, fill: '#71717A' }} axisLine={false} tickLine={false} />
                 <YAxis
@@ -498,37 +485,30 @@ export const ReportsPage: React.FC = () => {
                   }}
                 />
                 <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '8px' }} />
-                <Area
-                  type="monotone"
+                <Bar
                   dataKey="gross_sales"
                   name="Pendapatan (Omzet)"
-                  stroke="#15803D"
-                  strokeWidth={2.5}
-                  fill="url(#reportSalesGradient)"
-                  dot={{ r: 3.5, fill: '#15803D', strokeWidth: 0 }}
-                  activeDot={{ r: 5.5, fill: '#15803D' }}
+                  fill="#15803D"
+                  radius={[6, 6, 0, 0]}
+                  maxBarSize={32}
                 />
-                <Area
-                  type="monotone"
+                <Bar
                   dataKey="total_cogs"
                   name="Biaya Pokok (HPP)"
-                  stroke="#D97706"
-                  strokeWidth={2.5}
-                  fill="url(#reportCogsGradient)"
-                  dot={{ r: 3.5, fill: '#D97706', strokeWidth: 0 }}
-                  activeDot={{ r: 5.5, fill: '#D97706' }}
+                  fill="#D97706"
+                  radius={[6, 6, 0, 0]}
+                  maxBarSize={32}
                 />
-                <Area
+                <Line
                   type="monotone"
                   dataKey="gross_profit"
                   name="Laba Kotor"
                   stroke="#2563EB"
                   strokeWidth={2.5}
-                  fill="url(#reportProfitGradient)"
-                  dot={{ r: 3.5, fill: '#2563EB', strokeWidth: 0 }}
-                  activeDot={{ r: 5.5, fill: '#2563EB' }}
+                  dot={{ r: 4, fill: '#2563EB', strokeWidth: 0 }}
+                  activeDot={{ r: 6, fill: '#2563EB' }}
                 />
-              </AreaChart>
+              </ComposedChart>
             </ResponsiveContainer>
           </div>
         )}

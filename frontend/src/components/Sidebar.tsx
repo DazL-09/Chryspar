@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { PanelLeftClose, PanelLeftOpen, X } from 'lucide-react';
+import { PanelLeftClose, PanelLeftOpen, X, LogOut } from 'lucide-react';
 import api from '@/api/client';
 import { useAuth } from '@/context/AuthContext';
 import { SIDEBAR_NAV_GROUPS } from '../config/navigation';
@@ -10,13 +10,20 @@ import { cn } from '@/lib/utils';
 
 const SIDEBAR_COLLAPSED_KEY = 'chryspar_sidebar_collapsed';
 
+function getInitials(name?: string): string {
+  if (!name) return 'U';
+  const parts = name.trim().split(/\s+/);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
 interface SidebarProps {
   mobileOpen?: boolean;
   onCloseMobile?: () => void;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMobile }) => {
-  const { company, store } = useAuth();
+  const { user, company, store, logout } = useAuth();
   const [collapsed, setCollapsed] = useState<boolean>(() => {
     try {
       return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === 'true';
@@ -156,6 +163,41 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMob
           </div>
         ))}
       </nav>
+
+      <div
+        className={cn(
+          'border-t border-[#27272A] p-3 flex items-center gap-2.5 flex-shrink-0',
+          isCollapsed ? 'justify-center' : 'justify-between'
+        )}
+      >
+        {!isCollapsed && (
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-full bg-[#27272A] text-white text-xs font-bold flex items-center justify-center flex-shrink-0">
+              {getInitials(user?.name)}
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-white truncate">
+                {user?.name || 'Pengguna'}
+              </p>
+              <p className="text-[11px] text-[#A1A1AA] truncate uppercase">
+                {user?.role || 'USER'}
+              </p>
+            </div>
+          </div>
+        )}
+        <button
+          type="button"
+          onClick={() => {
+            if (isMobileDrawer) onCloseMobile?.();
+            logout();
+          }}
+          title="Keluar"
+          aria-label="Keluar"
+          className="p-2 rounded-lg text-[#A1A1AA] hover:text-white hover:bg-[#27272A] transition-colors flex-shrink-0"
+        >
+          <LogOut className="w-4 h-4" />
+        </button>
+      </div>
     </>
   );
 
@@ -167,7 +209,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMob
           collapsed ? 'w-16' : 'w-64'
         )}
       >
-        <div className="lg:sticky lg:top-0 lg:max-h-screen flex flex-col flex-1">
+        <div className="lg:sticky lg:top-0 lg:h-screen flex flex-col">
           {renderNavContent(collapsed, false)}
         </div>
       </aside>

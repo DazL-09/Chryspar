@@ -8,6 +8,7 @@ import {
   BarChart3,
   ShieldCheck,
   Users,
+  Store,
   LucideIcon,
 } from 'lucide-react';
 
@@ -31,18 +32,18 @@ export const SIDEBAR_NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
-    groupName: 'TRANSAKSI & OPERASIONAL',
+    groupName: 'OPERASIONAL KASIR',
     items: [
       { name: 'Daftar Pesanan', href: '/orders', icon: ShoppingBag },
       { name: 'Rekonsiliasi Shift', href: '/shifts', icon: Clock },
-      { name: 'Review Stok Minus', href: '/needs-review', icon: AlertTriangle },
     ],
   },
   {
-    groupName: 'KATALOG & PERSEDIAAN',
+    groupName: 'KATALOG & INVENTORI',
     items: [
-      { name: 'Master Produk', href: '/products', icon: Package },
+      { name: 'Produk', href: '/products', icon: Package },
       { name: 'Kategori', href: '/categories', icon: Tags },
+      { name: 'Review Stok Minus', href: '/needs-review', icon: AlertTriangle },
     ],
   },
   {
@@ -56,6 +57,7 @@ export const SIDEBAR_NAV_GROUPS: NavGroup[] = [
     groupName: 'PENGATURAN',
     items: [
       { name: 'Staf & Kasir', href: '/staff', icon: Users },
+      { name: 'Profil Toko & Struk', href: '/stores', icon: Store },
     ],
   },
 ];
