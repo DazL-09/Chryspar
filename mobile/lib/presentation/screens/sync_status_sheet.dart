@@ -74,6 +74,12 @@ class _SyncStatusSheetState extends ConsumerState<SyncStatusSheet> {
             final firstReason = result.rejected.first['reason']?.toString() ?? 'Ditolak server';
             _statusMessage =
                 'Sync selesai dengan ${result.rejected.length} ditolak (${result.accepted.length} diterima). Alasan: $firstReason';
+          } else if (pendingBefore.isNotEmpty &&
+              result.processed == 0 &&
+              result.accepted.isEmpty &&
+              result.duplicate.isEmpty) {
+            _statusMessage =
+                'Sync tidak memproses antrean (${pendingBefore.length} pending). Cek log di bawah.';
           } else {
             _statusMessage =
                 'Sinkronisasi berhasil! ${result.accepted.length} diterima, ${result.duplicate.length} duplikat.';

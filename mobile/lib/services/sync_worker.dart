@@ -18,7 +18,7 @@ class SyncWorker {
   final Random _random = Random();
 
   StreamSubscription<List<ConnectivityResult>>? _subscription;
-  bool _isFlushing = false;
+  Future<SyncResult>? _inFlightFlush;
 
   SyncWorker({
     required this.database,
@@ -74,12 +74,22 @@ class SyncWorker {
     return Duration(milliseconds: exponentialMs + jitterMs);
   }
 
-  Future<SyncResult> flushOutbox() async {
-    if (_isFlushing) {
-      return SyncResult(success: true, processed: 0);
+  Future<SyncResult> flushOutbox() {
+    final existing = _inFlightFlush;
+    if (existing != null) {
+      return existing;
     }
+    final future = _performFlush();
+    _inFlightFlush = future;
+    future.whenComplete(() {
+      if (identical(_inFlightFlush, future)) {
+        _inFlightFlush = null;
+      }
+    });
+    return future;
+  }
 
-    _isFlushing = true;
+  Future<SyncResult> _performFlush() async {
     try {
       await syncRepository.requeueOrphanedUnsyncedRecords();
       final pendingList = await database.getPendingOutbox();
@@ -128,8 +138,6 @@ class SyncWorker {
         success: false,
         errorMessage: 'Gagal sinkronisasi batch: $e',
       );
-    } finally {
-      _isFlushing = false;
     }
   }
 

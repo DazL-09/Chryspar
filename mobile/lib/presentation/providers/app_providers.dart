@@ -8,26 +8,20 @@ import '../../core/auth/firebase_auth_repository.dart';
 import '../../services/receipt_service.dart';
 import '../../services/sync_worker.dart';
 
-// Database Provider
 final databaseProvider = Provider<AppDatabase>((ref) {
   final db = AppDatabase();
   ref.onDispose(() => db.close());
   return db;
 });
 
-// Security Provider
 final pinSecurityProvider = Provider<PinSecurityService>((ref) {
   return PinSecurityService();
 });
 
-/// Store info read from secure storage in main(), before the first frame.
 final initialStoreInfoProvider = Provider<Map<String, dynamic>?>((ref) => null);
 
-/// Operating mode ('solo' | 'team') read from secure storage before the first frame.
 final initialAppModeProvider = Provider<String?>((ref) => null);
 
-/// Outlet/company identity of this terminal. It survives sign-out and restarts
-/// because it comes from persisted store info, never from the signed-in cashier.
 class TerminalIdentity {
   final String? storeId;
   final String? storeName;
@@ -51,7 +45,6 @@ class TerminalIdentity {
 
   bool get isTeam => isPaired && !isSolo;
 
-  /// Honest label for a terminal that has not been configured yet.
   String get outletLabel => isPaired ? storeName! : 'Terminal belum diatur';
 
   String get companyLabel => (companyName ?? '').isNotEmpty ? companyName! : '-';
@@ -64,7 +57,6 @@ class TerminalIdentityNotifier extends Notifier<TerminalIdentity> {
         mode: ref.read(initialAppModeProvider),
       );
 
-  /// Re-reads persisted store info and mode after setup or pairing.
   Future<void> refresh() async {
     final security = ref.read(pinSecurityProvider);
     final info = await security.getStoreInfo();
@@ -76,15 +68,19 @@ class TerminalIdentityNotifier extends Notifier<TerminalIdentity> {
 final terminalIdentityProvider =
     NotifierProvider<TerminalIdentityNotifier, TerminalIdentity>(TerminalIdentityNotifier.new);
 
-// Dio HTTP Client Provider with Firebase AuthInterceptor
 final dioProvider = Provider<Dio>((ref) {
-  final dio = Dio();
+  final dio = Dio(
+    BaseOptions(
+      connectTimeout: const Duration(seconds: 15),
+      sendTimeout: const Duration(seconds: 15),
+      receiveTimeout: const Duration(seconds: 30),
+    ),
+  );
   final pinSecurity = ref.watch(pinSecurityProvider);
   dio.interceptors.add(AuthInterceptor(dio: dio, pinSecurityService: pinSecurity));
   return dio;
 });
 
-// Firebase Auth Repository Provider
 final firebaseAuthRepositoryProvider = Provider<FirebaseAuthRepository>((ref) {
   final dio = ref.watch(dioProvider);
   final pinSecurity = ref.watch(pinSecurityProvider);
@@ -94,19 +90,16 @@ final firebaseAuthRepositoryProvider = Provider<FirebaseAuthRepository>((ref) {
   );
 });
 
-// Sync Repository Provider
 final syncRepositoryProvider = Provider<SyncRepository>((ref) {
   final db = ref.watch(databaseProvider);
   final dio = ref.watch(dioProvider);
   return SyncRepository(database: db, client: dio);
 });
 
-// Receipt Service Provider (FR-POS-04)
 final receiptServiceProvider = Provider<ReceiptService>((ref) {
   return ReceiptService();
 });
 
-// Connectivity-Aware Batch Sync Worker Provider
 final syncWorkerProvider = Provider<SyncWorker>((ref) {
   final db = ref.watch(databaseProvider);
   final syncRepo = ref.watch(syncRepositoryProvider);
@@ -130,7 +123,6 @@ final syncWorkerProvider = Provider<SyncWorker>((ref) {
   return worker;
 });
 
-// Auth & Cashier State
 class CashierState {
   final String? id;
   final String? name;
@@ -207,7 +199,6 @@ class CashierNotifier extends Notifier<CashierState> {
 
 final cashierProvider = NotifierProvider<CashierNotifier, CashierState>(CashierNotifier.new);
 
-// Active Shift Notifier
 class ActiveShiftNotifier extends Notifier<LocalShift?> {
   @override
   LocalShift? build() {
@@ -228,7 +219,6 @@ class ActiveShiftNotifier extends Notifier<LocalShift?> {
 
 final activeShiftProvider = NotifierProvider<ActiveShiftNotifier, LocalShift?>(ActiveShiftNotifier.new);
 
-// Cart Item Model
 class CartItem {
   final LocalProduct product;
   final int quantity;
@@ -245,7 +235,6 @@ class CartItem {
   }
 }
 
-// Cart Notifier
 class CartNotifier extends Notifier<Map<String, CartItem>> {
   @override
   Map<String, CartItem> build() => {};
