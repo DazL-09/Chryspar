@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/constants/api_constants.dart';
 import '../../core/theme/app_theme.dart';
 import '../providers/app_providers.dart';
 
@@ -13,16 +14,57 @@ class SyncStatusSheet extends ConsumerStatefulWidget {
 class _SyncStatusSheetState extends ConsumerState<SyncStatusSheet> {
   bool _isSyncing = false;
   String? _statusMessage;
+  final List<String> _logs = [];
+
+  void _addLog(String line) {
+    debugPrint('[SyncStatusSheet] $line');
+    _logs.add(line);
+  }
 
   Future<void> _triggerSync() async {
     final syncWorker = ref.read(syncWorkerProvider);
+    final syncRepo = ref.read(syncRepositoryProvider);
+    final db = ref.read(databaseProvider);
+    final cashier = ref.read(cashierProvider);
+    final pinSecurity = ref.read(pinSecurityProvider);
 
     setState(() {
       _isSyncing = true;
       _statusMessage = 'Menghubungkan ke server...';
+      _logs.clear();
     });
 
+    final pendingBefore = await db.getPendingOutbox();
+    final rawToken = (cashier.token != null && cashier.token!.isNotEmpty)
+        ? cashier.token!
+        : ((await pinSecurity.getDeviceToken()) ?? '');
+    final tokenKind = rawToken.isEmpty
+        ? 'EMPTY'
+        : rawToken.startsWith('chrdev_')
+            ? 'device (${rawToken.substring(0, rawToken.length < 12 ? rawToken.length : 12)}...)'
+            : 'jwt (len=${rawToken.length})';
+
+    _addLog('POST ${syncRepo.baseUrl}${ApiConstants.syncBatch}');
+    _addLog('Token: $tokenKind');
+    _addLog('Pending before: ${pendingBefore.length}');
+    for (final item in pendingBefore) {
+      _addLog(' -> ${item.recordType} id=${item.recordId} status=${item.status} retry=${item.retryCount}');
+    }
+
     final result = await syncWorker.flushOutbox();
+    final pendingAfter = await db.getPendingOutbox();
+
+    _addLog(
+      'Response: success=${result.success} processed=${result.processed} '
+      'accepted=${result.accepted.length} duplicate=${result.duplicate.length} rejected=${result.rejected.length}',
+    );
+    for (final r in result.rejected) {
+      _addLog('REJECTED [${r['id']}]: ${r['reason']}');
+    }
+    if (result.errorMessage != null && result.errorMessage!.isNotEmpty) {
+      _addLog('ERROR: ${result.errorMessage}');
+    }
+    _addLog('Pending after: ${pendingAfter.length}');
 
     if (mounted) {
       setState(() {
@@ -136,6 +178,30 @@ class _SyncStatusSheetState extends ConsumerState<SyncStatusSheet> {
                     fontSize: 13,
                     color: _statusMessage!.contains('berhasil') ? AppTheme.primaryEmerald : Colors.red,
                     fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+
+              if (_logs.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Container(
+                  width: double.infinity,
+                  constraints: const BoxConstraints(maxHeight: 180),
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppTheme.slateDark,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: SingleChildScrollView(
+                    child: SelectableText(
+                      _logs.join('\n'),
+                      style: const TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 11,
+                        color: Colors.white,
+                        height: 1.35,
+                      ),
+                    ),
                   ),
                 ),
               ],
