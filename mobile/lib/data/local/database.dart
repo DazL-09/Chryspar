@@ -93,6 +93,18 @@ class AppDatabase extends _$AppDatabase {
         .get();
   }
 
+  Future<List<SyncOutboxData>> getRejectedOutbox() {
+    return (select(syncOutbox)
+          ..where((tbl) => tbl.status.equals('REJECTED'))
+          ..orderBy([(tbl) => OrderingTerm.asc(tbl.createdAt)]))
+        .get();
+  }
+
+  Future<int> requeueRejectedOutbox() {
+    return (update(syncOutbox)..where((tbl) => tbl.status.equals('REJECTED')))
+        .write(const SyncOutboxCompanion(status: Value('PENDING')));
+  }
+
   Future<int> removeOutboxRecord(String recordId) {
     return (delete(syncOutbox)..where((tbl) => tbl.recordId.equals(recordId))).go();
   }

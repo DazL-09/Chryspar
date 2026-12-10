@@ -258,9 +258,11 @@ export function validateOrderPricing(
   totalAmount: number;
   paymentAmount: number;
   changeAmount: number;
+  priceMismatch: boolean;
   normalizedItems: Array<{ product_id: string; quantity: number; unitPrice: number; subtotal: number }>;
 } {
   let computedTotal = 0;
+  let priceMismatch = false;
   const normalizedItems: Array<{ product_id: string; quantity: number; unitPrice: number; subtotal: number }> = [];
 
   for (const item of items) {
@@ -277,7 +279,7 @@ export function validateOrderPricing(
       throw new Error(`Harga satuan item produk ${productId} tidak valid`);
     }
     if (unitPrice !== catalogPrice) {
-      throw new Error(`Harga satuan item produk ${productId} (${unitPrice}) tidak sesuai harga katalog (${catalogPrice})`);
+      priceMismatch = true;
     }
 
     const subtotal = qty * unitPrice;
@@ -304,6 +306,7 @@ export function validateOrderPricing(
     totalAmount: computedTotal,
     paymentAmount,
     changeAmount: paymentAmount - computedTotal,
+    priceMismatch,
     normalizedItems,
   };
 }
@@ -404,7 +407,10 @@ async function processOrderRecord(
   }
 
   let orderTotalCogs = 0;
-  let requiresReview = false;
+  let requiresReview = pricing.priceMismatch;
+  if (pricing.priceMismatch) {
+    console.warn(`Price mismatch on offline order ${orderId} (company ${companyId}); flagging needs_review`);
+  }
 
   for (const item of normalizedItems) {
     const qty = item.quantity;

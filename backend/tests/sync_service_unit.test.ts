@@ -160,18 +160,17 @@ export async function runSyncServiceUnitTests(): Promise<void> {
   );
   assert.strictEqual(validZero.totalAmount, 0);
   assert.strictEqual(validZero.changeAmount, 0);
+  assert.strictEqual(validZero.priceMismatch, false);
 
-  assert.throws(
-    () =>
-      validateOrderPricing(
-        [{ product_id: freeProductId, quantity: 1, unit_price: 5000 }],
-        catalogPrices,
-        5000,
-        5000
-      ),
-    /tidak sesuai harga katalog/
+  const mismatchZero = validateOrderPricing(
+    [{ product_id: freeProductId, quantity: 1, unit_price: 5000 }],
+    catalogPrices,
+    5000,
+    5000
   );
-  console.log('[T-SYNC-U1] Rp 0 catalogPrice validation (accepts 0, rejects 5000): PASSED');
+  assert.strictEqual(mismatchZero.totalAmount, 5000);
+  assert.strictEqual(mismatchZero.priceMismatch, true);
+  console.log('[T-SYNC-U1] Rp 0 catalogPrice validation (accepts 0, flags mismatch 5000): PASSED');
 
   const companyId = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
   const storeId = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
@@ -304,6 +303,56 @@ export async function runSyncServiceUnitTests(): Promise<void> {
     assert.ok(mock2.queries.some((q) => q.sql === 'ROLLBACK TO SAVEPOINT sp_reconcile_0'));
     assert.ok(mock2.queries.some((q) => q.sql === 'COMMIT'));
     console.log('[T-SYNC-U3] reconcileShift SAVEPOINT isolation prevents outer COMMIT abort: PASSED');
+
+    const mock3 = createMockClient({
+      companyId,
+      storeId,
+      registeredBy: registeredByUserId,
+      validUserIds: new Set([registeredByUserId, cashierUserId]),
+      catalogPrices,
+    });
+    (pool as any).connect = async () => mock3.client;
+
+    const mismatchOrderId = '40000000-0000-0000-0000-000000000001';
+    const tamperedOrderId = '40000000-0000-0000-0000-000000000002';
+    const res3 = await processBatchSync(
+      deviceAuthUser,
+      {
+        shifts: [],
+        orders: [
+          {
+            id: mismatchOrderId,
+            store_id: storeId,
+            cashier_id: cashierUserId,
+            total_amount: 12000,
+            payment_amount: 15000,
+            payment_method: 'CASH',
+            items: [{ product_id: paidProductId, quantity: 1, unit_price: 12000 }],
+          },
+          {
+            id: tamperedOrderId,
+            store_id: storeId,
+            cashier_id: cashierUserId,
+            total_amount: 1000,
+            payment_amount: 1000,
+            payment_method: 'CASH',
+            items: [{ product_id: paidProductId, quantity: 1, unit_price: 15000 }],
+          },
+        ],
+      },
+      deviceId
+    );
+
+    assert.strictEqual(res3.success, true);
+    assert.deepStrictEqual(res3.accepted, [mismatchOrderId]);
+    assert.strictEqual(res3.rejected.length, 1);
+    assert.strictEqual(res3.rejected[0].id, tamperedOrderId);
+    const mismatchUpdate = mock3.queries.find(
+      (q) => q.sql.startsWith('UPDATE orders SET total_cogs') && q.params?.[2] === mismatchOrderId
+    );
+    assert.ok(mismatchUpdate);
+    assert.strictEqual(mismatchUpdate.params?.[1], true);
+    console.log('[T-SYNC-U4] catalog price mismatch accepted with needs_review=true, tampered total rejected: PASSED');
   } finally {
     (pool as any).connect = originalConnect;
   }

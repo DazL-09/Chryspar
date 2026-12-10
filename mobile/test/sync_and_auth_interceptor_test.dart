@@ -394,4 +394,43 @@ void main() {
 
     await db.close();
   });
+
+  test('getRejectedOutbox returns REJECTED rows and requeueRejectedOutbox resets them to PENDING', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+
+    await db.into(db.syncOutbox).insert(
+          SyncOutboxCompanion.insert(
+            recordType: 'ORDER',
+            recordId: 'order-rej-1',
+            payloadJson: '{"id":"order-rej-1"}',
+            createdAt: DateTime(2026, 12, 10, 10, 0),
+            status: const Value('REJECTED'),
+            retryCount: const Value(1),
+          ),
+        );
+    await db.into(db.syncOutbox).insert(
+          SyncOutboxCompanion.insert(
+            recordType: 'SHIFT',
+            recordId: 'shift-pend-1',
+            payloadJson: '{"id":"shift-pend-1"}',
+            createdAt: DateTime(2026, 12, 10, 10, 5),
+            status: const Value('PENDING'),
+          ),
+        );
+
+    final rejectedBefore = await db.getRejectedOutbox();
+    expect(rejectedBefore.length, 1);
+    expect(rejectedBefore.first.recordId, 'order-rej-1');
+    expect((await db.getPendingOutbox()).length, 1);
+
+    final updatedCount = await db.requeueRejectedOutbox();
+    expect(updatedCount, 1);
+
+    expect(await db.getRejectedOutbox(), isEmpty);
+    final pendingAfter = await db.getPendingOutbox();
+    expect(pendingAfter.length, 2);
+    expect(pendingAfter.map((r) => r.recordId), containsAll(['order-rej-1', 'shift-pend-1']));
+
+    await db.close();
+  });
 }

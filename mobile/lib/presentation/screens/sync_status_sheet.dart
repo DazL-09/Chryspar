@@ -105,9 +105,10 @@ class _SyncStatusSheetState extends ConsumerState<SyncStatusSheet> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       child: FutureBuilder(
-        future: db.getPendingOutbox(),
+        future: Future.wait([db.getPendingOutbox(), db.getRejectedOutbox()]),
         builder: (context, snapshot) {
-          final pending = snapshot.data ?? [];
+          final pending = snapshot.data?[0] ?? const [];
+          final rejected = snapshot.data?[1] ?? const [];
 
           return SingleChildScrollView(
             child: Column(
@@ -176,6 +177,33 @@ class _SyncStatusSheetState extends ConsumerState<SyncStatusSheet> {
                 ),
               ),
 
+              if (rejected.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: Colors.red.shade50,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Colors.red.shade200),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.error_outline, color: Colors.red.shade700, size: 24),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          '${rejected.length} transaksi ditolak server (DLQ)',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            color: Colors.red.shade800,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+
               if (_statusMessage != null) ...[
                 const SizedBox(height: 12),
                 Text(
@@ -227,6 +255,22 @@ class _SyncStatusSheetState extends ConsumerState<SyncStatusSheet> {
                   label: Text(_isSyncing ? 'Menyinkronkan...' : 'Sinkronkan Sekarang'),
                 ),
               ),
+              if (rejected.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: _isSyncing
+                        ? null
+                        : () async {
+                            await db.requeueRejectedOutbox();
+                            await _triggerSync();
+                          },
+                    icon: const Icon(Icons.replay),
+                    label: Text('Retry Rejected (${rejected.length})'),
+                  ),
+                ),
+              ],
             ],
           ),
         );

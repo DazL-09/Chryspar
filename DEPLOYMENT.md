@@ -153,8 +153,17 @@ JSON is minified.
    (`https://[PROJECT_REF].supabase.co`) and the `service_role` key.
 
 > Migrations do **not** run on Vercel (cold starts must stay fast), so `schema.sql`
-> is applied by hand here. Re-run it whenever `schema.sql` changes — it is idempotent
+> is applied by hand here for the initial setup. Re-running `schema.sql` is idempotent
 > (`CREATE TABLE IF NOT EXISTS`, `ADD COLUMN IF NOT EXISTS`).
+
+### Automated migrations (GitHub Actions)
+
+`.github/workflows/migrate.yml` runs `npm run migrate` in `backend/` on every push to
+`main` touching `backend/src/db/**` (and via manual `workflow_dispatch`).
+
+1. Open GitHub **Settings → Secrets and variables → Actions → New repository secret**.
+2. Add **`DATABASE_URL`** using the Supabase PostgreSQL connection string (direct or
+   session pooler URI with `?sslmode=require`).
 
 **Checkpoint:** the SQL editor reports success and **Table Editor** lists the
 Chryspar tables.
