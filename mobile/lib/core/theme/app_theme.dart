@@ -9,6 +9,7 @@ class AppTheme {
   static const Color fill = Color(0xFFF4F4F5);
   static const Color border = Color(0xFFE5E7EB);
   static const Color inkBorder = Color(0xFF3F3F46);
+  static const Color modalBackdrop = Color(0x8018181B);
   static const Color success = Color(0xFF15803D);
   static const Color successSoft = Color(0xFFF0FDF4);
   static const Color warn = Color(0xFFB45309);
@@ -207,6 +208,7 @@ class AppTheme {
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: surface,
+        barrierColor: modalBackdrop,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
@@ -215,6 +217,7 @@ class AppTheme {
       ),
       bottomSheetTheme: const BottomSheetThemeData(
         backgroundColor: canvas,
+        modalBarrierColor: modalBackdrop,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         showDragHandle: false,
