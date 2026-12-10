@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/constants/api_constants.dart';
@@ -6,6 +7,7 @@ import '../../core/theme/app_theme.dart';
 import '../providers/app_providers.dart';
 import '../widgets/auth_ui.dart';
 import 'pin_lock_screen.dart';
+import 'pos_shell.dart';
 
 /// Self-service 6-digit POS PIN setup using the same 6-dot + circular keypad UI as PinLockScreen.
 class SetupPinScreen extends ConsumerStatefulWidget {
@@ -14,6 +16,7 @@ class SetupPinScreen extends ConsumerStatefulWidget {
   final String storeId;
   final String storeName;
   final String companyName;
+  final String? staffUserId;
 
   const SetupPinScreen({
     super.key,
@@ -22,6 +25,7 @@ class SetupPinScreen extends ConsumerStatefulWidget {
     required this.storeId,
     required this.storeName,
     required this.companyName,
+    this.staffUserId,
   });
 
   @override
@@ -105,8 +109,14 @@ class _SetupPinScreenState extends ConsumerState<SetupPinScreen> {
         throw Exception('Token perangkat tidak ditemukan. Silakan pasangkan ulang.');
       }
 
+      final hasFirebaseUser = FirebaseAuth.instance.currentUser != null;
+      final isStaffSetup = widget.staffUserId != null &&
+          (deviceToken.startsWith('chrdev_') || !hasFirebaseUser);
+
       await dio.post(
-        '$serverUrl${ApiConstants.setMyPin}',
+        isStaffSetup
+            ? '$serverUrl${ApiConstants.devicesSetupStaffPin}'
+            : '$serverUrl${ApiConstants.setMyPin}',
         options: Options(
           headers: {
             'Authorization': 'Bearer $deviceToken',
@@ -114,7 +124,7 @@ class _SetupPinScreenState extends ConsumerState<SetupPinScreen> {
           },
         ),
         data: {
-          'user_id': widget.userId,
+          'user_id': isStaffSetup ? widget.staffUserId : widget.userId,
           'pin': pin,
         },
       );
@@ -130,29 +140,51 @@ class _SetupPinScreenState extends ConsumerState<SetupPinScreen> {
       );
       if (staffRes.data['success'] == true) {
         final rawStaff = staffRes.data['data'] as List<dynamic>? ?? const [];
-        await security.saveCashiers(
-          rawStaff.map((c) => Map<String, dynamic>.from(c as Map)).map((c) {
-            return {
-              'id': c['id'],
-              'name': c['name'],
-              'role': c['role'],
-              'pin_hash': c['pin_hash'],
-              'pin_updated_at': c['pin_updated_at'],
-              'failed_attempts': c['failed_attempts'] ?? 0,
-              'cooldown_count': c['cooldown_count'] ?? 0,
-              'locked_until': c['locked_until'],
-              'is_banned': c['is_banned'] ?? false,
-              'store_id': widget.storeId,
-              'store_name': widget.storeName,
-              'company_name': widget.companyName,
-            };
-          }).toList(),
-        );
+        final synced = rawStaff.map((c) => Map<String, dynamic>.from(c as Map)).map((c) {
+          return {
+            'id': c['id'],
+            'name': c['name'],
+            'role': c['role'],
+            'pin_hash': c['pin_hash'],
+            'pin_updated_at': c['pin_updated_at'],
+            'failed_attempts': c['failed_attempts'] ?? 0,
+            'cooldown_count': c['cooldown_count'] ?? 0,
+            'locked_until': c['locked_until'],
+            'is_banned': c['is_banned'] ?? false,
+            'store_id': widget.storeId,
+            'store_name': widget.storeName,
+            'company_name': widget.companyName,
+          };
+        }).toList();
+        await security.saveCashiers(synced);
+        if (!isStaffSetup) {
+          final current = synced.where((c) => c['id'] == widget.userId).firstOrNull;
+          ref.read(cashierProvider.notifier).setLoggedInCashier(
+                id: widget.userId,
+                name: (current?['name'] as String?) ?? widget.userName,
+                role: (current?['role'] as String?) ?? 'CASHIER',
+                storeId: widget.storeId,
+                storeName: widget.storeName,
+                companyName: widget.companyName,
+                token: deviceToken,
+              );
+        }
+      } else if (!isStaffSetup) {
+        ref.read(cashierProvider.notifier).setLoggedInCashier(
+              id: widget.userId,
+              name: widget.userName,
+              role: 'CASHIER',
+              storeId: widget.storeId,
+              storeName: widget.storeName,
+              companyName: widget.companyName,
+              token: deviceToken,
+            );
       }
 
+      await ref.read(terminalIdentityProvider.notifier).refresh();
       if (!mounted) return;
       Navigator.of(context).pushAndRemoveUntil(
-        smoothRoute(const PinLockScreen()),
+        smoothRoute(isStaffSetup ? const PinLockScreen() : const PosShell()),
         (route) => false,
       );
     } on DioException catch (e) {

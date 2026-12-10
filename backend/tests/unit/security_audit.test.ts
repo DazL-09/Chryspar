@@ -63,17 +63,41 @@ test('Ticket #46: createRateLimiter blocks requests over max with 429', async ()
   assert.equal(nextCalls, 3);
 });
 
-test('Ticket #47: pairDevice rejects invalid store_id format with 400', async () => {
-  const { pairDevice } = await import('../../src/controllers/deviceController.ts');
-  const req = {
-    headers: { 'x-device-fingerprint': 'fp-123' },
-    body: { code: '123456', store_id: 'not-a-uuid' },
-  } as unknown as Request;
-  const res = mockRes();
+test('ADR-0006: deviceRoutes registers POST /pair and OWNER/MANAGER POST /pairing-codes', async () => {
+  const deviceRoutesModule = await import('../../src/routes/deviceRoutes.ts');
+  const router = deviceRoutesModule.default as any;
+  const pairLayer = router.stack.find((l: any) => l.route?.path === '/pair' && l.route?.methods?.post);
+  const codesLayer = router.stack.find((l: any) => l.route?.path === '/pairing-codes' && l.route?.methods?.post);
+  assert.ok(pairLayer, 'POST /pair route must exist on deviceRoutes');
+  assert.ok(codesLayer, 'POST /pairing-codes route must exist on deviceRoutes');
 
-  await pairDevice(req, res);
-  assert.equal(res.statusCode, 400);
-  assert.equal(res.body?.success, false);
+  const pairHandlerNames = pairLayer.route.stack.map((s: any) => s.handle?.name);
+  assert.ok(!pairHandlerNames.includes('authenticateToken'), 'POST /pair must be unauthenticated');
+  assert.ok(pairHandlerNames.includes('pairDevice'), `Expected pairDevice on POST /pair, got ${pairHandlerNames.join(', ')}`);
+
+  const codesHandlerNames = codesLayer.route.stack.map((s: any) => s.handle?.name);
+  assert.ok(codesHandlerNames.includes('authenticateToken'), `Expected authenticateToken on POST /pairing-codes, got ${codesHandlerNames.join(', ')}`);
+  assert.ok(codesHandlerNames.includes('createPairingCode'), `Expected createPairingCode on POST /pairing-codes, got ${codesHandlerNames.join(', ')}`);
+
+  const roleMiddleware = codesLayer.route.stack.find(
+    (s: any) => s.handle?.name !== 'authenticateToken' && s.handle?.name !== 'createPairingCode'
+  )?.handle;
+  assert.ok(roleMiddleware, 'Expected requireRole middleware on POST /pairing-codes');
+
+  const cashierRes = mockRes();
+  let cashierNext = false;
+  roleMiddleware({ user: { companyId: 'c1', userId: 'u1', role: 'CASHIER', mfaVerified: true } } as any, cashierRes, () => {
+    cashierNext = true;
+  });
+  assert.equal(cashierNext, false);
+  assert.equal(cashierRes.statusCode, 403);
+
+  const managerRes = mockRes();
+  let managerNext = false;
+  roleMiddleware({ user: { companyId: 'c1', userId: 'u2', role: 'MANAGER', mfaVerified: true } } as any, managerRes, () => {
+    managerNext = true;
+  });
+  assert.equal(managerNext, true);
 });
 
 test('Ticket #48: resolveJwtSecret throws in production when secret is missing', async () => {
@@ -598,31 +622,109 @@ test('Issue #76: updateMyProfile only updates name and avatar_url and never modi
   }
 });
 
-test('Issue #84: deviceRoutes POST /resume enforces authenticateFirebaseIdentity', async () => {
+test('ADR-0006: deviceRoutes removes /login-bind and /resume', async () => {
   const deviceRoutesModule = await import('../../src/routes/deviceRoutes.ts');
   const router = deviceRoutesModule.default as any;
-  const resumeLayer = router.stack.find((l: any) => l.route?.path === '/resume' && l.route?.methods?.post);
-  assert.ok(resumeLayer, 'POST /resume route must exist on deviceRoutes');
-  const handlerNames = resumeLayer.route.stack.map((s: any) => s.handle?.name);
+  assert.equal(router.stack.find((l: any) => l.route?.path === '/login-bind'), undefined);
+  assert.equal(router.stack.find((l: any) => l.route?.path === '/resume'), undefined);
+});
+
+test('Issue #89: requireMfa allows authenticated OWNER without mfaVerified', async () => {
+  const { requireMfa } = await import('../../src/middleware/auth.ts');
+  let nextCalled = false;
+  const res = mockRes();
+  requireMfa(
+    { user: { companyId: 'c1', userId: 'u1', role: 'OWNER', mfaVerified: false } } as any,
+    res,
+    () => {
+      nextCalled = true;
+    }
+  );
+  assert.equal(nextCalled, true);
+  assert.equal(res.statusCode, 200);
+});
+
+test('Issue #90: deviceRoutes POST /setup-staff-pin registers authenticateToken and setupStaffPin', async () => {
+  const deviceRoutesModule = await import('../../src/routes/deviceRoutes.ts');
+  const router = deviceRoutesModule.default as any;
+  const layer = router.stack.find((l: any) => l.route?.path === '/setup-staff-pin' && l.route?.methods?.post);
+  assert.ok(layer, 'POST /setup-staff-pin route must exist on deviceRoutes');
+  const handlerNames = layer.route.stack.map((s: any) => s.handle?.name);
   assert.ok(
-    handlerNames.includes('authenticateFirebaseIdentity'),
-    `Expected authenticateFirebaseIdentity on POST /resume, got ${handlerNames.join(', ')}`
+    handlerNames.includes('authenticateToken'),
+    `Expected authenticateToken on POST /setup-staff-pin, got ${handlerNames.join(', ')}`
+  );
+  assert.ok(
+    handlerNames.includes('setupStaffPin'),
+    `Expected setupStaffPin on POST /setup-staff-pin, got ${handlerNames.join(', ')}`
   );
 });
 
-test('Issue #84: resumeDevice requires X-Device-Fingerprint and firebaseIdentity', async () => {
-  const { resumeDevice } = await import('../../src/controllers/deviceController.ts');
+test('Issue #90: setupStaffPin returns 403 without req.device, 409 when pin_hash set, and 200 when pin_hash is null', async () => {
+  const { setupStaffPin } = await import('../../src/controllers/deviceController.ts');
+  const { pool } = await import('../../src/config/db.ts');
+  const validUserId = '11111111-1111-4111-8111-111111111111';
+  const device = {
+    id: 'dev-1',
+    companyId: 'comp-1',
+    storeId: 'store-1',
+    deviceFingerprint: 'fp-1',
+    deviceName: 'POS 1',
+  };
 
-  const noFpReq = { headers: {}, body: {}, firebaseIdentity: { firebaseUid: 'fb-1', email: 'a@b.com' } } as any;
-  const noFpRes = mockRes();
-  await resumeDevice(noFpReq, noFpRes);
-  assert.equal(noFpRes.statusCode, 400);
+  const noDeviceRes = mockRes();
+  await setupStaffPin({ body: { user_id: validUserId, pin: '123456' } } as any, noDeviceRes);
+  assert.equal(noDeviceRes.statusCode, 403);
+  assert.equal(noDeviceRes.body?.success, false);
 
-  const noAuthReq = { headers: { 'x-device-fingerprint': 'fp-1' }, body: {} } as any;
-  const noAuthRes = mockRes();
-  await resumeDevice(noAuthReq, noAuthRes);
-  assert.equal(noAuthRes.statusCode, 401);
+  const origQuery = pool.query.bind(pool);
+  const executedQueries: Array<{ sql: string; params: any[] }> = [];
+  let mockPinHash: string | null = '$argon2id$v=19$m=19456,t=2,p=1$salt$hash';
+
+  (pool as any).query = async (sql: string, params: any[] = []) => {
+    executedQueries.push({ sql, params });
+    if (sql.includes('FROM users') && sql.includes('store_id')) {
+      return {
+        rows: [{ id: validUserId, company_id: 'comp-1', store_id: 'store-1', pin_hash: mockPinHash }],
+      };
+    }
+    if (sql.trim().startsWith('UPDATE users')) {
+      return { rows: [] };
+    }
+    return { rows: [] };
+  };
+
+  try {
+    const conflictRes = mockRes();
+    await setupStaffPin(
+      { device, body: { user_id: validUserId, pin: '123456' } } as any,
+      conflictRes
+    );
+    assert.equal(conflictRes.statusCode, 409);
+    assert.equal(conflictRes.body?.success, false);
+    assert.equal(conflictRes.body?.message, 'PIN kasir sudah diatur. Hubungi Manager untuk reset PIN.');
+    assert.equal(executedQueries.filter((q) => q.sql.trim().startsWith('UPDATE users')).length, 0);
+
+    mockPinHash = null;
+    const okRes = mockRes();
+    await setupStaffPin(
+      { device, body: { user_id: validUserId, pin: '654321' } } as any,
+      okRes
+    );
+    assert.equal(okRes.statusCode, 200);
+    assert.equal(okRes.body?.success, true);
+    assert.equal(okRes.body?.message, 'PIN kasir berhasil diatur.');
+
+    const updateQuery = executedQueries.find((q) => q.sql.trim().startsWith('UPDATE users'));
+    assert.ok(updateQuery, 'Expected UPDATE users query');
+    assert.ok(updateQuery!.params[0].startsWith('$argon2id$'), 'Expected argon2id hashed PIN');
+    assert.equal(updateQuery!.params[1], validUserId);
+    assert.equal(updateQuery!.params[2], 'comp-1');
+  } finally {
+    (pool as any).query = origQuery;
+  }
 });
+
 
 
 

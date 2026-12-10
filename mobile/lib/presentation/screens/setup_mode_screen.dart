@@ -3,8 +3,8 @@ import '../../core/l10n/l10n_ext.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/responsive.dart';
 import '../widgets/auth_ui.dart';
-import 'solo_mode_entry_screen.dart';
-import 'team_mode_entry_screen.dart';
+import 'pair_device_screen.dart';
+import 'solo_setup_screen.dart';
 
 class SetupModeScreen extends StatelessWidget {
   const SetupModeScreen({super.key});
@@ -47,7 +47,7 @@ class SetupModeScreen extends StatelessWidget {
                 thumbnail: const _SoloReceiptThumbnail(),
                 thumbnailBackground: AppTheme.successSoft,
                 onTap: () => Navigator.of(context).push(
-                  smoothRoute(const SoloModeEntryScreen()),
+                  smoothRoute(const SoloSetupScreen()),
                 ),
               ),
               const SizedBox(height: 16),
@@ -59,7 +59,7 @@ class SetupModeScreen extends StatelessWidget {
                 thumbnail: const _TeamQrThumbnail(),
                 thumbnailBackground: AppTheme.fill,
                 onTap: () => Navigator.of(context).push(
-                  smoothRoute(const TeamModeEntryScreen()),
+                  smoothRoute(const PairDeviceScreen()),
                 ),
               ),
             ],

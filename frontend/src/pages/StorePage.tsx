@@ -20,11 +20,11 @@ import {
   X,
   MapPin,
   Phone,
-  QrCode,
   Pencil,
   ChevronRight,
+  QrCode,
 } from 'lucide-react';
-import { PairingCodeModal, PairingCodeData } from '../components/PairingCodeModal';
+import { PairingCodeModal, PairingStoreTarget } from '../components/PairingCodeModal';
 
 interface StoreItem {
   id: string;
@@ -42,10 +42,9 @@ export const StorePage: React.FC = () => {
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingStore, setEditingStore] = useState<StoreItem | null>(null);
+  const [pairingStore, setPairingStore] = useState<PairingStoreTarget | null>(null);
   const [form, setForm] = useState({ name: '', address: '', phone: '' });
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-  const [pairingModal, setPairingModal] = useState<PairingCodeData | null>(null);
-  const [pairingLoadingId, setPairingLoadingId] = useState<string | null>(null);
 
   const storesQuery = useQuery({
     queryKey: ['stores', company?.id ?? null],
@@ -123,28 +122,6 @@ export const StorePage: React.FC = () => {
       phone: store.phone || '',
     });
     setModalOpen(true);
-  };
-
-  const handleGeneratePairingCode = async (store: StoreItem) => {
-    try {
-      setPairingLoadingId(store.id);
-      const res = await api.post('/devices/pairing-codes', { store_id: store.id });
-      if (res.data.success) {
-        setPairingModal({
-          storeName: store.name,
-          code: res.data.data.code,
-          expires_at: res.data.data.expires_at,
-          qr_payload: res.data.data.qr_payload,
-        });
-      }
-    } catch (err: any) {
-      setMessage({
-        type: 'error',
-        text: err.response?.data?.message || 'Gagal membuat kode pairing kasir.',
-      });
-    } finally {
-      setPairingLoadingId(null);
-    }
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -257,28 +234,30 @@ export const StorePage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="space-y-3">
-                <div className="pt-3 border-t border-[#E5E7EB] flex items-center justify-between text-xs text-[#71717A]">
+              <div className="pt-3 border-t border-[#E5E7EB] space-y-3">
+                <div className="flex items-center justify-between text-xs text-[#71717A]">
                   <span className="tabular-nums">{s.staff_count} kasir bertugas</span>
                   <span className="text-[11px] tabular-nums">
                     Dibuat: {new Date(s.created_at).toLocaleDateString('id-ID')}
                   </span>
                 </div>
-                <LoadingButton
+                <Button
                   type="button"
-                  onClick={() => handleGeneratePairingCode(s)}
-                  loading={pairingLoadingId === s.id}
-                  disabled={pairingLoadingId !== null}
-                  className="w-full inline-flex items-center justify-center px-3 py-2 bg-[#F0FDF4] hover:bg-[#DCFCE7] text-[#15803D] border border-[#BBF7D0] rounded-xl text-xs font-semibold transition-colors"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setPairingStore({ id: s.id, name: s.name })}
+                  className="w-full text-xs font-semibold"
                 >
-                  <QrCode className="w-4 h-4 mr-1.5" />
-                  {pairingLoadingId === s.id ? 'Membuat Kode...' : 'Buat Kode Pairing Kasir'}
-                </LoadingButton>
+                  <QrCode className="w-3.5 h-3.5 mr-1.5" />
+                  Pairing Link / Perangkat
+                </Button>
               </div>
             </div>
           ))
         )}
       </div>
+
+      <PairingCodeModal store={pairingStore} onClose={() => setPairingStore(null)} />
 
       <Dialog open={modalOpen} onOpenChange={setModalOpen}>
         <DialogContent className="sm:max-w-md">
@@ -332,8 +311,6 @@ export const StorePage: React.FC = () => {
           </form>
         </DialogContent>
       </Dialog>
-
-      <PairingCodeModal data={pairingModal} onClose={() => setPairingModal(null)} />
     </div>
   );
 };

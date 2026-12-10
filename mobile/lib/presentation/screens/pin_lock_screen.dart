@@ -326,6 +326,7 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
           storeId: identity.storeId!,
           storeName: identity.outletLabel,
           companyName: identity.companyLabel,
+          staffUserId: cashier['id']?.toString(),
         ),
       ),
     );

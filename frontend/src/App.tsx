@@ -8,6 +8,7 @@ import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { PrivacyPolicyPage } from './pages/PrivacyPolicyPage';
 import { TermsPage } from './pages/TermsPage';
+import { PairRedirectPage } from './pages/PairRedirectPage';
 
 const DashboardPage = React.lazy(() => import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage })));
 const ProductPage = React.lazy(() => import('./pages/ProductPage').then((m) => ({ default: m.ProductPage })));
@@ -40,6 +41,7 @@ export const App: React.FC = () => {
               <Route path="/register" element={<RegisterPage />} />
               <Route path="/privacy" element={<PrivacyPolicyPage />} />
               <Route path="/terms" element={<TermsPage />} />
+              <Route path="/pair" element={<PairRedirectPage />} />
 
               <Route element={<Layout />}>
                 <Route path="/" element={<DashboardPage />} />

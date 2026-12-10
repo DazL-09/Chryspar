@@ -133,6 +133,7 @@ class SyncRepository {
     required String paymentMethod,
     required BigInt paymentAmount,
     required BigInt changeAmount,
+    String? cashierId,
     String? qrisProofUrl,
     String? customerName,
     required DateTime createdAt,
@@ -178,6 +179,8 @@ class SyncRepository {
         'id': orderId,
         'client_order_uuid': orderId,
         'shift_id': shiftId,
+        if (cashierId != null && cashierId.isNotEmpty)
+          'cashier_id': cashierId,
         'invoice_number': invoiceNumber,
         'total_amount': totalAmount.toInt(),
         'payment_method': paymentMethod,

@@ -106,11 +106,13 @@ void main() {
   });
 
   testWidgets('SetupModeScreen navigates to SoloSetupScreen and configures local store', (tester) async {
+    final db = AppDatabase(NativeDatabase.memory());
     final security = PinSecurityService(inMemory: <String, String>{});
 
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          databaseProvider.overrideWithValue(db),
           pinSecurityProvider.overrideWithValue(security),
           initialStoreInfoProvider.overrideWithValue(null),
           initialAppModeProvider.overrideWithValue(null),
@@ -130,21 +132,24 @@ void main() {
     await tester.tap(find.text('Solo UMKM'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Pulihkan Data Sebelumnya'), findsOneWidget);
-    await tester.tap(find.widgetWithText(ElevatedButton, 'Mulai Toko Baru'));
-    await tester.pumpAndSettle();
-
     expect(find.byType(SoloSetupScreen), findsOneWidget);
 
     await tester.enterText(find.widgetWithText(TextField, 'Nama Toko / Usaha'), 'Toko Berkah');
     await tester.enterText(find.widgetWithText(TextField, 'Nama Pemilik / Kasir'), 'Sari');
     await tester.enterText(find.widgetWithText(TextField, 'PIN POS 6-Digit'), '654321');
     await tester.enterText(find.widgetWithText(TextField, 'Konfirmasi PIN 6-Digit'), '654321');
-    await tester.tap(find.widgetWithText(ElevatedButton, 'Mulai Gunakan POS'));
-    await tester.pumpAndSettle();
+    final submitBtn = find.widgetWithText(ElevatedButton, 'Mulai Gunakan POS');
+    await tester.ensureVisible(submitBtn);
+    await tester.tap(submitBtn);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
 
-    expect(find.byType(PinLockScreen), findsOneWidget);
+    expect(find.byType(PosShell), findsOneWidget);
     expect(await security.getAppMode(), PinSecurityService.modeSolo);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(milliseconds: 50));
+    await db.close();
   });
 
   test('SyncRepository with enqueueSync: false skips syncOutbox for Solo Mode', () async {

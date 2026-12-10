@@ -148,6 +148,7 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
     final totalBigInt = ref.read(cartProvider.notifier).totalAmount;
     final total = totalBigInt.toInt();
     final activeShift = ref.read(activeShiftProvider);
+    final cashier = ref.read(cashierProvider);
     final syncRepo = ref.read(syncRepositoryProvider);
     final navigator = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
@@ -155,6 +156,19 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
     if (activeShift == null) {
       messenger.showSnackBar(
         const SnackBar(content: Text('Shift kasir belum dibuka! Silakan buka shift terlebih dahulu.')),
+      );
+      return;
+    }
+
+    if (cashier.id != null &&
+        cashier.id!.isNotEmpty &&
+        activeShift.userId != cashier.id) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            'Shift aktif masih dibuka oleh ${activeShift.cashierName}. Tutup shift tersebut terlebih dahulu.',
+          ),
+        ),
       );
       return;
     }
@@ -184,7 +198,6 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
         };
       }).toList();
 
-      final cashier = ref.read(cashierProvider);
       final paymentAmount = _paymentMethod == 'CASH' ? _receivedAmount : total;
       final receiptData = ReceiptData(
         storeName: ref.read(terminalIdentityProvider).outletLabel,
@@ -224,6 +237,7 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
         paymentMethod: _paymentMethod,
         paymentAmount: BigInt.from(paymentAmount),
         changeAmount: BigInt.from(change),
+        cashierId: cashier.id,
         qrisProofUrl: qrisProof,
         customerName: widget.customerName,
         createdAt: now,

@@ -103,6 +103,7 @@ Future<void> completePairingSession(
           storeId: storeId,
           storeName: (store['name'] as String?) ?? 'Toko',
           companyName: (company['name'] as String?) ?? '',
+          staffUserId: setupTarget['id']?.toString(),
         ),
       ),
       (route) => false,
@@ -112,46 +113,6 @@ Future<void> completePairingSession(
       MaterialPageRoute(builder: (_) => const PinLockScreen()),
       (route) => false,
     );
-  }
-}
-
-Future<bool> tryResumePairedDevice(BuildContext context, WidgetRef ref) async {
-  try {
-    final currentFbUser = FirebaseAuth.instance.currentUser;
-    if (currentFbUser == null) return false;
-    final fbIdToken = await currentFbUser.getIdToken();
-    if (fbIdToken == null || fbIdToken.isEmpty) return false;
-
-    final security = ref.read(pinSecurityProvider);
-    final dio = ref.read(dioProvider);
-    final serverUrl = await security.getServerUrl() ?? ApiConstants.defaultBaseUrl;
-    final fingerprint = await security.getOrCreateDeviceFingerprint();
-
-    final res = await dio.post(
-      '$serverUrl${ApiConstants.devicesResume}',
-      options: Options(
-        headers: {
-          'Authorization': 'Bearer $fbIdToken',
-          'X-Device-Fingerprint': fingerprint,
-        },
-      ),
-      data: {'device_fingerprint': fingerprint},
-    );
-
-    final data = res.data is Map ? res.data['data'] : null;
-    if (data is! Map<String, dynamic> && data is! Map) return false;
-    if (!context.mounted) return true;
-
-    await completePairingSession(
-      context,
-      ref,
-      data: Map<String, dynamic>.from(data as Map),
-      serverUrl: serverUrl,
-      fingerprint: fingerprint,
-    );
-    return true;
-  } catch (_) {
-    return false;
   }
 }
 
@@ -201,6 +162,11 @@ class _PairDeviceScreenState extends ConsumerState<PairDeviceScreen> {
     if (RegExp(r'^\d{6}$').hasMatch(trimmed)) {
       return trimmed;
     }
+    final uri = Uri.tryParse(trimmed);
+    final uriCode = uri?.queryParameters['code']?.trim();
+    if (uriCode != null && RegExp(r'^\d{6}$').hasMatch(uriCode)) {
+      return uriCode;
+    }
     try {
       final decoded = jsonDecode(trimmed);
       if (decoded is Map && decoded['code'] != null) {
@@ -227,9 +193,9 @@ class _PairDeviceScreenState extends ConsumerState<PairDeviceScreen> {
   }
 
   Future<void> _submitPair() async {
-    final code = _codeController.text.trim();
-    if (!RegExp(r'^\d{6}$').hasMatch(code)) {
-      setState(() => _error = 'Masukkan kode pairing 6 digit angka dari Web CMS.');
+    final code = _extractCodeFromScan(_codeController.text);
+    if (code == null) {
+      setState(() => _error = 'Masukkan link pairing atau kode 6 digit angka dari Web CMS.');
       return;
     }
 
@@ -311,15 +277,23 @@ class _PairDeviceScreenState extends ConsumerState<PairDeviceScreen> {
     }
   }
 
+  bool _isReviewerDemo() {
+    try {
+      final reviewerEmail = ApiConstants.reviewerDemoEmail.trim().toLowerCase();
+      final currentEmail = FirebaseAuth.instance.currentUser?.email?.trim().toLowerCase();
+      return reviewerEmail.isNotEmpty && currentEmail == reviewerEmail;
+    } catch (_) {
+      return false;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final reviewerEmail = ApiConstants.reviewerDemoEmail.trim().toLowerCase();
-    final currentEmail = FirebaseAuth.instance.currentUser?.email?.trim().toLowerCase();
-    final isReviewerDemo = reviewerEmail.isNotEmpty && currentEmail == reviewerEmail;
+    final isReviewerDemo = _isReviewerDemo();
 
     return AuthScaffold(
       title: 'Pasangkan Perangkat POS',
-      subtitle: 'Minta kode 6-digit atau QR Pairing dari Owner/Manager di Web CMS.',
+      subtitle: 'Tempel Link Pairing, masukkan kode 6-digit, atau scan QR dari Owner/Manager di Web CMS.',
       children: [
         if (_error != null) ...[
           AuthErrorBanner(message: _error!),
@@ -327,9 +301,9 @@ class _PairDeviceScreenState extends ConsumerState<PairDeviceScreen> {
         ],
         AuthField(
           controller: _codeController,
-          label: 'Kode Pairing 6-Digit',
+          label: 'Link atau Kode Pairing (6 Digit)',
           icon: Icons.pin_outlined,
-          keyboardType: TextInputType.number,
+          keyboardType: TextInputType.text,
           enabled: !_loading,
         ),
         const SizedBox(height: 12),

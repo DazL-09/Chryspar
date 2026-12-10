@@ -525,4 +525,38 @@ void main() {
     await tester.pump(const Duration(milliseconds: 10));
     await db.close();
   });
+
+  test('saveAndEnqueueOrder includes cashier_id in sync_outbox payloadJson when provided', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    final repo = SyncRepository(database: db, baseUrl: 'https://example.test');
+
+    await repo.saveAndEnqueueOrder(
+      orderId: 'order-cashier-1',
+      shiftId: 'shift-1',
+      invoiceNumber: 'INV/002',
+      totalAmount: BigInt.from(25000),
+      paymentMethod: 'CASH',
+      paymentAmount: BigInt.from(30000),
+      changeAmount: BigInt.from(5000),
+      cashierId: 'cashier-42',
+      createdAt: DateTime(2026, 12, 10, 10, 0, 0),
+      items: [
+        {
+          'id': 'item-1',
+          'product_id': 'prod-1',
+          'product_name': 'Teh',
+          'quantity': 1,
+          'unit_price': 25000,
+          'subtotal': 25000,
+        },
+      ],
+    );
+
+    final pending = await db.getPendingOutbox();
+    expect(pending.length, 1);
+    final decoded = jsonDecode(pending.first.payloadJson) as Map<String, dynamic>;
+    expect(decoded['cashier_id'], 'cashier-42');
+
+    await db.close();
+  });
 }

@@ -9,6 +9,7 @@ import '../../core/utils/responsive.dart';
 import '../../data/local/database.dart';
 import '../providers/app_providers.dart';
 import '../widgets/app_ui.dart';
+import 'shift_modal.dart';
 import 'sync_status_sheet.dart';
 
 class HomeDashboardScreen extends ConsumerWidget {
@@ -48,6 +49,7 @@ class HomeDashboardScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final cashier = ref.watch(cashierProvider);
+    final activeShift = ref.watch(activeShiftProvider);
     final identity = ref.watch(terminalIdentityProvider);
     final isSolo = identity.isSolo;
     final db = ref.watch(databaseProvider);
@@ -296,6 +298,43 @@ class HomeDashboardScreen extends ConsumerWidget {
                 ),
               ),
             ),
+            if (activeShift != null &&
+                cashier.id != null &&
+                cashier.id!.isNotEmpty &&
+                activeShift.userId != cashier.id)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: AppTheme.warnSoft,
+                    borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                    border: Border.all(color: AppTheme.warn.withValues(alpha: 0.45)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.warning_amber_rounded, size: 18, color: AppTheme.warn),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Shift aktif masih milik ${activeShift.cashierName} — tutup shift sebelum transaksi.',
+                          style: AppTheme.label.copyWith(color: AppTheme.warn),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      TextButton(
+                        onPressed: () {
+                          showDialog(
+                            context: context,
+                            builder: (_) => const ShiftModal(isOpening: false),
+                          );
+                        },
+                        child: const Text('Tutup Shift'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             if (isWide)
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,

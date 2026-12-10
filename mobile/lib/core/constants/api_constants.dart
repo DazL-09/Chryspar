@@ -12,8 +12,8 @@ class ApiConstants {
   static const String storeSyncProfile = '$apiPrefix/auth/store-sync-profile';
   static const String devicesBind = '$apiPrefix/devices/bind';
   static const String devicesPair = '$apiPrefix/devices/pair';
-  static const String devicesResume = '$apiPrefix/devices/resume';
   static const String devicesPairDemo = '$apiPrefix/devices/pair-demo';
+  static const String devicesSetupStaffPin = '$apiPrefix/devices/setup-staff-pin';
   static const String reviewerDemoEmail = String.fromEnvironment(
     'REVIEWER_DEMO_EMAIL',
     defaultValue: 'reviewer@chryspar.app',

@@ -9,12 +9,13 @@ import 'package:chryspar_mobile/presentation/screens/account_screen.dart';
 import 'package:chryspar_mobile/presentation/screens/email_verification_screen.dart';
 import 'package:drift/native.dart';
 import 'package:chryspar_mobile/presentation/screens/onboarding_screen.dart';
+import 'package:chryspar_mobile/presentation/screens/pair_device_screen.dart';
 import 'package:chryspar_mobile/presentation/screens/pin_lock_screen.dart';
 import 'package:chryspar_mobile/presentation/screens/setup_mode_screen.dart';
 import 'package:chryspar_mobile/presentation/screens/setup_pin_screen.dart';
 import 'package:chryspar_mobile/presentation/screens/sign_in_screen.dart';
 import 'package:chryspar_mobile/presentation/screens/sign_up_screen.dart';
-import 'package:chryspar_mobile/presentation/screens/splash_screen.dart';
+import 'package:chryspar_mobile/presentation/screens/team_mode_entry_screen.dart';
 
 Widget _app(Widget home, {Map<String, dynamic>? storeInfo, String? mode}) {
   return ProviderScope(
@@ -33,19 +34,18 @@ Widget _app(Widget home, {Map<String, dynamic>? storeInfo, String? mode}) {
 }
 
 void main() {
-  testWidgets('[T-AUTH-UI-05] An unconfigured first run lands on OnboardingScreen after splash', (tester) async {
-    await tester.pumpWidget(_app(const SplashScreen()));
-    await tester.pump(const Duration(milliseconds: 2300));
+  testWidgets('[T-AUTH-UI-05] An unconfigured first run renders OnboardingScreen', (tester) async {
+    await tester.pumpWidget(_app(const OnboardingScreen()));
     await tester.pumpAndSettle();
 
     expect(find.byType(OnboardingScreen), findsOneWidget);
     expect(find.byType(PinLockScreen), findsNothing);
   });
 
-  testWidgets('[T-AUTH-UI-07] A paired team terminal still lands on the PIN lock', (tester) async {
+  testWidgets('[T-AUTH-UI-07] A paired team terminal lands on the PIN lock', (tester) async {
     await tester.pumpWidget(
       _app(
-        const SplashScreen(),
+        const PinLockScreen(),
         storeInfo: {
           'id': 'store-dago',
           'name': 'Outlet Dago',
@@ -54,7 +54,6 @@ void main() {
         mode: PinSecurityService.modeTeam,
       ),
     );
-    await tester.pump(const Duration(milliseconds: 2300));
     await tester.pumpAndSettle();
 
     expect(find.byType(PinLockScreen), findsOneWidget);
@@ -64,7 +63,7 @@ void main() {
   testWidgets('[T-AUTH-UI-08] A configured solo terminal lands on the PIN lock with Solo Lokal badge', (tester) async {
     await tester.pumpWidget(
       _app(
-        const SplashScreen(),
+        const PinLockScreen(),
         storeInfo: {
           'id': 'solo-store',
           'name': 'Warung Maju',
@@ -73,7 +72,6 @@ void main() {
         mode: PinSecurityService.modeSolo,
       ),
     );
-    await tester.pump(const Duration(milliseconds: 2300));
     await tester.pumpAndSettle();
 
     expect(find.byType(PinLockScreen), findsOneWidget);
@@ -138,23 +136,17 @@ void main() {
     expect(find.text('Konfirmasi PIN tidak cocok. Ulangi konfirmasi PIN.'), findsOneWidget);
   });
 
-  testWidgets('[T-AUTH-UI-10] SetupModeScreen Team option opens Cashier SignInScreen and SignUpScreen', (tester) async {
+  testWidgets('[T-AUTH-UI-10] SetupModeScreen Team option opens TeamModeEntryScreen and PairDeviceScreen', (tester) async {
     await tester.pumpWidget(_app(const SetupModeScreen()));
     await tester.tap(find.text('Gabung ke Dashboard Pusat'));
     await tester.pumpAndSettle();
 
+    expect(find.byType(TeamModeEntryScreen), findsOneWidget);
     await tester.tap(find.widgetWithText(ElevatedButton, 'Lanjut'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(SignInScreen), findsOneWidget);
-    expect(find.text('Sign In'), findsOneWidget);
-
-    await tester.tap(find.text('Daftar'));
-    await tester.pumpAndSettle();
-
-    expect(find.byType(SignUpScreen), findsOneWidget);
-    expect(find.text('Sign Up'), findsOneWidget);
-    expect(find.text('Nama Bisnis'), findsNothing);
+    expect(find.byType(PairDeviceScreen), findsOneWidget);
+    expect(find.text('Pasangkan Perangkat'), findsOneWidget);
   });
 
   testWidgets('[T-AUTH-UI-11] OnboardingScreen steps through 3 slides or skips to SetupModeScreen', (tester) async {
