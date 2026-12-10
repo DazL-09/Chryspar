@@ -217,8 +217,23 @@ CREATE TABLE IF NOT EXISTS cash_shifts (
     variance BIGINT,
     opened_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     closed_at TIMESTAMPTZ,
-    status VARCHAR(50) NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN', 'CLOSED'))
+    status VARCHAR(50) NOT NULL DEFAULT 'OPEN' CONSTRAINT cash_shifts_status_check CHECK (status IN ('OPEN', 'CLOSED', 'VOIDED')),
+    void_reason TEXT,
+    void_by UUID REFERENCES users(id),
+    void_at TIMESTAMPTZ
 );
+
+ALTER TABLE cash_shifts ADD COLUMN IF NOT EXISTS void_reason TEXT;
+ALTER TABLE cash_shifts ADD COLUMN IF NOT EXISTS void_by UUID REFERENCES users(id);
+ALTER TABLE cash_shifts ADD COLUMN IF NOT EXISTS void_at TIMESTAMPTZ;
+
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'cash_shifts_status_check') THEN
+        ALTER TABLE cash_shifts DROP CONSTRAINT cash_shifts_status_check;
+    END IF;
+    ALTER TABLE cash_shifts ADD CONSTRAINT cash_shifts_status_check CHECK (status IN ('OPEN', 'CLOSED', 'VOIDED'));
+END $$;
 
 CREATE INDEX IF NOT EXISTS idx_cash_shifts_store ON cash_shifts(store_id);
 CREATE INDEX IF NOT EXISTS idx_cash_shifts_user ON cash_shifts(user_id);

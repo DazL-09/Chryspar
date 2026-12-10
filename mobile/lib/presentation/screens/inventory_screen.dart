@@ -38,6 +38,47 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
     );
   }
 
+  Future<void> _refreshCatalog() async {
+    final syncRepo = ref.read(syncRepositoryProvider);
+    final cashier = ref.read(cashierProvider);
+    final pinSecurity = ref.read(pinSecurityProvider);
+    final identity = ref.read(terminalIdentityProvider);
+    final storeId = identity.storeId ?? '';
+
+    try {
+      final token = (cashier.token != null && cashier.token!.isNotEmpty)
+          ? cashier.token!
+          : ((await pinSecurity.getDeviceToken()) ?? '');
+      if (storeId.isEmpty) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Store ID belum tersedia.')),
+          );
+        }
+        return;
+      }
+      await syncRepo.refreshCatalogFromServer(
+        token: token,
+        storeId: storeId,
+      );
+      await syncRepo.refreshInventoryStockFromServer(
+        token: token,
+        storeId: storeId,
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Katalog produk & stok diperbarui.')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Gagal memperbarui katalog: $e')),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final db = ref.watch(databaseProvider);
@@ -132,63 +173,84 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
             ),
             const SizedBox(height: 12),
             Expanded(
-              child: products.isEmpty
-                  ? const EmptyState(message: 'Belum ada produk.', icon: Icons.inventory_2_outlined)
-                  : ListView.separated(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                      itemCount: products.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 10),
-                      itemBuilder: (context, index) {
-                        final product = products[index];
-                        final low = product.currentStock <= 5;
-                        return GestureDetector(
-                          onTap: isSolo ? () => _openSoloProductModal(db, existing: product) : null,
-                          child: Container(
-                            padding: const EdgeInsets.all(12),
-                            decoration: AppTheme.card(
-                              color: low ? AppTheme.warnSoft : AppTheme.surface,
-                              borderColor: low ? AppTheme.warn : AppTheme.border,
-                            ),
-                            child: Row(
-                              children: [
-                                ProductThumb(
-                                  size: 56,
-                                  lowStock: low,
-                                  imageUrl: product.imageUrl,
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(product.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTheme.row),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        low ? 'Only ${product.currentStock} Left · Reorder' : '${product.currentStock} Unit · Ready',
-                                        style: AppTheme.meta.copyWith(color: low ? AppTheme.warn : AppTheme.inkMuted),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                if (isSolo)
-                                  OutlinedButton(
-                                    onPressed: () => _openSoloStockModal(db, product),
-                                    style: OutlinedButton.styleFrom(
-                                      minimumSize: const Size(84, 44),
-                                      side: BorderSide(color: low ? AppTheme.warn : AppTheme.border),
-                                      padding: EdgeInsets.zero,
-                                    ),
-                                    child: Text(
-                                      'Adjust',
-                                      style: AppTheme.label.copyWith(color: low ? AppTheme.warn : AppTheme.ink),
-                                    ),
-                                  ),
+              child: Builder(
+                builder: (context) {
+                  final listContent = products.isEmpty
+                      ? (isSolo
+                          ? const EmptyState(message: 'Belum ada produk.', icon: Icons.inventory_2_outlined)
+                          : ListView(
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              children: const [
+                                SizedBox(height: 80),
+                                EmptyState(message: 'Belum ada produk.', icon: Icons.inventory_2_outlined),
                               ],
-                            ),
-                          ),
+                            ))
+                      : ListView.separated(
+                          physics: isSolo ? null : const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                          itemCount: products.length,
+                          separatorBuilder: (_, _) => const SizedBox(height: 10),
+                          itemBuilder: (context, index) {
+                            final product = products[index];
+                            final low = product.currentStock <= 5;
+                            return GestureDetector(
+                              onTap: isSolo ? () => _openSoloProductModal(db, existing: product) : null,
+                              child: Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: AppTheme.card(
+                                  color: low ? AppTheme.warnSoft : AppTheme.surface,
+                                  borderColor: low ? AppTheme.warn : AppTheme.border,
+                                ),
+                                child: Row(
+                                  children: [
+                                    ProductThumb(
+                                      size: 56,
+                                      lowStock: low,
+                                      imageUrl: product.imageUrl,
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(product.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTheme.row),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            low ? 'Only ${product.currentStock} Left · Reorder' : '${product.currentStock} Unit · Ready',
+                                            style: AppTheme.meta.copyWith(color: low ? AppTheme.warn : AppTheme.inkMuted),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    if (isSolo)
+                                      OutlinedButton(
+                                        onPressed: () => _openSoloStockModal(db, product),
+                                        style: OutlinedButton.styleFrom(
+                                          minimumSize: const Size(84, 44),
+                                          side: BorderSide(color: low ? AppTheme.warn : AppTheme.border),
+                                          padding: EdgeInsets.zero,
+                                        ),
+                                        child: Text(
+                                          'Adjust',
+                                          style: AppTheme.label.copyWith(color: low ? AppTheme.warn : AppTheme.ink),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
                         );
-                      },
-                    ),
+
+                  if (isSolo) {
+                    return listContent;
+                  }
+                  return RefreshIndicator(
+                    onRefresh: _refreshCatalog,
+                    child: listContent,
+                  );
+                },
+              ),
             ),
           ],
         );

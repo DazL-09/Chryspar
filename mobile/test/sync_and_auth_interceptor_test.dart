@@ -4,10 +4,15 @@ import 'package:chryspar_mobile/core/network/auth_interceptor.dart';
 import 'package:chryspar_mobile/core/security/pin_security_service.dart';
 import 'package:chryspar_mobile/data/local/database.dart';
 import 'package:chryspar_mobile/data/repositories/sync_repository.dart';
+import 'package:chryspar_mobile/presentation/providers/app_providers.dart';
+import 'package:chryspar_mobile/presentation/screens/inventory_screen.dart';
+import 'package:chryspar_mobile/presentation/screens/sync_status_sheet.dart';
 import 'package:dio/dio.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class FakeHttpClientAdapter implements HttpClientAdapter {
@@ -431,6 +436,86 @@ void main() {
     expect(pendingAfter.length, 2);
     expect(pendingAfter.map((r) => r.recordId), containsAll(['order-rej-1', 'shift-pend-1']));
 
+    await db.close();
+  });
+
+  testWidgets('SyncStatusSheet displays both Sinkronkan Sekarang and Sync Produk & Stok buttons', (tester) async {
+    final db = AppDatabase(NativeDatabase.memory());
+    final dio = Dio();
+    dio.httpClientAdapter = FakeHttpClientAdapter((options) {
+      return ResponseBody.fromString(
+        jsonEncode({'success': true, 'data': []}),
+        200,
+        headers: {
+          Headers.contentTypeHeader: [Headers.jsonContentType],
+        },
+      );
+    });
+    final repo = SyncRepository(database: db, client: dio, baseUrl: 'https://example.test');
+    final pinSecurity = PinSecurityService(inMemory: {
+      'chryspar_device_token': 'chrdev_test_token',
+    });
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          syncRepositoryProvider.overrideWithValue(repo),
+          pinSecurityProvider.overrideWithValue(pinSecurity),
+          initialStoreInfoProvider.overrideWithValue({
+            'id': 'store-1',
+            'name': 'Outlet Test',
+            'company_name': 'Chryspar',
+          }),
+          initialAppModeProvider.overrideWithValue(PinSecurityService.modeTeam),
+        ],
+        child: const MaterialApp(
+          home: Scaffold(body: SyncStatusSheet()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Sinkronkan Sekarang'), findsOneWidget);
+    expect(find.text('Sync Produk & Stok'), findsOneWidget);
+
+    await tester.tap(find.text('Sync Produk & Stok'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Sinkronisasi katalog berhasil!'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(milliseconds: 10));
+    await db.close();
+  });
+
+  testWidgets('InventoryScreen in Team mode includes RefreshIndicator', (tester) async {
+    final db = AppDatabase(NativeDatabase.memory());
+    final pinSecurity = PinSecurityService(inMemory: {});
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          pinSecurityProvider.overrideWithValue(pinSecurity),
+          initialStoreInfoProvider.overrideWithValue({
+            'id': 'store-1',
+            'name': 'Outlet Team',
+            'company_name': 'Chryspar',
+          }),
+          initialAppModeProvider.overrideWithValue(PinSecurityService.modeTeam),
+        ],
+        child: const MaterialApp(
+          home: Scaffold(body: InventoryScreen()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(RefreshIndicator), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(milliseconds: 10));
     await db.close();
   });
 }

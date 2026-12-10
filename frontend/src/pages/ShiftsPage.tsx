@@ -35,6 +35,9 @@ import {
   User,
   Calendar,
   SlidersHorizontal,
+  Info,
+  Calculator,
+  Trash2,
 } from 'lucide-react';
 
 interface ShiftItem {
@@ -47,12 +50,20 @@ interface ShiftItem {
   actual_cash: number | null;
   expected_cash: number | null;
   variance: number | null;
-  status: 'OPEN' | 'CLOSED';
+  status: 'OPEN' | 'CLOSED' | 'VOIDED';
   opened_at: string;
   closed_at: string | null;
   total_orders: number;
   total_sales: number;
 }
+
+const VOID_QUICK_REASONS = ['Salah buka shift', 'Duplikat', 'Lainnya'] as const;
+
+const STATUS_BADGE_CLASSES: Record<ShiftItem['status'], string> = {
+  OPEN: 'bg-[#F0FDF4] text-[#15803D] border border-[#BBF7D0]',
+  CLOSED: 'bg-[#F4F4F5] text-[#71717A] border border-[#E5E7EB]',
+  VOIDED: 'bg-[#F4F4F5] text-[#71717A] border border-[#E5E7EB]',
+};
 
 export const ShiftsPage: React.FC = () => {
   const { company } = useAuth();
@@ -70,13 +81,21 @@ export const ShiftsPage: React.FC = () => {
   const [reconcileCash, setReconcileCash] = useState('');
   const [reconcileError, setReconcileError] = useState('');
   const [reconcileSuccess, setReconcileSuccess] = useState('');
+  const [showVoidModal, setShowVoidModal] = useState(false);
+  const [voidReason, setVoidReason] = useState('');
+  const [voidError, setVoidError] = useState('');
+  const [voidSuccess, setVoidSuccess] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const reconcileTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const voidTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     return () => {
       if (reconcileTimeoutRef.current) {
         clearTimeout(reconcileTimeoutRef.current);
+      }
+      if (voidTimeoutRef.current) {
+        clearTimeout(voidTimeoutRef.current);
       }
     };
   }, []);
@@ -164,6 +183,32 @@ export const ShiftsPage: React.FC = () => {
 
   const reconciling = reconcileMutation.isPending;
 
+  const voidMutation = useMutation({
+    mutationFn: async ({ shiftId, reason }: { shiftId: string; reason: string }) => {
+      const res = await api.post(`/shifts/${shiftId}/void`, { reason });
+      if (!res.data?.success) {
+        throw new Error(res.data?.message || 'Gagal membatalkan shift');
+      }
+      return res.data;
+    },
+    onSuccess: () => {
+      setVoidSuccess('Shift kosong berhasil di-void');
+      if (voidTimeoutRef.current) {
+        clearTimeout(voidTimeoutRef.current);
+      }
+      voidTimeoutRef.current = setTimeout(() => {
+        setShowVoidModal(false);
+        queryClient.invalidateQueries({ queryKey: ['shifts'] });
+        queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+      }, 800);
+    },
+    onError: (err: any) => {
+      setVoidError(err.response?.data?.message || err.message || 'Gagal membatalkan shift');
+    },
+  });
+
+  const voiding = voidMutation.isPending;
+
   const viewShiftDetail = async (shift: ShiftItem) => {
     setErrorMessage(null);
     try {
@@ -185,6 +230,14 @@ export const ShiftsPage: React.FC = () => {
     setShowReconcileModal(true);
   };
 
+  const openVoidModal = (shift: ShiftItem) => {
+    setSelectedShift(shift);
+    setVoidReason('');
+    setVoidError('');
+    setVoidSuccess('');
+    setShowVoidModal(true);
+  };
+
   const handleReconcileSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedShift || reconciling) return;
@@ -198,6 +251,64 @@ export const ShiftsPage: React.FC = () => {
     setReconcileError('');
     reconcileMutation.mutate({ shiftId: selectedShift.id, actualCash: actual });
   };
+
+  const handleVoidSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedShift || voiding) return;
+
+    const trimmedReason = voidReason.trim();
+    if (!trimmedReason) {
+      setVoidError('Alasan void wajib diisi');
+      return;
+    }
+
+    setVoidError('');
+    voidMutation.mutate({ shiftId: selectedShift.id, reason: trimmedReason });
+  };
+
+  const renderStatusBadge = (status: ShiftItem['status']) => (
+    <span
+      className={`px-2.5 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap ${STATUS_BADGE_CLASSES[status]}`}
+    >
+      {status}
+    </span>
+  );
+
+  const renderActionButtons = (s: ShiftItem) => (
+    <div className="inline-flex items-center justify-end gap-1.5">
+      <button
+        type="button"
+        onClick={() => viewShiftDetail(s)}
+        title="Rincian Shift"
+        aria-label="Rincian Shift"
+        className="p-1.5 rounded-lg text-[#15803D] bg-[#F0FDF4] hover:bg-[#DCFCE7] border border-[#BBF7D0] transition-colors"
+      >
+        <Info className="w-4 h-4" />
+      </button>
+      {s.status !== 'VOIDED' && (
+        <button
+          type="button"
+          onClick={() => openReconcileModal(s)}
+          title="Rekonsiliasi Shift"
+          aria-label="Rekonsiliasi Shift"
+          className="p-1.5 rounded-lg text-[#18181B] bg-[#F4F4F5] hover:bg-[#E5E7EB] border border-[#E5E7EB] transition-colors"
+        >
+          <Calculator className="w-4 h-4" />
+        </button>
+      )}
+      {s.total_orders === 0 && s.status !== 'VOIDED' && (
+        <button
+          type="button"
+          onClick={() => openVoidModal(s)}
+          title="Void Shift Kosong"
+          aria-label="Void Shift Kosong"
+          className="p-1.5 rounded-lg text-[#B91C1C] bg-[#FEF2F2] hover:bg-[#FEE2E2] border border-[#FECACA] transition-colors"
+        >
+          <Trash2 className="w-4 h-4" />
+        </button>
+      )}
+    </div>
+  );
 
   return (
     <div className="space-y-6">
@@ -266,6 +377,7 @@ export const ShiftsPage: React.FC = () => {
                   <SelectItem value="ALL">Semua Status</SelectItem>
                   <SelectItem value="OPEN">Shift Aktif (OPEN)</SelectItem>
                   <SelectItem value="CLOSED">Shift Ditutup (CLOSED)</SelectItem>
+                  <SelectItem value="VOIDED">Shift Dibatalkan (VOIDED)</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -337,15 +449,7 @@ export const ShiftsPage: React.FC = () => {
                         <span className="truncate">{s.store_name}</span>
                       </div>
                     </div>
-                    {isClosed ? (
-                      <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#F4F4F5] text-[#71717A] border border-[#E5E7EB] whitespace-nowrap">
-                        CLOSED
-                      </span>
-                    ) : (
-                      <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#F0FDF4] text-[#15803D] border border-[#BBF7D0] whitespace-nowrap">
-                        OPEN
-                      </span>
-                    )}
+                    {renderStatusBadge(s.status)}
                   </div>
 
                   <div className="grid grid-cols-3 gap-2 text-xs bg-[#F9FAFB] p-2.5 rounded-xl border border-[#E5E7EB]">
@@ -381,22 +485,7 @@ export const ShiftsPage: React.FC = () => {
                         </span>
                       )}
                     </div>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => viewShiftDetail(s)}
-                        className="px-3 py-1.5 text-xs font-semibold text-[#15803D] bg-[#F0FDF4] border border-[#BBF7D0] rounded-lg"
-                      >
-                        Rincian
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => openReconcileModal(s)}
-                        className="px-3 py-1.5 text-xs font-semibold text-[#18181B] bg-[#F4F4F5] border border-[#E5E7EB] rounded-lg"
-                      >
-                        Rekonsiliasi Shift
-                      </button>
-                    </div>
+                    {renderActionButtons(s)}
                   </div>
                 </div>
               );
@@ -505,29 +594,10 @@ export const ShiftsPage: React.FC = () => {
                         )}
                       </td>
                       <td className="px-5 py-4 text-center">
-                        {isClosed ? (
-                          <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#F4F4F5] text-[#71717A] border border-[#E5E7EB]">
-                            CLOSED
-                          </span>
-                        ) : (
-                          <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#F0FDF4] text-[#15803D] border border-[#BBF7D0]">
-                            OPEN
-                          </span>
-                        )}
+                        {renderStatusBadge(s.status)}
                       </td>
-                      <td className="px-5 py-4 text-right space-x-2">
-                        <button
-                          onClick={() => viewShiftDetail(s)}
-                          className="text-xs font-medium text-[#15803D] hover:underline"
-                        >
-                          Rincian
-                        </button>
-                        <button
-                          onClick={() => openReconcileModal(s)}
-                          className="text-xs font-medium text-[#18181B] bg-[#F4F4F5] hover:bg-[#E5E7EB] px-2.5 py-1 rounded-xl"
-                        >
-                          Rekonsiliasi Shift
-                        </button>
+                      <td className="px-5 py-4 text-right">
+                        {renderActionButtons(s)}
                       </td>
                     </tr>
                   );
@@ -715,6 +785,107 @@ export const ShiftsPage: React.FC = () => {
         </div>
       )}
 
+      {showVoidModal && selectedShift && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl max-w-md w-full p-6 border border-[#E5E7EB] animate-in fade-in zoom-in-95">
+            <div className="flex justify-between items-center pb-4 border-b border-[#E5E7EB]">
+              <h3 className="text-lg font-bold text-[#18181B] flex items-center gap-2">
+                <Trash2 className="w-5 h-5 text-[#B91C1C]" />
+                Void Shift Kosong
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowVoidModal(false)}
+                className="text-[#71717A] hover:text-[#18181B] p-1 rounded-xl"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleVoidSubmit} className="space-y-4 py-4">
+              {voidError && (
+                <div className="p-3 bg-[#FEF2F2] border border-[#FECACA] rounded-xl text-xs text-[#B91C1C] flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                  {voidError}
+                </div>
+              )}
+              {voidSuccess && (
+                <div className="p-3 bg-[#F0FDF4] border border-[#BBF7D0] rounded-xl text-xs text-[#15803D] flex items-center gap-2">
+                  <CheckCircle className="w-4 h-4 flex-shrink-0" />
+                  {voidSuccess}
+                </div>
+              )}
+
+              <div className="bg-[#F9FAFB] border border-[#E5E7EB] p-3 rounded-xl text-xs text-[#71717A] space-y-1">
+                <div>Kasir: <strong className="text-[#18181B]">{selectedShift.cashier_name}</strong></div>
+                <div>Cabang: <strong className="text-[#18181B]">{selectedShift.store_name}</strong></div>
+                <div>Total Pesanan: <strong className="text-[#18181B] tabular-nums">{selectedShift.total_orders}</strong></div>
+              </div>
+
+              <div>
+                <div className="block text-xs font-semibold text-[#18181B] uppercase tracking-wider mb-2">
+                  Pilih Alasan Cepat
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {VOID_QUICK_REASONS.map((chip) => {
+                    const active = voidReason === chip;
+                    return (
+                      <button
+                        key={chip}
+                        type="button"
+                        onClick={() => {
+                          setVoidReason(chip);
+                          setVoidError('');
+                        }}
+                        className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
+                          active
+                            ? 'bg-[#18181B] text-white border-[#18181B]'
+                            : 'bg-[#F4F4F5] text-[#18181B] border-[#E5E7EB] hover:bg-[#E5E7EB]'
+                        }`}
+                      >
+                        {chip}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#18181B] uppercase tracking-wider mb-1">
+                  Alasan Void
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Masukkan alasan void shift..."
+                  value={voidReason}
+                  onChange={(e) => setVoidReason(e.target.value)}
+                  className="w-full px-3 py-2 border border-[#E5E7EB] rounded-xl text-sm text-[#18181B] focus:outline-none focus:ring-2 focus:ring-[#18181B]"
+                />
+              </div>
+
+              <div className="pt-4 border-t border-[#E5E7EB] flex justify-end space-x-2">
+                <button
+                  type="button"
+                  onClick={() => setShowVoidModal(false)}
+                  disabled={voiding}
+                  className="px-4 py-2 bg-[#F4F4F5] hover:bg-[#E5E7EB] text-[#18181B] rounded-xl text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  Batal
+                </button>
+                <LoadingButton
+                  type="submit"
+                  loading={voiding}
+                  className="px-4 py-2 bg-[#B91C1C] hover:bg-[#991B1B] text-white rounded-xl text-sm font-medium"
+                >
+                  Void Shift
+                </LoadingButton>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       <Dialog open={mobileFiltersOpen} onOpenChange={setMobileFiltersOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
@@ -734,6 +905,7 @@ export const ShiftsPage: React.FC = () => {
                   <SelectItem value="ALL">Semua Status</SelectItem>
                   <SelectItem value="OPEN">Shift Aktif (OPEN)</SelectItem>
                   <SelectItem value="CLOSED">Shift Ditutup (CLOSED)</SelectItem>
+                  <SelectItem value="VOIDED">Shift Dibatalkan (VOIDED)</SelectItem>
                 </SelectContent>
               </Select>
             </div>

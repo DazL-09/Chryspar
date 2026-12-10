@@ -334,6 +334,109 @@ test('Issue #68: errorHandler masks 5xx details in production and includes reque
   }
 });
 
+test('Empty Shift Void: shiftRoutes POST /:id/void enforces requireMfa and requireRole', async () => {
+  const shiftRoutesModule = await import('../../src/routes/shiftRoutes.ts');
+  const router = shiftRoutesModule.default as any;
+
+  const voidLayer = router.stack.find((l: any) => l.route?.path === '/:id/void' && l.route?.methods?.post);
+  assert.ok(voidLayer, 'POST /:id/void route must exist on shiftRoutes');
+  const handlers = voidLayer.route.stack.map((s: any) => s.handle?.name);
+  assert.ok(handlers.includes('requireMfa'), `Expected requireMfa on POST /shifts/:id/void, got ${handlers.join(', ')}`);
+  assert.ok(
+    handlers.some((n: string) => n !== 'requireMfa' && n !== 'voidShift'),
+    'Expected requireRole middleware on POST /shifts/:id/void'
+  );
+});
+
+test('Empty Shift Void: voidEmptyShift rejects shifts with active orders and voids empty shifts', async () => {
+  const { voidEmptyShift } = await import('../../src/services/shiftService.ts');
+
+  const fakeClientWithOrders = {
+    async query(sql: string) {
+      if (sql.includes('FROM cash_shifts')) {
+        return { rows: [{ id: 'shift-1', company_id: 'comp-1', status: 'OPEN' }] };
+      }
+      if (sql.includes('FROM orders')) {
+        return { rows: [{ cnt: 2 }] };
+      }
+      return { rows: [] };
+    },
+  } as any;
+
+  await assert.rejects(
+    () =>
+      voidEmptyShift(
+        { shiftId: 'shift-1', companyId: 'comp-1', userId: 'user-1', reason: 'Buka tidak sengaja' },
+        fakeClientWithOrders
+      ),
+    (err: any) => err?.statusCode === 400 && /transaksi/i.test(err?.message)
+  );
+
+  const executedQueries: Array<{ sql: string; params: any[] }> = [];
+  const fakeClientEmpty = {
+    async query(sql: string, params: any[] = []) {
+      executedQueries.push({ sql, params });
+      if (sql.includes('FROM cash_shifts')) {
+        return { rows: [{ id: 'shift-2', company_id: 'comp-1', status: 'OPEN' }] };
+      }
+      if (sql.includes('FROM orders')) {
+        return { rows: [{ cnt: 0 }] };
+      }
+      return { rows: [] };
+    },
+  } as any;
+
+  const result = await voidEmptyShift(
+    { shiftId: 'shift-2', companyId: 'comp-1', userId: 'user-1', reason: 'Salah buka shift' },
+    fakeClientEmpty
+  );
+
+  assert.deepEqual(result, {
+    id: 'shift-2',
+    status: 'VOIDED',
+    void_reason: 'Salah buka shift',
+    void_by: 'user-1',
+  });
+  assert.ok(
+    executedQueries.some((q) => q.sql.includes('FROM cash_shifts') && q.sql.includes('FOR UPDATE')),
+    'Expected FOR UPDATE lock on cash_shifts'
+  );
+  assert.ok(
+    executedQueries.some((q) => q.sql.includes("UPDATE cash_shifts") && q.sql.includes("status = 'VOIDED'")),
+    'Expected UPDATE cash_shifts to VOIDED'
+  );
+  assert.ok(
+    executedQueries.some(
+      (q) => q.sql.includes('INSERT INTO audit_logs') && q.params.includes('SHIFT_VOID')
+    ),
+    'Expected SHIFT_VOID audit log insert'
+  );
+});
+
+test('Empty Shift Void: voidShift controller validates UUID id and non-empty reason', async () => {
+  const { voidShift } = await import('../../src/controllers/shiftController.ts');
+
+  const badIdReq = {
+    user: { companyId: 'comp-1', userId: 'user-1' },
+    params: { id: 'not-a-uuid' },
+    body: { reason: 'Test' },
+  } as unknown as Request;
+  const badIdRes = mockRes();
+  await voidShift(badIdReq, badIdRes);
+  assert.equal(badIdRes.statusCode, 400);
+  assert.equal(badIdRes.body?.success, false);
+
+  const emptyReasonReq = {
+    user: { companyId: 'comp-1', userId: 'user-1' },
+    params: { id: '11111111-1111-1111-1111-111111111111' },
+    body: { reason: '   ' },
+  } as unknown as Request;
+  const emptyReasonRes = mockRes();
+  await voidShift(emptyReasonReq, emptyReasonRes);
+  assert.equal(emptyReasonRes.statusCode, 400);
+  assert.equal(emptyReasonRes.body?.success, false);
+});
+
 
 
 

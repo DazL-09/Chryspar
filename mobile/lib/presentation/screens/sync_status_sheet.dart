@@ -94,6 +94,80 @@ class _SyncStatusSheetState extends ConsumerState<SyncStatusSheet> {
     }
   }
 
+  Future<void> _triggerProductSync() async {
+    final syncRepo = ref.read(syncRepositoryProvider);
+    final cashier = ref.read(cashierProvider);
+    final pinSecurity = ref.read(pinSecurityProvider);
+    final identity = ref.read(terminalIdentityProvider);
+    final storeId = identity.storeId ?? '';
+
+    setState(() {
+      _isSyncing = true;
+      _statusMessage = 'Mengambil katalog produk & stok dari server...';
+      _logs.clear();
+    });
+
+    try {
+      final rawToken = (cashier.token != null && cashier.token!.isNotEmpty)
+          ? cashier.token!
+          : ((await pinSecurity.getDeviceToken()) ?? '');
+      final tokenKind = rawToken.isEmpty
+          ? 'EMPTY'
+          : rawToken.startsWith('chrdev_')
+              ? 'device (${rawToken.substring(0, rawToken.length < 12 ? rawToken.length : 12)}...)'
+              : 'jwt (len=${rawToken.length})';
+
+      _addLog('GET ${syncRepo.baseUrl}${ApiConstants.categories}');
+      _addLog('GET ${syncRepo.baseUrl}${ApiConstants.products}?store_id=$storeId');
+      _addLog('GET ${syncRepo.baseUrl}${ApiConstants.inventoryStock}?store_id=$storeId');
+      _addLog('Token: $tokenKind');
+
+      if (storeId.isEmpty) {
+        _addLog('ERROR: Store ID kosong');
+        if (mounted) {
+          setState(() {
+            _statusMessage = 'Store ID belum tersedia. Pasangkan perangkat terlebih dahulu.';
+          });
+        }
+        return;
+      }
+
+      final syncedProducts = await syncRepo.refreshCatalogFromServer(
+        token: rawToken,
+        storeId: storeId,
+      );
+      final syncedStocks = await syncRepo.refreshInventoryStockFromServer(
+        token: rawToken,
+        storeId: storeId,
+      );
+
+      _addLog('Response: products=$syncedProducts stock_items=${syncedStocks.length}');
+
+      if (mounted) {
+        setState(() {
+          _statusMessage =
+              'Sinkronisasi katalog berhasil! $syncedProducts produk, ${syncedStocks.length} stok diperbarui.';
+        });
+      }
+    } catch (e) {
+      _addLog('ERROR: $e');
+      if (mounted) {
+        setState(() {
+          final err = e.toString();
+          _statusMessage = err.contains('401')
+              ? 'Autentikasi gagal (401). Masuk ulang sebagai owner dari menu Perangkat & Outlet.'
+              : 'Gagal sinkronisasi katalog: $err';
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSyncing = false;
+        });
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final db = ref.watch(databaseProvider);
@@ -253,6 +327,21 @@ class _SyncStatusSheetState extends ConsumerState<SyncStatusSheet> {
                         )
                       : const Icon(Icons.sync),
                   label: Text(_isSyncing ? 'Menyinkronkan...' : 'Sinkronkan Sekarang'),
+                ),
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: _isSyncing ? null : _triggerProductSync,
+                  icon: _isSyncing
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.inventory_2_outlined),
+                  label: Text(_isSyncing ? 'Menyinkronkan...' : 'Sync Produk & Stok'),
                 ),
               ),
               if (rejected.isNotEmpty) ...[

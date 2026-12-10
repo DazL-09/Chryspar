@@ -1,7 +1,8 @@
 import { Request, Response } from 'express';
 import { pool } from '../config/db';
-import { reconcileShift } from '../services/shiftService';
+import { reconcileShift, voidEmptyShift } from '../services/shiftService';
 import { resolveStoreForCompany } from '../services/storeService';
+import { HttpError } from '../utils/httpError';
 
 export async function getShifts(req: Request, res: Response): Promise<void> {
   const companyId = req.user!.companyId;
@@ -73,6 +74,7 @@ export async function getShifts(req: Request, res: Response): Promise<void> {
                cs.expected_cash::text AS expected_cash,
                cs.variance::text AS variance,
                cs.status, cs.opened_at, cs.closed_at,
+               cs.void_reason, cs.void_at,
                s.name AS store_name,
                u.name AS cashier_name
         FROM cash_shifts cs
@@ -137,6 +139,7 @@ export async function getShiftById(req: Request, res: Response): Promise<void> {
               cs.expected_cash::text AS expected_cash,
               cs.variance::text AS variance,
               cs.status, cs.opened_at, cs.closed_at,
+              cs.void_reason, cs.void_at,
               s.name AS store_name,
               u.name AS cashier_name
        FROM cash_shifts cs
@@ -193,7 +196,6 @@ export async function reconcileShiftEndpoint(req: Request, res: Response): Promi
   }
 
   try {
-    // Verify shift exists and belongs to company
     const checkRes = await pool.query(
       'SELECT id FROM cash_shifts WHERE id = $1 AND company_id = $2',
       [id, companyId]
@@ -213,6 +215,45 @@ export async function reconcileShiftEndpoint(req: Request, res: Response): Promi
     });
   } catch (error: any) {
     console.error('[ShiftController.reconcileShiftEndpoint] Error:', error);
+    res.status(500).json({ success: false, message: 'Terjadi kesalahan internal server.' });
+  }
+}
+
+export async function voidShift(req: Request, res: Response): Promise<void> {
+  const companyId = req.user!.companyId;
+  const userId = req.user!.userId;
+  const { id } = req.params;
+  const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
+
+  if (!id || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+    res.status(400).json({ success: false, message: 'Parameter id shift tidak valid' });
+    return;
+  }
+
+  if (!reason) {
+    res.status(400).json({ success: false, message: 'Alasan pembatalan shift (reason) wajib diisi' });
+    return;
+  }
+
+  try {
+    const result = await voidEmptyShift({
+      shiftId: id,
+      companyId,
+      userId,
+      reason,
+    });
+
+    res.json({
+      success: true,
+      message: 'Shift kosong berhasil di-void',
+      data: result,
+    });
+  } catch (error: any) {
+    if (error instanceof HttpError) {
+      res.status(error.statusCode).json({ success: false, message: error.message });
+      return;
+    }
+    console.error('[ShiftController.voidShift] Error:', error);
     res.status(500).json({ success: false, message: 'Terjadi kesalahan internal server.' });
   }
 }

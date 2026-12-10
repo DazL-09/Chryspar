@@ -1,5 +1,7 @@
 import { PoolClient } from 'pg';
 import { pool, withTransaction } from '../config/db';
+import { HttpError } from '../utils/httpError';
+import { recordAuditLog } from './auditService';
 
 export interface ShiftInput {
   id?: string;
@@ -26,9 +28,6 @@ export interface ShiftReconciliationResult {
   status: 'OPEN' | 'CLOSED';
 }
 
-/**
- * Calculates total CASH sales for a given shift, excluding VOID/VOIDED orders.
- */
 export async function calculateShiftCashSales(
   shiftId: string,
   client?: PoolClient
@@ -45,11 +44,6 @@ export async function calculateShiftCashSales(
   return parseInt(res.rows[0].total_cash, 10);
 }
 
-/**
- * Reconciles a shift (Blind Shift Count).
- * expected_cash = start_cash + total_cash_sales
- * variance = actual_cash - expected_cash
- */
 export async function reconcileShift(
   shiftId: string,
   actualCashInput?: number | null,
@@ -76,7 +70,6 @@ export async function reconcileShift(
   const shiftRow = shiftRes.rows[0];
   const startCash = parseInt(shiftRow.start_cash, 10);
 
-  // Actual cash physically counted by cashier (or already stored)
   const actualCash =
     actualCashInput !== undefined && actualCashInput !== null
       ? Math.round(Number(actualCashInput))
@@ -109,5 +102,90 @@ export async function reconcileShift(
     actual_cash: actualCash,
     variance: variance,
     status: status,
+  };
+}
+
+export interface VoidEmptyShiftParams {
+  shiftId: string;
+  companyId: string;
+  userId: string;
+  reason: string;
+}
+
+export interface VoidEmptyShiftResult {
+  id: string;
+  status: 'VOIDED';
+  void_reason: string;
+  void_by: string;
+}
+
+export async function voidEmptyShift(
+  params: VoidEmptyShiftParams,
+  client?: PoolClient
+): Promise<VoidEmptyShiftResult> {
+  if (!client) {
+    return withTransaction((txClient) => voidEmptyShift(params, txClient));
+  }
+  const db = client;
+  const { shiftId, companyId, userId, reason } = params;
+
+  const shiftRes = await db.query(
+    `SELECT id, company_id, status
+     FROM cash_shifts
+     WHERE id = $1 AND company_id = $2
+     FOR UPDATE`,
+    [shiftId, companyId]
+  );
+
+  if (shiftRes.rows.length === 0) {
+    throw new HttpError(404, 'Shift tidak ditemukan');
+  }
+
+  if (shiftRes.rows[0].status === 'VOIDED') {
+    throw new HttpError(400, 'Shift sudah berstatus VOIDED');
+  }
+
+  const ordersRes = await db.query(
+    `SELECT COUNT(*)::int AS cnt
+     FROM orders
+     WHERE shift_id = $1 AND status NOT IN ('VOID', 'VOIDED')`,
+    [shiftId]
+  );
+
+  const activeOrderCount = parseInt(ordersRes.rows[0]?.cnt ?? '0', 10);
+  if (activeOrderCount > 0) {
+    throw new HttpError(400, 'Shift yang sudah memiliki transaksi tidak dapat di-void');
+  }
+
+  await db.query(
+    `UPDATE cash_shifts
+     SET status = 'VOIDED',
+         void_reason = $1,
+         void_by = $2,
+         void_at = NOW()
+     WHERE id = $3 AND company_id = $4`,
+    [reason, userId, shiftId, companyId]
+  );
+
+  await recordAuditLog(
+    {
+      companyId,
+      userId,
+      action: 'SHIFT_VOID',
+      entity: 'CASH_SHIFTS',
+      entityId: shiftId,
+      details: {
+        shift_id: shiftId,
+        reason,
+      },
+    },
+    db
+  );
+
+  return {
+    id: shiftId,
+    status: 'VOIDED',
+    void_reason: reason,
+    void_by: userId,
   };
 }
