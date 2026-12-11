@@ -121,6 +121,12 @@ docker-compose.override.yml
 version
 analysis_benchmark.json
 
+
+.agents/
+.codegraph/
+.freebuff/
+docs/
+
 # packages file containing multi-root paths
 .packages.generated
 
