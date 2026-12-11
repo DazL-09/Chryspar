@@ -383,10 +383,10 @@ export async function pairReviewerDevice(req: Request, res: Response): Promise<v
       const nextNum = (countRes.rows[0]?.cnt ?? 0) + 1;
       const reviewerName = `Reviewer ${nextNum}`;
       const insertedUser = await pool.query(
-        `INSERT INTO users (company_id, store_id, name, role, auth_provider, is_active)
-         VALUES ($1, $2, $3, 'CASHIER', 'pin', true)
+        `INSERT INTO users (company_id, store_id, firebase_uid, name, role, auth_provider, is_active)
+         VALUES ($1, $2, $3, $4, 'CASHIER', 'FIREBASE', true)
          RETURNING id, name, role, pin_hash`,
-        [bound.info.company_id, bound.info.id, reviewerName]
+        [bound.info.company_id, bound.info.id, `pending-${crypto.randomUUID()}`, reviewerName]
       );
       enrolledUser = insertedUser.rows[0];
       await pool.query(
