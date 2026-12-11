@@ -213,6 +213,17 @@ export const StorePage: React.FC = () => {
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
         {loading ? (
           Array.from({ length: 3 }).map((_, idx) => <Skeleton key={idx} className="h-52 rounded-xl" />)
+        ) : storesQuery.isError ? (
+          <div className="col-span-full bg-white p-10 rounded-xl border border-[#FECACA] text-center space-y-2">
+            <AlertCircle className="w-7 h-7 text-[#B91C1C] mx-auto" />
+            <p className="text-sm font-semibold text-[#18181B]">Gagal memuat daftar gerai.</p>
+            <p className="text-xs text-[#71717A]">
+              {(storesQuery.error as Error)?.message || 'Terjadi kesalahan saat mengambil data cabang.'}
+            </p>
+            <Button type="button" variant="outline" size="sm" onClick={() => storesQuery.refetch()}>
+              Coba Lagi
+            </Button>
+          </div>
         ) : stores.length === 0 ? (
           <div className="col-span-full bg-white p-10 rounded-xl border border-[#E5E7EB] text-center space-y-2">
             <p className="text-sm font-medium text-[#18181B]">Belum ada cabang toko terdaftar.</p>

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useSearchParams, useParams, Navigate, Link } from 'react-router-dom';
-import { Smartphone, Copy, Check, ExternalLink, AlertCircle } from 'lucide-react';
+import { Smartphone, Copy, Check, ExternalLink, AlertCircle, Download } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 export const PairRedirectPage: React.FC = () => {
@@ -16,6 +16,7 @@ export const PairRedirectPage: React.FC = () => {
 
   const deepLink = code ? `chryspar://pair?code=${encodeURIComponent(code)}` : '';
   const currentLink = window.location.href;
+  const appDownloadUrl = (import.meta.env.VITE_APP_DOWNLOAD_URL || '').trim();
 
   const handleCopyLink = () => {
     navigator.clipboard?.writeText(currentLink);
@@ -74,6 +75,22 @@ export const PairRedirectPage: React.FC = () => {
                   Salin Link Pairing
                 </>
               )}
+            </Button>
+          </div>
+        )}
+
+        {appDownloadUrl && (
+          <div className="pt-4 border-t border-[#E5E7EB] space-y-2.5 text-center">
+            <p className="text-xs text-[#71717A]">Belum punya aplikasi Chryspar POS di perangkat ini?</p>
+            <Button
+              asChild
+              variant="outline"
+              className="w-full h-10 text-xs font-semibold border-[#E5E7EB]"
+            >
+              <a href={appDownloadUrl} target="_blank" rel="noopener noreferrer">
+                <Download className="w-4 h-4 mr-1.5" />
+                Unduh Aplikasi Chryspar POS
+              </a>
             </Button>
           </div>
         )}
