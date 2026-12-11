@@ -16,19 +16,23 @@ class CatalogState {
   const CatalogState({
     this.searchQuery = '',
     this.selectedCategoryName,
+    this.isGridView = true,
   });
 
   final String searchQuery;
   final String? selectedCategoryName;
+  final bool isGridView;
 
   CatalogState copyWith({
     String? searchQuery,
     String? selectedCategoryName,
+    bool? isGridView,
     bool clearCategory = false,
   }) {
     return CatalogState(
       searchQuery: searchQuery ?? this.searchQuery,
       selectedCategoryName: clearCategory ? null : (selectedCategoryName ?? this.selectedCategoryName),
+      isGridView: isGridView ?? this.isGridView,
     );
   }
 }
@@ -41,6 +45,10 @@ class CatalogViewModel extends Notifier<CatalogState> {
 
   void setSearchQuery(String query) {
     state = state.copyWith(searchQuery: query.trim().toLowerCase());
+  }
+
+  void setGridView(bool isGrid) {
+    state = state.copyWith(isGridView: isGrid);
   }
 
   void selectCategory(String? categoryName) {

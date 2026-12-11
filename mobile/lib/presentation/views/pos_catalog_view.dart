@@ -128,24 +128,54 @@ class PosCatalogView extends ConsumerWidget {
               Builder(
                 builder: (context) {
                   final categories = categoriesAsync.value ?? [];
-                  return SizedBox(
-                    height: 36,
-                    child: ListView(
-                      scrollDirection: Axis.horizontal,
-                      children: [
-                        _categoryPill(
-                          l10n.catalogAll,
-                          selected: catalogState.selectedCategoryName == null,
-                          onTap: () => vm.selectCategory(null),
-                        ),
-                        for (final cat in categories)
-                          _categoryPill(
-                            cat.name,
-                            selected: catalogState.selectedCategoryName == cat.name,
-                            onTap: () => vm.selectCategory(cat.name),
+                  return Row(
+                    children: [
+                      Expanded(
+                        child: SizedBox(
+                          height: 36,
+                          child: ListView(
+                            scrollDirection: Axis.horizontal,
+                            children: [
+                              _categoryPill(
+                                l10n.catalogAll,
+                                selected: catalogState.selectedCategoryName == null,
+                                onTap: () => vm.selectCategory(null),
+                              ),
+                              for (final cat in categories)
+                                _categoryPill(
+                                  cat.name,
+                                  selected: catalogState.selectedCategoryName == cat.name,
+                                  onTap: () => vm.selectCategory(cat.name),
+                                ),
+                            ],
                           ),
-                      ],
-                    ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.all(3),
+                        decoration: BoxDecoration(
+                          color: AppTheme.surface,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: AppTheme.border),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _viewToggleBtn(
+                              icon: Icons.grid_view_rounded,
+                              active: catalogState.isGridView,
+                              onTap: () => vm.setGridView(true),
+                            ),
+                            _viewToggleBtn(
+                              icon: Icons.view_list_rounded,
+                              active: !catalogState.isGridView,
+                              onTap: () => vm.setGridView(false),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   );
                 },
               ),
@@ -174,37 +204,52 @@ class PosCatalogView extends ConsumerWidget {
                             ),
                           ],
                         ))
-                  : LayoutBuilder(
-                      builder: (context, constraints) => GridView.builder(
-                        physics: isSolo ? null : const AlwaysScrollableScrollPhysics(),
-                        padding: const EdgeInsets.all(16),
-                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: Responsive.gridColumns(constraints.maxWidth),
-                          mainAxisExtent: 162,
-                          crossAxisSpacing: 12,
-                          mainAxisSpacing: 12,
-                        ),
-                        itemCount: products.length,
-                        itemBuilder: (context, index) {
-                          final product = products[index];
-                          final cartItems = ref.watch(cartProvider);
-                          final cartQty = cartItems[product.id]?.quantity ?? 0;
-                          final inCart = cartQty > 0;
-                          return _ProductCard(
-                            product: product,
-                            lowStock: product.currentStock <= CatalogViewModel.lowStockThreshold,
-                            inCart: inCart,
-                            onToggleCart: () {
-                              if (inCart) {
-                                ref.read(cartProvider.notifier).updateQuantity(product.id, cartQty - 1);
-                              } else {
-                                ref.read(cartProvider.notifier).addProduct(product);
-                              }
+                  : catalogState.isGridView
+                      ? LayoutBuilder(
+                          builder: (context, constraints) => GridView.builder(
+                            physics: isSolo ? null : const AlwaysScrollableScrollPhysics(),
+                            padding: const EdgeInsets.all(16),
+                            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: Responsive.gridColumns(constraints.maxWidth),
+                              mainAxisExtent: 232,
+                              crossAxisSpacing: 12,
+                              mainAxisSpacing: 12,
+                            ),
+                            itemCount: products.length,
+                            itemBuilder: (context, index) {
+                              final product = products[index];
+                              final cartItems = ref.watch(cartProvider);
+                              final cartQty = cartItems[product.id]?.quantity ?? 0;
+                              return _ProductCard(
+                                product: product,
+                                lowStock: product.currentStock <= CatalogViewModel.lowStockThreshold,
+                                cartQty: cartQty,
+                                onAdd: () => ref.read(cartProvider.notifier).addProduct(product),
+                                onDecrement: () => ref.read(cartProvider.notifier).updateQuantity(product.id, cartQty - 1),
+                                onIncrement: () => ref.read(cartProvider.notifier).updateQuantity(product.id, cartQty + 1),
+                              );
                             },
-                          );
-                        },
-                      ),
-                    );
+                          ),
+                        )
+                      : ListView.separated(
+                          physics: isSolo ? null : const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.all(16),
+                          itemCount: products.length,
+                          separatorBuilder: (_, _) => const SizedBox(height: 10),
+                          itemBuilder: (context, index) {
+                            final product = products[index];
+                            final cartItems = ref.watch(cartProvider);
+                            final cartQty = cartItems[product.id]?.quantity ?? 0;
+                            return _ProductListTile(
+                              product: product,
+                              lowStock: product.currentStock <= CatalogViewModel.lowStockThreshold,
+                              cartQty: cartQty,
+                              onAdd: () => ref.read(cartProvider.notifier).addProduct(product),
+                              onDecrement: () => ref.read(cartProvider.notifier).updateQuantity(product.id, cartQty - 1),
+                              onIncrement: () => ref.read(cartProvider.notifier).updateQuantity(product.id, cartQty + 1),
+                            );
+                          },
+                        );
 
               if (isSolo) {
                 return listContent;
@@ -217,6 +262,30 @@ class PosCatalogView extends ConsumerWidget {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _viewToggleBtn({
+    required IconData icon,
+    required bool active,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: 30,
+        height: 28,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: active ? AppTheme.ink : Colors.transparent,
+          borderRadius: BorderRadius.circular(7),
+        ),
+        child: Icon(
+          icon,
+          size: 18,
+          color: active ? Colors.white : AppTheme.inkMuted,
+        ),
+      ),
     );
   }
 
@@ -247,106 +316,167 @@ class _ProductCard extends StatelessWidget {
   const _ProductCard({
     required this.product,
     required this.lowStock,
-    required this.inCart,
-    required this.onToggleCart,
+    required this.cartQty,
+    required this.onAdd,
+    required this.onDecrement,
+    required this.onIncrement,
   });
 
   final LocalProduct product;
   final bool lowStock;
-  final bool inCart;
-  final VoidCallback onToggleCart;
+  final int cartQty;
+  final VoidCallback onAdd;
+  final VoidCallback onDecrement;
+  final VoidCallback onIncrement;
 
   @override
   Widget build(BuildContext context) {
-    final borderColor = inCart
-        ? AppTheme.success
-        : (lowStock ? AppTheme.warn : AppTheme.border);
+    final inCart = cartQty > 0;
     return Container(
+      padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: lowStock ? AppTheme.warnSoft : AppTheme.surface,
-        borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+        color: AppTheme.surface,
+        borderRadius: BorderRadius.circular(16),
       ),
       foregroundDecoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-        border: Border.all(color: borderColor, width: inCart ? 1.5 : 1),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: inCart ? AppTheme.ink : AppTheme.border,
+          width: inCart ? 1.5 : 1,
+        ),
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Expanded(
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: ProductThumb(
-                    size: double.infinity,
-                    lowStock: lowStock,
-                    imageUrl: product.imageUrl,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: ProductVisual(
+                      name: product.name,
+                      imageUrl: product.imageUrl,
+                      lowStock: lowStock,
+                    ),
                   ),
+                  Positioned(
+                    top: 8,
+                    right: 8,
+                    child: StockPillBadge(stock: product.currentStock, lowStock: lowStock),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            product.name,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: AppTheme.row.copyWith(fontSize: 13, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  CurrencyFormatter.formatBigInt(product.sellingPrice),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTheme.row.copyWith(fontSize: 13, fontWeight: FontWeight.w600),
                 ),
-                Positioned(
-                  top: 6,
-                  right: 6,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: lowStock ? AppTheme.warnSoft : AppTheme.surface,
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(color: lowStock ? AppTheme.warn : AppTheme.border),
+              ),
+              QtyStepperControl(
+                qty: cartQty,
+                onAdd: onAdd,
+                onDecrement: onDecrement,
+                onIncrement: onIncrement,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ProductListTile extends StatelessWidget {
+  const _ProductListTile({
+    required this.product,
+    required this.lowStock,
+    required this.cartQty,
+    required this.onAdd,
+    required this.onDecrement,
+    required this.onIncrement,
+  });
+
+  final LocalProduct product;
+  final bool lowStock;
+  final int cartQty;
+  final VoidCallback onAdd;
+  final VoidCallback onDecrement;
+  final VoidCallback onIncrement;
+
+  @override
+  Widget build(BuildContext context) {
+    final inCart = cartQty > 0;
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: AppTheme.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: inCart ? AppTheme.ink : AppTheme.border,
+          width: inCart ? 1.5 : 1,
+        ),
+      ),
+      child: Row(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: SizedBox(
+              width: 56,
+              height: 56,
+              child: ProductVisual(
+                name: product.name,
+                imageUrl: product.imageUrl,
+                lowStock: lowStock,
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  product.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTheme.row.copyWith(fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    Text(
+                      CurrencyFormatter.formatBigInt(product.sellingPrice),
+                      style: AppTheme.meta.copyWith(color: AppTheme.ink, fontWeight: FontWeight.w600),
                     ),
-                    child: Text(
-                      '${product.currentStock} Unit',
-                      style: AppTheme.label.copyWith(
-                        fontSize: 10,
-                        color: lowStock ? AppTheme.warn : AppTheme.ink,
-                      ),
-                    ),
-                  ),
+                    const SizedBox(width: 8),
+                    StockPillBadge(stock: product.currentStock, lowStock: lowStock),
+                  ],
                 ),
               ],
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
-            child: Text(
-              product.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppTheme.row.copyWith(fontSize: 13),
-            ),
-          ),
-          Container(
-            height: 40,
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            decoration: const BoxDecoration(color: AppTheme.fill),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    CurrencyFormatter.formatBigInt(product.sellingPrice),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTheme.row.copyWith(fontSize: 13),
-                  ),
-                ),
-                GestureDetector(
-                  onTap: onToggleCart,
-                  child: Container(
-                    width: 30,
-                    height: 30,
-                    decoration: BoxDecoration(
-                      color: inCart ? AppTheme.success : AppTheme.ink,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      inCart ? Icons.remove : Icons.add,
-                      color: Colors.white,
-                      size: 18,
-                    ),
-                  ),
-                ),
-              ],
-            ),
+          const SizedBox(width: 8),
+          QtyStepperControl(
+            qty: cartQty,
+            onAdd: onAdd,
+            onDecrement: onDecrement,
+            onIncrement: onIncrement,
           ),
         ],
       ),

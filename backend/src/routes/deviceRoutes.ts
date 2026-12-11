@@ -3,6 +3,7 @@ import {
   bindDevice,
   createPairingCode,
   getDevices,
+  getPairingCodeStatus,
   pairDemoDevice,
   pairDevice,
   pairReviewerDevice,
@@ -24,6 +25,12 @@ const pairDeviceLimiter = createRateLimiter({
 router.post('/pair', pairDeviceLimiter, pairDevice);
 router.post('/pair-reviewer', pairDeviceLimiter, pairReviewerDevice);
 router.post('/pairing-codes', authenticateToken, requireRole(['OWNER', 'MANAGER']), createPairingCode);
+router.get(
+  '/pairing-codes/:id',
+  authenticateToken,
+  requireRole(['OWNER', 'MANAGER']),
+  getPairingCodeStatus
+);
 router.post('/pair-demo', pairDeviceLimiter, authenticateToken, pairDemoDevice);
 router.post('/setup-staff-pin', pairDeviceLimiter, authenticateToken, setupStaffPin);
 

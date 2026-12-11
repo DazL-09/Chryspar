@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 
 export interface PairingCodeResponse {
+  id?: string;
   code: string;
   store_id?: string;
   expires_at: string;
@@ -95,6 +96,32 @@ export const PairingCodeModal: React.FC<PairingCodeModalProps> = ({ store, onClo
     const timer = setInterval(updateCountdown, 1000);
     return () => clearInterval(timer);
   }, [data]);
+
+  useEffect(() => {
+    if (!store || !data?.id) return;
+    if (new Date(data.expires_at).getTime() <= Date.now()) return;
+
+    let cancelled = false;
+    const checkStatus = async () => {
+      try {
+        const res = await api.get<{ success: boolean; data?: { used_at: string | null } }>(
+          `/devices/pairing-codes/${data.id}`
+        );
+        if (!cancelled && res.data?.success && res.data?.data?.used_at) {
+          pairingCache.delete(cacheKey);
+          onClose();
+        }
+      } catch {
+      }
+    };
+
+    checkStatus();
+    const timer = setInterval(checkStatus, 2500);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [store, data?.id, data?.expires_at, cacheKey, onClose]);
 
   const pairingLink = data ? `${window.location.origin}/p/${encodeURIComponent(data.code)}` : '';
   const whatsappText = data

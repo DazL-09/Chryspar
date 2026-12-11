@@ -134,11 +134,16 @@ void main() {
 
     expect(find.byType(SoloSetupView), findsOneWidget);
 
-    await tester.enterText(find.widgetWithText(TextField, 'Nama Toko / Usaha'), 'Toko Berkah');
-    await tester.enterText(find.widgetWithText(TextField, 'Nama Pemilik / Kasir'), 'Sari');
-    await tester.enterText(find.widgetWithText(TextField, 'PIN POS 6-Digit'), '654321');
-    await tester.enterText(find.widgetWithText(TextField, 'Konfirmasi PIN 6-Digit'), '654321');
-    final submitBtn = find.widgetWithText(ElevatedButton, 'Mulai Gunakan POS');
+    await tester.enterText(find.widgetWithText(TextField, 'Contoh: Kopi Senja'), 'Toko Berkah');
+    await tester.enterText(find.widgetWithText(TextField, 'Contoh: Budi Santoso'), 'Sari');
+    final nextBtn = find.text('Lanjut Buat PIN');
+    await tester.ensureVisible(nextBtn);
+    await tester.tap(nextBtn);
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byKey(const Key('soloPinField')), '654321');
+    await tester.enterText(find.byKey(const Key('soloConfirmPinField')), '654321');
+    final submitBtn = find.text('Selesai & Masuk POS');
     await tester.ensureVisible(submitBtn);
     await tester.tap(submitBtn);
     await tester.pump();

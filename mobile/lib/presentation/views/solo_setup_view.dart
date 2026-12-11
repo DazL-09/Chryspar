@@ -23,6 +23,10 @@ class _SoloSetupViewState extends ConsumerState<SoloSetupView> {
   final TextEditingController _ownerController = TextEditingController();
   final TextEditingController _pinController = TextEditingController();
   final TextEditingController _confirmPinController = TextEditingController();
+  final FocusNode _pinFocus = FocusNode();
+  final FocusNode _confirmPinFocus = FocusNode();
+  int _step = 0;
+  bool _showPin = false;
   bool _loading = false;
   String? _error;
 
@@ -32,7 +36,22 @@ class _SoloSetupViewState extends ConsumerState<SoloSetupView> {
     _ownerController.dispose();
     _pinController.dispose();
     _confirmPinController.dispose();
+    _pinFocus.dispose();
+    _confirmPinFocus.dispose();
     super.dispose();
+  }
+
+  void _nextToPinStep() {
+    final storeName = _storeController.text.trim();
+    final ownerName = _ownerController.text.trim();
+    if (storeName.isEmpty || ownerName.isEmpty) {
+      setState(() => _error = context.l10n.soloSetupRequiredError);
+      return;
+    }
+    setState(() {
+      _error = null;
+      _step = 1;
+    });
   }
 
   Future<void> _submit() async {
@@ -42,7 +61,10 @@ class _SoloSetupViewState extends ConsumerState<SoloSetupView> {
     final confirmPin = _confirmPinController.text.trim();
 
     if (storeName.isEmpty || ownerName.isEmpty) {
-      setState(() => _error = context.l10n.soloSetupRequiredError);
+      setState(() {
+        _step = 0;
+        _error = context.l10n.soloSetupRequiredError;
+      });
       return;
     }
     if (!RegExp(r'^\d{6}$').hasMatch(pin)) {
@@ -149,63 +171,258 @@ class _SoloSetupViewState extends ConsumerState<SoloSetupView> {
 
   @override
   Widget build(BuildContext context) {
-    return AuthScaffold(
-      title: context.l10n.soloSetupTitle,
-      subtitle: context.l10n.soloSetupSubtitle,
+    return Scaffold(
+      backgroundColor: AppTheme.canvas,
+      body: SafeArea(
+        child: Column(
+          children: [
+            StepBackBar(
+              padding: const EdgeInsets.fromLTRB(12, 8, 20, 0),
+              backTooltip: context.l10n.commonBack,
+              stepLabel: _step == 0 ? '1 / 2' : '2 / 2',
+              onBack: _loading
+                  ? null
+                  : () {
+                      if (_step == 1) {
+                        setState(() {
+                          _step = 0;
+                          _error = null;
+                        });
+                      } else {
+                        Navigator.of(context).maybePop();
+                      }
+                    },
+            ),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 420),
+                    child: _step == 0 ? _buildIdentityStep(context) : _buildPinStep(context),
+                  ),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 8, 24, 20),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 420),
+                  child: _step == 0
+                      ? Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            PillActionButton(
+                              label: 'Lanjut Buat PIN',
+                              trailingIcon: Icons.arrow_forward,
+                              onPressed: _loading ? null : _nextToPinStep,
+                            ),
+                            const SizedBox(height: 16),
+                            GestureDetector(
+                              onTap: _loading ? null : _restoreFromJsonFile,
+                              child: Wrap(
+                                alignment: WrapAlignment.center,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                spacing: 6,
+                                children: [
+                                  const Icon(
+                                    Icons.upload_file_outlined,
+                                    size: 16,
+                                    color: AppTheme.inkMuted,
+                                  ),
+                                  Text.rich(
+                                    TextSpan(
+                                      style: AppTheme.meta.copyWith(fontSize: 13),
+                                      children: const [
+                                        TextSpan(text: 'Sudah punya backup? '),
+                                        TextSpan(
+                                          text: 'Restore file.json',
+                                          style: TextStyle(
+                                            color: AppTheme.ink,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        )
+                      : PillActionButton(
+                          label: 'Selesai & Masuk POS',
+                          trailingIcon: Icons.check,
+                          loading: _loading,
+                          onPressed: _submit,
+                        ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildIdentityStep(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (_error != null) ...[
-          AuthErrorBanner(message: _error!),
-          const SizedBox(height: 12),
-        ],
-        AuthField(
-          controller: _storeController,
-          label: context.l10n.soloSetupStoreLabel,
-          icon: Icons.storefront_outlined,
-          enabled: !_loading,
-        ),
-        AuthField(
-          controller: _ownerController,
-          label: context.l10n.soloSetupOwnerLabel,
-          icon: Icons.person_outline,
-          enabled: !_loading,
-        ),
-        AuthField(
-          controller: _pinController,
-          label: context.l10n.soloSetupPinLabel,
-          icon: Icons.pin_outlined,
-          keyboardType: TextInputType.number,
-          obscure: true,
-          enabled: !_loading,
-        ),
-        AuthField(
-          controller: _confirmPinController,
-          label: context.l10n.soloSetupConfirmPinLabel,
-          icon: Icons.lock_outline,
-          keyboardType: TextInputType.number,
-          obscure: true,
-          enabled: !_loading,
-          onSubmitted: (_) => _loading ? null : _submit(),
+        Text(
+          'Identitas Toko',
+          style: AppTheme.pageTitle.copyWith(fontSize: 24, fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: 8),
-        AuthSubmitButton(
-          label: context.l10n.soloSetupSubmit,
-          loading: _loading,
-          onPressed: _submit,
+        Text(
+          'Masukkan nama usaha dan kasir utama. Semua data tersimpan aman secara lokal di perangkat ini.',
+          style: AppTheme.body.copyWith(color: AppTheme.inkMuted, fontSize: 14, height: 1.45),
         ),
-        const SizedBox(height: 10),
-        OutlinedButton.icon(
-          onPressed: _loading ? null : _restoreFromJsonFile,
-          style: OutlinedButton.styleFrom(
-            backgroundColor: AppTheme.surface,
-            foregroundColor: AppTheme.ink,
-            minimumSize: const Size.fromHeight(48),
-            side: const BorderSide(color: AppTheme.border),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+        const SizedBox(height: 24),
+        if (_error != null) ...[
+          AuthErrorBanner(message: _error!),
+          const SizedBox(height: 16),
+        ],
+        Text(
+          'Nama Usaha',
+          style: AppTheme.label.copyWith(color: AppTheme.ink, fontSize: 13, fontWeight: FontWeight.w600),
+        ),
+        const SizedBox(height: 8),
+        TextField(
+          controller: _storeController,
+          enabled: !_loading,
+          textInputAction: TextInputAction.next,
+          decoration: InputDecoration(
+            hintText: 'Contoh: Kopi Senja',
+            prefixIcon: const Icon(Icons.storefront_outlined, size: 20, color: AppTheme.inkMuted),
+            filled: true,
+            fillColor: AppTheme.surface,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: AppTheme.border),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: AppTheme.border),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: AppTheme.ink, width: 1.5),
             ),
           ),
-          icon: const Icon(Icons.upload_file_outlined, size: 18),
-          label: const Text('Restore dari File .json'),
+        ),
+        const SizedBox(height: 18),
+        Text(
+          'Nama Pemilik',
+          style: AppTheme.label.copyWith(color: AppTheme.ink, fontSize: 13, fontWeight: FontWeight.w600),
+        ),
+        const SizedBox(height: 8),
+        TextField(
+          controller: _ownerController,
+          enabled: !_loading,
+          textInputAction: TextInputAction.done,
+          onSubmitted: (_) => _loading ? null : _nextToPinStep(),
+          decoration: InputDecoration(
+            hintText: 'Contoh: Budi Santoso',
+            prefixIcon: const Icon(Icons.person_outline, size: 20, color: AppTheme.inkMuted),
+            filled: true,
+            fillColor: AppTheme.surface,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: AppTheme.border),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: AppTheme.border),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: AppTheme.ink, width: 1.5),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPinStep(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Container(
+          width: 48,
+          height: 48,
+          decoration: const BoxDecoration(
+            color: Color(0xFFF4F4F5),
+            shape: BoxShape.circle,
+          ),
+          child: const Icon(Icons.lock_outline, color: AppTheme.ink, size: 22),
+        ),
+        const SizedBox(height: 16),
+        Text(
+          'Buat PIN Kasir',
+          textAlign: TextAlign.center,
+          style: AppTheme.pageTitle.copyWith(fontSize: 22, fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 8),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 290),
+          child: Text(
+            'Gunakan 6 angka untuk mengunci akses kasir dan pengaturan toko.',
+            textAlign: TextAlign.center,
+            style: AppTheme.body.copyWith(color: AppTheme.inkMuted, fontSize: 13, height: 1.45),
+          ),
+        ),
+        const SizedBox(height: 24),
+        if (_error != null) ...[
+          AuthErrorBanner(message: _error!),
+          const SizedBox(height: 16),
+        ],
+        Text(
+          'Masukkan PIN Baru',
+          style: AppTheme.label.copyWith(color: AppTheme.inkMuted, fontSize: 12, fontWeight: FontWeight.w600),
+        ),
+        const SizedBox(height: 10),
+        PinBoxesField(
+          fieldKey: const Key('soloPinField'),
+          controller: _pinController,
+          focusNode: _pinFocus,
+          obscure: !_showPin,
+          enabled: !_loading,
+          onChanged: (v) {
+            setState(() {});
+            if (v.length == 6) {
+              _confirmPinFocus.requestFocus();
+            }
+          },
+        ),
+        const SizedBox(height: 20),
+        Text(
+          'Konfirmasi PIN',
+          style: AppTheme.label.copyWith(color: AppTheme.inkMuted, fontSize: 12, fontWeight: FontWeight.w600),
+        ),
+        const SizedBox(height: 10),
+        PinBoxesField(
+          fieldKey: const Key('soloConfirmPinField'),
+          controller: _confirmPinController,
+          focusNode: _confirmPinFocus,
+          obscure: !_showPin,
+          enabled: !_loading,
+          onChanged: (_) => setState(() {}),
+        ),
+        const SizedBox(height: 20),
+        TextButton.icon(
+          onPressed: () => setState(() => _showPin = !_showPin),
+          icon: Icon(
+            _showPin ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+            size: 18,
+            color: AppTheme.inkMuted,
+          ),
+          label: Text(
+            _showPin ? 'Sembunyikan angka PIN' : 'Tampilkan angka PIN',
+            style: AppTheme.label.copyWith(color: AppTheme.inkMuted, fontSize: 13),
+          ),
         ),
       ],
     );

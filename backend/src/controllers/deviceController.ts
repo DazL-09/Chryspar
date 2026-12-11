@@ -66,6 +66,7 @@ export async function createPairingCode(req: Request, res: Response): Promise<vo
       success: true,
       message: 'Pairing link berhasil dibuat (berlaku 5 menit).',
       data: {
+        id: row.id,
         code: rawToken,
         store_id: row.store_id,
         expires_at: row.expires_at,
@@ -74,6 +75,44 @@ export async function createPairingCode(req: Request, res: Response): Promise<vo
   } catch (error: any) {
     console.error('[DeviceController.createPairingCode] Error:', error);
     res.status(500).json({ success: false, message: 'Gagal membuat kode pairing perangkat.' });
+  }
+}
+
+export async function getPairingCodeStatus(req: Request, res: Response): Promise<void> {
+  if (!req.user?.companyId) {
+    res.status(401).json({ success: false, message: 'Autentikasi diperlukan.' });
+    return;
+  }
+
+  const id = typeof req.params.id === 'string' ? req.params.id.trim() : '';
+  if (!UUID_REGEX.test(id)) {
+    res.status(400).json({ success: false, message: 'id pairing tidak valid' });
+    return;
+  }
+
+  try {
+    const result = await pool.query(
+      `SELECT id, store_id, expires_at, used_at, used_by_device_id
+       FROM device_pairing_codes
+       WHERE id = $1 AND company_id = $2`,
+      [id, req.user.companyId]
+    );
+
+    if (result.rows.length === 0) {
+      res.status(404).json({ success: false, message: 'Pairing tidak ditemukan' });
+      return;
+    }
+
+    const row = result.rows[0];
+    if (req.user.role === 'MANAGER' && req.user.storeId && req.user.storeId !== row.store_id) {
+      res.status(403).json({ success: false, message: 'Manager hanya dapat melihat pairing untuk store miliknya' });
+      return;
+    }
+
+    res.status(200).json({ success: true, data: row });
+  } catch (error: any) {
+    console.error('[DeviceController.getPairingCodeStatus] Error:', error);
+    res.status(500).json({ success: false, message: 'Gagal memeriksa status pairing.' });
   }
 }
 
@@ -160,7 +199,7 @@ export async function pairDevice(req: Request, res: Response): Promise<void> {
          is_active = true,
          last_sync_at = NOW(),
          updated_at = NOW()
-       RETURNING id, company_id, store_id, device_fingerprint, device_name, is_active, last_sync_at, created_at, updated_at`,
+       RETURNING id, company_id, store_id, device_fingerprint, device_name, registered_by, is_active, last_sync_at, created_at, updated_at`,
       [pairing.company_id, pairing.store_id, deviceFingerprint, deviceName, tokenHash, pairing.created_by]
     );
 
@@ -272,7 +311,7 @@ async function bindReviewerStoreDevice(
        is_active = true,
        last_sync_at = NOW(),
        updated_at = NOW()
-     RETURNING id, company_id, store_id, device_fingerprint, device_name, is_active, last_sync_at, created_at, updated_at`,
+     RETURNING id, company_id, store_id, device_fingerprint, device_name, registered_by, is_active, last_sync_at, created_at, updated_at`,
     [info.company_id, info.id, deviceFingerprint, deviceName, tokenHash, registeredBy]
   );
 
@@ -322,7 +361,41 @@ export async function pairReviewerDevice(req: Request, res: Response): Promise<v
       return;
     }
 
-    const responseData = buildPairResponseData(bound.deviceToken, bound.device, bound.info, null);
+    let enrolledUser: { id: string; name: string; role: 'OWNER' | 'MANAGER' | 'CASHIER'; pin_hash: string | null } | null = null;
+    if (bound.device.registered_by) {
+      const existingUserRes = await pool.query(
+        `SELECT id, name, role, pin_hash
+         FROM users
+         WHERE id = $1 AND company_id = $2 AND is_active = true
+         LIMIT 1`,
+        [bound.device.registered_by, bound.info.company_id]
+      );
+      enrolledUser = existingUserRes.rows[0] || null;
+    }
+
+    if (!enrolledUser) {
+      const countRes = await pool.query(
+        `SELECT COUNT(*)::int AS cnt
+         FROM users
+         WHERE company_id = $1 AND store_id = $2 AND name LIKE 'Reviewer %'`,
+        [bound.info.company_id, bound.info.id]
+      );
+      const nextNum = (countRes.rows[0]?.cnt ?? 0) + 1;
+      const reviewerName = `Reviewer ${nextNum}`;
+      const insertedUser = await pool.query(
+        `INSERT INTO users (company_id, store_id, name, role, auth_provider, is_active)
+         VALUES ($1, $2, $3, 'CASHIER', 'pin', true)
+         RETURNING id, name, role, pin_hash`,
+        [bound.info.company_id, bound.info.id, reviewerName]
+      );
+      enrolledUser = insertedUser.rows[0];
+      await pool.query(
+        'UPDATE devices SET registered_by = $1 WHERE id = $2',
+        [enrolledUser!.id, bound.device.id]
+      );
+    }
+
+    const responseData = buildPairResponseData(bound.deviceToken, bound.device, bound.info, enrolledUser);
     res.status(200).json({
       success: true,
       message: 'Perangkat POS reviewer berhasil dipasangkan ke toko demo.',
