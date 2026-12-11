@@ -258,11 +258,9 @@ export function validateOrderPricing(
   totalAmount: number;
   paymentAmount: number;
   changeAmount: number;
-  priceMismatch: boolean;
   normalizedItems: Array<{ product_id: string; quantity: number; unitPrice: number; subtotal: number }>;
 } {
   let computedTotal = 0;
-  let priceMismatch = false;
   const normalizedItems: Array<{ product_id: string; quantity: number; unitPrice: number; subtotal: number }> = [];
 
   for (const item of items) {
@@ -274,12 +272,12 @@ export function validateOrderPricing(
 
     const catalogPrice = Math.round(Number(catalogPrices.get(productId) ?? 0));
     const hasClientPrice = item.unit_price !== undefined && item.unit_price !== null;
-    const unitPrice = hasClientPrice ? Math.round(Number(item.unit_price)) : catalogPrice;
+    if (hasClientPrice && Math.round(Number(item.unit_price)) !== catalogPrice) {
+      throw new Error(`Harga satuan item produk ${productId} tidak sesuai katalog`);
+    }
+    const unitPrice = catalogPrice;
     if (isNaN(unitPrice) || unitPrice < 0) {
       throw new Error(`Harga satuan item produk ${productId} tidak valid`);
-    }
-    if (unitPrice !== catalogPrice) {
-      priceMismatch = true;
     }
 
     const subtotal = qty * unitPrice;
@@ -306,7 +304,6 @@ export function validateOrderPricing(
     totalAmount: computedTotal,
     paymentAmount,
     changeAmount: paymentAmount - computedTotal,
-    priceMismatch,
     normalizedItems,
   };
 }
@@ -353,7 +350,7 @@ async function processOrderRecord(
     )
   );
   const catalogRes = await client.query(
-    'SELECT id, name, selling_price FROM products WHERE id = ANY($1::uuid[]) AND company_id = $2',
+    'SELECT id, name, selling_price FROM products WHERE id = ANY($1::uuid[]) AND company_id = $2 ORDER BY id FOR UPDATE',
     [productIds, companyId]
   );
   const catalogPrices = new Map<string, number>();
@@ -407,10 +404,7 @@ async function processOrderRecord(
   }
 
   let orderTotalCogs = 0;
-  let requiresReview = pricing.priceMismatch;
-  if (pricing.priceMismatch) {
-    console.warn(`Price mismatch on offline order ${orderId} (company ${companyId}); flagging needs_review`);
-  }
+  let requiresReview = false;
 
   for (const item of normalizedItems) {
     const qty = item.quantity;

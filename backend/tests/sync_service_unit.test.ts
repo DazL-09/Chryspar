@@ -160,17 +160,18 @@ export async function runSyncServiceUnitTests(): Promise<void> {
   );
   assert.strictEqual(validZero.totalAmount, 0);
   assert.strictEqual(validZero.changeAmount, 0);
-  assert.strictEqual(validZero.priceMismatch, false);
 
-  const mismatchZero = validateOrderPricing(
-    [{ product_id: freeProductId, quantity: 1, unit_price: 5000 }],
-    catalogPrices,
-    5000,
-    5000
+  assert.throws(
+    () =>
+      validateOrderPricing(
+        [{ product_id: freeProductId, quantity: 1, unit_price: 5000 }],
+        catalogPrices,
+        5000,
+        5000
+      ),
+    /tidak sesuai katalog/
   );
-  assert.strictEqual(mismatchZero.totalAmount, 5000);
-  assert.strictEqual(mismatchZero.priceMismatch, true);
-  console.log('[T-SYNC-U1] Rp 0 catalogPrice validation (accepts 0, flags mismatch 5000): PASSED');
+  console.log('[T-SYNC-U1] Rp 0 catalogPrice validation (accepts 0, rejects client price 5000): PASSED');
 
   const companyId = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
   const storeId = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
@@ -343,15 +344,22 @@ export async function runSyncServiceUnitTests(): Promise<void> {
     );
 
     assert.strictEqual(res3.success, true);
-    assert.deepStrictEqual(res3.accepted, [mismatchOrderId]);
-    assert.strictEqual(res3.rejected.length, 1);
-    assert.strictEqual(res3.rejected[0].id, tamperedOrderId);
-    const mismatchUpdate = mock3.queries.find(
-      (q) => q.sql.startsWith('UPDATE orders SET total_cogs') && q.params?.[2] === mismatchOrderId
+    assert.deepStrictEqual(res3.accepted, []);
+    assert.strictEqual(res3.rejected.length, 2);
+    assert.strictEqual(res3.rejected[0].id, mismatchOrderId);
+    assert.match(res3.rejected[0].reason, /tidak sesuai katalog/);
+    assert.strictEqual(res3.rejected[1].id, tamperedOrderId);
+    assert.match(res3.rejected[1].reason, /tidak cocok/);
+    assert.strictEqual(mock3.insertedOrders.length, 0);
+    assert.ok(
+      mock3.queries.some(
+        (q) =>
+          q.sql.startsWith('SELECT id, name, selling_price FROM products') &&
+          q.sql.includes('ORDER BY id FOR UPDATE')
+      ),
+      'Expected product rows locked with ORDER BY id FOR UPDATE'
     );
-    assert.ok(mismatchUpdate);
-    assert.strictEqual(mismatchUpdate.params?.[1], true);
-    console.log('[T-SYNC-U4] catalog price mismatch accepted with needs_review=true, tampered total rejected: PASSED');
+    console.log('[T-SYNC-U4] catalog price mismatch rejected, tampered total rejected, products locked FOR UPDATE: PASSED');
   } finally {
     (pool as any).connect = originalConnect;
   }

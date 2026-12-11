@@ -121,7 +121,7 @@ test('Ticket #49: userRoutes GET / enforces authenticateToken', async () => {
   assert.ok(handlerNames.includes('getUsers'), `Expected getUsers on GET /users, got ${handlerNames.join(', ')}`);
 });
 
-test('Ticket #50: validateOrderPricing rejects tampered totals, underpayment, missing total, and flags catalog price mismatch', async () => {
+test('Ticket #50: validateOrderPricing rejects tampered totals, underpayment, missing total, and catalog price mismatch', async () => {
   const { validateOrderPricing } = await import('../../src/services/syncService.ts');
   const catalog = new Map<string, number>([['prod-1', 25000]]);
 
@@ -133,7 +133,6 @@ test('Ticket #50: validateOrderPricing rejects tampered totals, underpayment, mi
   );
   assert.equal(ok.totalAmount, 50000);
   assert.equal(ok.changeAmount, 10000);
-  assert.equal(ok.priceMismatch, false);
 
   assert.throws(
     () => validateOrderPricing([{ product_id: 'prod-1', quantity: 2, unit_price: 25000 }], catalog, 1000, 1000),
@@ -150,14 +149,10 @@ test('Ticket #50: validateOrderPricing rejects tampered totals, underpayment, mi
     /Jumlah pembayaran/
   );
 
-  const mismatched = validateOrderPricing(
-    [{ product_id: 'prod-1', quantity: 1, unit_price: 1 }],
-    catalog,
-    1,
-    1
+  assert.throws(
+    () => validateOrderPricing([{ product_id: 'prod-1', quantity: 1, unit_price: 1 }], catalog, 1, 1),
+    /tidak sesuai katalog/
   );
-  assert.equal(mismatched.totalAmount, 1);
-  assert.equal(mismatched.priceMismatch, true);
 });
 
 test('Ticket #51: reconcileShift locks cash_shifts row with FOR UPDATE', async () => {
