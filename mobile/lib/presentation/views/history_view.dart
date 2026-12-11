@@ -145,10 +145,10 @@ class HistoryView extends ConsumerWidget {
                                   crossAxisAlignment: CrossAxisAlignment.end,
                                   children: [
                                     Text(CurrencyFormatter.formatBigInt(order.totalAmount), style: AppTheme.row),
-                                    const SizedBox(height: 4),
-                                    StatusPill(
-                                      label: order.isSynced ? l10n.historySynced : l10n.historyQueued,
-                                      tone: order.isSynced ? PillTone.success : PillTone.warn,
+                                    const SizedBox(height: 6),
+                                    SyncStatusDot(
+                                      isSynced: order.isSynced,
+                                      tooltip: order.isSynced ? l10n.historySynced : l10n.historyQueued,
                                     ),
                                   ],
                                 ),

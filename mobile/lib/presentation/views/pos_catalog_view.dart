@@ -180,7 +180,7 @@ class PosCatalogView extends ConsumerWidget {
                         padding: const EdgeInsets.all(16),
                         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                           crossAxisCount: Responsive.gridColumns(constraints.maxWidth),
-                          mainAxisExtent: 187,
+                          mainAxisExtent: 162,
                           crossAxisSpacing: 12,
                           mainAxisSpacing: 12,
                         ),
@@ -274,72 +274,66 @@ class _ProductCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(
-            height: 137,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Stack(
-                      children: [
-                        Positioned.fill(
-                          child: ProductThumb(
-                            size: double.infinity,
-                            lowStock: lowStock,
-                            imageUrl: product.imageUrl,
-                          ),
-                        ),
-                        Positioned(
-                          top: 8,
-                          right: 8,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: lowStock ? AppTheme.warnSoft : AppTheme.surface,
-                              borderRadius: BorderRadius.circular(999),
-                              border: Border.all(color: lowStock ? AppTheme.warn : AppTheme.border),
-                            ),
-                            child: Text(
-                              '${product.currentStock} Unit',
-                              style: AppTheme.label.copyWith(
-                                color: lowStock ? AppTheme.warn : AppTheme.ink,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
+          Expanded(
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: ProductThumb(
+                    size: double.infinity,
+                    lowStock: lowStock,
+                    imageUrl: product.imageUrl,
+                  ),
+                ),
+                Positioned(
+                  top: 6,
+                  right: 6,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: lowStock ? AppTheme.warnSoft : AppTheme.surface,
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: lowStock ? AppTheme.warn : AppTheme.border),
+                    ),
+                    child: Text(
+                      '${product.currentStock} Unit',
+                      style: AppTheme.label.copyWith(
+                        fontSize: 10,
+                        color: lowStock ? AppTheme.warn : AppTheme.ink,
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 6),
-                  Text(
-                    product.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTheme.row,
-                  ),
-                ],
-              ),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
+            child: Text(
+              product.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTheme.row.copyWith(fontSize: 13),
             ),
           ),
           Container(
-            height: 48,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
+            height: 40,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
             decoration: const BoxDecoration(color: AppTheme.fill),
             child: Row(
               children: [
                 Expanded(
                   child: Text(
                     CurrencyFormatter.formatBigInt(product.sellingPrice),
-                    style: AppTheme.row,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTheme.row.copyWith(fontSize: 13),
                   ),
                 ),
                 GestureDetector(
                   onTap: onToggleCart,
                   child: Container(
-                    width: 36,
-                    height: 36,
+                    width: 30,
+                    height: 30,
                     decoration: BoxDecoration(
                       color: inCart ? AppTheme.success : AppTheme.ink,
                       shape: BoxShape.circle,
@@ -347,7 +341,7 @@ class _ProductCard extends StatelessWidget {
                     child: Icon(
                       inCart ? Icons.remove : Icons.add,
                       color: Colors.white,
-                      size: 20,
+                      size: 18,
                     ),
                   ),
                 ),

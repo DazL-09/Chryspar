@@ -432,9 +432,10 @@ class _LowStockCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Expanded(
-            child: Container(
-              color: AppTheme.fill,
-              child: const Icon(Icons.local_cafe_outlined, color: AppTheme.inkSubtle, size: 28),
+            child: ProductThumb(
+              size: double.infinity,
+              lowStock: true,
+              imageUrl: product.imageUrl,
             ),
           ),
           Padding(

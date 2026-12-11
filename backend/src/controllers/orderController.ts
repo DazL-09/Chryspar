@@ -121,9 +121,11 @@ export async function getOrders(req: Request, res: Response): Promise<void> {
     if (includeItems && result.rows.length > 0) {
       const orderIds = result.rows.map((r) => r.id);
       const itemsRes = await pool.query(
-        `SELECT id, order_id, product_id, product_name, quantity, unit_price::text AS unit_price, subtotal::text AS subtotal
-         FROM order_items
-         WHERE order_id = ANY($1::uuid[])`,
+        `SELECT oi.id, oi.order_id, oi.product_id, COALESCE(p.name, 'Produk') AS product_name,
+                oi.quantity, oi.unit_price::text AS unit_price, oi.subtotal::text AS subtotal
+         FROM order_items oi
+         LEFT JOIN products p ON p.id = oi.product_id
+         WHERE oi.order_id = ANY($1::uuid[])`,
         [orderIds]
       );
       for (const item of itemsRes.rows) {

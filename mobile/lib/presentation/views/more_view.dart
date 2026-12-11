@@ -166,9 +166,10 @@ class MoreView extends ConsumerWidget {
                                   _MenuRow(
                                     icon: Icons.sync_disabled_outlined,
                                     label: l10n.moreOfflineQueue,
-                                    trailing: queued == 0
-                                        ? StatusPill(label: l10n.moreSynced, tone: PillTone.success)
-                                        : StatusPill(label: l10n.moreQueuedCount(queued), tone: PillTone.warn),
+                                    trailing: SyncStatusDot(
+                                      isSynced: queued == 0,
+                                      tooltip: queued == 0 ? l10n.moreSynced : l10n.moreQueuedCount(queued),
+                                    ),
                                     onTap: () => showAdaptiveSheet(
                                       context: context,
                                       builder: (_) => const SyncStatusSheet(),

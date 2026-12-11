@@ -614,3 +614,37 @@ class ProfileAvatarImage extends StatelessWidget {
     );
   }
 }
+
+class SyncStatusDot extends StatelessWidget {
+  const SyncStatusDot({
+    super.key,
+    required this.isSynced,
+    this.tooltip,
+    this.size = 24,
+  });
+
+  final bool isSynced;
+  final String? tooltip;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = isSynced ? AppTheme.success : AppTheme.warn;
+    final icon = isSynced ? Icons.done_all : Icons.priority_high;
+    final dot = Semantics(
+      label: tooltip ?? (isSynced ? 'Synced' : 'Queued'),
+      child: Container(
+        width: size,
+        height: size,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: color,
+          shape: BoxShape.circle,
+        ),
+        child: Icon(icon, size: size * 0.6, color: Colors.white),
+      ),
+    );
+    if (tooltip == null || tooltip!.isEmpty) return dot;
+    return Tooltip(message: tooltip!, child: dot);
+  }
+}

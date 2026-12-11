@@ -232,7 +232,8 @@ void main() {
     expect(extractPairingToken('123456'), isNull);
 
     await tester.pumpWidget(_app(const PairDeviceView()));
-    expect(find.text('Link Pairing'), findsOneWidget);
+    expect(find.text('Scan QR Code'), findsOneWidget);
+    expect(find.text('Gunakan Link Pairing'), findsOneWidget);
     expect(find.text('Nama Perangkat (Opsional)'), findsNothing);
   });
 

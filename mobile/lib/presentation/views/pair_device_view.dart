@@ -8,6 +8,7 @@ import '../../core/constants/api_constants.dart';
 import '../../core/security/pin_security_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../providers/app_providers.dart';
+import '../widgets/app_ui.dart';
 import '../widgets/auth_ui.dart';
 import 'pin_lock_view.dart';
 import 'setup_pin_view.dart';
@@ -313,62 +314,308 @@ class _PairDeviceViewState extends ConsumerState<PairDeviceView> {
     }
   }
 
+  Future<void> _openLinkPairingSheet() async {
+    await showAdaptiveSheet<void>(
+      context: context,
+      builder: (sheetCtx) => Padding(
+        padding: EdgeInsets.fromLTRB(
+          24,
+          16,
+          24,
+          24 + MediaQuery.viewInsetsOf(sheetCtx).bottom,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Gunakan Link Pairing',
+              style: AppTheme.pageTitle.copyWith(fontSize: 18),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Tempel link atau kode pairing dari Web CMS Owner/Manager.',
+              style: AppTheme.meta.copyWith(fontSize: 13),
+            ),
+            const SizedBox(height: 16),
+            AuthField(
+              controller: _codeController,
+              label: 'Link Pairing',
+              icon: Icons.link_outlined,
+              keyboardType: TextInputType.url,
+              enabled: !_loading,
+            ),
+            const SizedBox(height: 16),
+            AuthSubmitButton(
+              label: 'Pasangkan Perangkat',
+              loading: _loading,
+              onPressed: () {
+                Navigator.of(sheetCtx).pop();
+                _submitPair();
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isReviewerDemo = _isReviewerDemo();
 
-    return AuthScaffold(
-      title: 'Pasangkan Perangkat POS',
-      subtitle: 'Tempel Link Pairing atau scan QR dari Owner/Manager di Web CMS.',
-      children: [
-        if (_error != null) ...[
-          AuthErrorBanner(message: _error!),
-          const SizedBox(height: 12),
-        ],
-        AuthField(
-          controller: _codeController,
-          label: 'Link Pairing',
-          icon: Icons.link_outlined,
-          keyboardType: TextInputType.url,
-          enabled: !_loading,
-        ),
-        const SizedBox(height: 16),
-        AuthSubmitButton(
-          label: 'Pasangkan Perangkat',
-          loading: _loading,
-          onPressed: _submitPair,
-        ),
-        if (isReviewerDemo) ...[
-          const SizedBox(height: 12),
-          OutlinedButton.icon(
-            onPressed: _loading ? null : _submitDemoPair,
-            icon: const Icon(Icons.storefront_outlined),
-            label: const Text('Masuk Akun Demo Reviewer'),
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size.fromHeight(48),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+    return Scaffold(
+      backgroundColor: AppTheme.canvas,
+      body: SafeArea(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 48,
+                    height: 48,
+                    child: IconButton(
+                      onPressed: _loading ? null : () => Navigator.of(context).maybePop(),
+                      icon: const Icon(Icons.arrow_back, color: AppTheme.ink),
+                      tooltip: 'Kembali',
+                    ),
+                  ),
+                  Expanded(
+                    child: Text(
+                      'Pasangkan Perangkat',
+                      textAlign: TextAlign.center,
+                      style: AppTheme.pageTitle.copyWith(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 48),
+                ],
               ),
             ),
-          ),
-        ],
-        const SizedBox(height: 12),
-        OutlinedButton.icon(
-          onPressed: _loading ? null : _openQrScanner,
-          icon: const Icon(Icons.qr_code_scanner_outlined),
-          label: const Text('Scan QR Code dari Web CMS'),
-          style: OutlinedButton.styleFrom(
-            minimumSize: const Size.fromHeight(48),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+            Expanded(
+              child: Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 320),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const SizedBox(
+                          width: 304,
+                          height: 144,
+                          child: CustomPaint(
+                            painter: _PairingBridgeIllustrationPainter(),
+                          ),
+                        ),
+                        const SizedBox(height: 24),
+                        Text(
+                          'Hubungkan Perangkat POS',
+                          textAlign: TextAlign.center,
+                          style: AppTheme.pageTitle.copyWith(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 280),
+                          child: Text(
+                            'Pindai kode QR atau tempel link dari halaman Pengaturan Perangkat di Web CMS Owner/Manager.',
+                            textAlign: TextAlign.center,
+                            style: AppTheme.body.copyWith(
+                              color: AppTheme.inkMuted,
+                              fontSize: 14,
+                              height: 1.43,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 24),
+                        if (_error != null) ...[
+                          AuthErrorBanner(message: _error!),
+                          const SizedBox(height: 16),
+                        ],
+                        ElevatedButton.icon(
+                          onPressed: _loading ? null : _openQrScanner,
+                          icon: _loading
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Icon(Icons.qr_code_scanner_outlined, size: 20),
+                          label: const Text('Scan QR Code'),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppTheme.ink,
+                            foregroundColor: Colors.white,
+                            minimumSize: const Size.fromHeight(52),
+                            shape: const StadiumBorder(),
+                            textStyle: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: 0.1,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        OutlinedButton.icon(
+                          onPressed: _loading ? null : _openLinkPairingSheet,
+                          icon: const Icon(Icons.link, size: 20),
+                          label: const Text('Gunakan Link Pairing'),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppTheme.ink,
+                            minimumSize: const Size.fromHeight(48),
+                            side: const BorderSide(color: Color(0xFFA1A1AA)),
+                            shape: const StadiumBorder(),
+                            textStyle: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: 0.1,
+                            ),
+                          ),
+                        ),
+                        if (isReviewerDemo) ...[
+                          const SizedBox(height: 12),
+                          OutlinedButton.icon(
+                            onPressed: _loading ? null : _submitDemoPair,
+                            icon: const Icon(Icons.storefront_outlined, size: 20),
+                            label: const Text('Masuk Akun Demo Reviewer'),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: AppTheme.ink,
+                              minimumSize: const Size.fromHeight(48),
+                              side: const BorderSide(color: Color(0xFFA1A1AA)),
+                              shape: const StadiumBorder(),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
             ),
-          ),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(24, 8, 24, 24),
+              child: LegalConsentNotice(),
+            ),
+          ],
         ),
-        const SizedBox(height: 16),
-        const LegalConsentNotice(),
-      ],
+      ),
     );
   }
+}
+
+class _PairingBridgeIllustrationPainter extends CustomPainter {
+  const _PairingBridgeIllustrationPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final sx = size.width / 304;
+    final sy = size.height / 144;
+    canvas.save();
+    canvas.scale(sx, sy);
+
+    final stroke = Paint()
+      ..color = AppTheme.ink
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    final fillLight = Paint()
+      ..color = const Color(0xFFF3F4F6)
+      ..style = PaintingStyle.fill;
+
+    final fillInk = Paint()
+      ..color = AppTheme.ink
+      ..style = PaintingStyle.fill;
+
+    final fillGreen = Paint()
+      ..color = const Color(0xFF16A34A)
+      ..style = PaintingStyle.fill;
+
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(const Rect.fromLTWH(8, 24, 114, 92), const Radius.circular(10)),
+      stroke,
+    );
+    canvas.drawLine(const Offset(8, 42), const Offset(122, 42), stroke);
+
+    for (final dx in [18.0, 26.0, 34.0]) {
+      canvas.drawCircle(Offset(dx, 33), 2, fillInk);
+    }
+
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(const Rect.fromLTWH(18, 52, 24, 52), const Radius.circular(4)),
+      stroke,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(const Rect.fromLTWH(48, 52, 64, 18), const Radius.circular(4)),
+      stroke,
+    );
+    canvas.drawLine(const Offset(54, 61), const Offset(90, 61), stroke);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(const Rect.fromLTWH(48, 76, 29, 28), const Radius.circular(4)),
+      stroke,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(const Rect.fromLTWH(83, 76, 29, 28), const Radius.circular(4)),
+      stroke,
+    );
+
+    for (double x = 128; x < 152; x += 6) {
+      canvas.drawLine(Offset(x, 70), Offset(x + 3, 70), stroke);
+    }
+    for (double x = 196; x < 220; x += 6) {
+      canvas.drawLine(Offset(x, 70), Offset(x + 3, 70), stroke);
+    }
+
+    canvas.drawCircle(const Offset(173, 70), 18, stroke);
+    canvas.drawLine(const Offset(166, 66), const Offset(180, 66), stroke);
+    canvas.drawLine(const Offset(176, 62), const Offset(180, 66), stroke);
+    canvas.drawLine(const Offset(166, 74), const Offset(180, 74), stroke);
+    canvas.drawLine(const Offset(166, 74), const Offset(170, 78), stroke);
+    canvas.drawCircle(const Offset(186, 56), 4.5, fillGreen);
+    canvas.drawCircle(
+      const Offset(186, 56),
+      4.5,
+      Paint()
+        ..color = AppTheme.canvas
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5,
+    );
+
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(const Rect.fromLTWH(224, 16, 72, 112), const Radius.circular(12)),
+      stroke,
+    );
+    canvas.drawLine(const Offset(252, 24), const Offset(268, 24), stroke);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(const Rect.fromLTWH(232, 32, 56, 82), const Radius.circular(6)),
+      stroke,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(const Rect.fromLTWH(239, 40, 42, 14), const Radius.circular(4)),
+      fillLight,
+    );
+    canvas.drawLine(const Offset(242, 64), const Offset(278, 64), stroke);
+    canvas.drawLine(const Offset(242, 72), const Offset(266, 72), stroke);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(const Rect.fromLTWH(239, 88, 42, 16), const Radius.circular(8)),
+      fillInk,
+    );
+
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 class _QrScannerDialog extends StatefulWidget {
