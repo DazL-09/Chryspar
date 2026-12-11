@@ -81,6 +81,17 @@ export async function createUser(req: Request, res: Response): Promise<void> {
       return;
     }
 
+    if (req.user!.role === 'MANAGER') {
+      if (role !== 'CASHIER') {
+        res.status(403).json({ success: false, message: 'Manager hanya dapat membuat akun Kasir' });
+        return;
+      }
+      if (!req.user!.storeId || targetStoreId !== req.user!.storeId) {
+        res.status(403).json({ success: false, message: 'Manager hanya dapat membuat akun untuk store miliknya' });
+        return;
+      }
+    }
+
     const authProvider = role === 'CASHIER' && pinHash ? 'LOCAL_PIN' : 'FIREBASE';
     const firebaseUid =
       authProvider === 'FIREBASE'
@@ -131,10 +142,35 @@ export async function updateUser(req: Request, res: Response): Promise<void> {
   const { name, store_id, pin, is_active, unlock, avatar_url } = req.body;
 
   try {
-    const existingUser = await pool.query('SELECT id, role FROM users WHERE id = $1 AND company_id = $2', [id, companyId]);
+    const existingUser = await pool.query('SELECT id, role, store_id FROM users WHERE id = $1 AND company_id = $2', [id, companyId]);
     if (existingUser.rows.length === 0) {
       res.status(404).json({ success: false, message: 'Staf tidak ditemukan' });
       return;
+    }
+
+    const targetUser = existingUser.rows[0];
+    if (req.user!.role === 'MANAGER') {
+      if (targetUser.role !== 'CASHIER' || !req.user!.storeId || targetUser.store_id !== req.user!.storeId) {
+        res.status(403).json({ success: false, message: 'Manager hanya dapat mengubah akun Kasir di store miliknya' });
+        return;
+      }
+      if (
+        store_id !== undefined &&
+        store_id !== null &&
+        String(store_id).trim() !== '' &&
+        String(store_id).trim() !== req.user!.storeId
+      ) {
+        res.status(403).json({ success: false, message: 'Manager hanya dapat menugaskan staf ke store miliknya' });
+        return;
+      }
+    }
+
+    if (store_id !== undefined && store_id !== null && String(store_id).trim() !== '') {
+      const { forbidden } = await resolveStoreForCompany(companyId, String(store_id).trim());
+      if (forbidden) {
+        res.status(404).json({ success: false, message: 'Store tidak ditemukan pada company ini' });
+        return;
+      }
     }
 
     const hasAvatar = avatar_url !== undefined;
@@ -148,7 +184,7 @@ export async function updateUser(req: Request, res: Response): Promise<void> {
     const params: any[] = [
       name ? name.trim() : undefined,
       store_id,
-      is_active ?? true,
+      is_active === undefined || is_active === null ? null : is_active,
       hasAvatar,
       normalizedAvatar,
       id,
@@ -277,6 +313,16 @@ export async function deleteUser(req: Request, res: Response): Promise<void> {
 
 export async function setMyPin(req: Request, res: Response): Promise<void> {
   const companyId = req.user!.companyId;
+
+  if (req.device) {
+    res.status(403).json({
+      success: false,
+      code: 'USE_SETUP_STAFF_PIN',
+      message: 'Setup PIN perangkat harus melalui endpoint setup PIN staf dengan token aktivasi.',
+    });
+    return;
+  }
+
   const rawPin = req.body?.pin !== undefined && req.body?.pin !== null ? req.body.pin.toString().trim() : '';
 
   if (!/^\d{6}$/.test(rawPin)) {
@@ -284,20 +330,10 @@ export async function setMyPin(req: Request, res: Response): Promise<void> {
     return;
   }
 
-  const targetUserId = req.device
-    ? typeof req.body?.user_id === 'string'
-      ? req.body.user_id.trim()
-      : ''
-    : req.user!.userId;
-
-  if (!targetUserId) {
-    res.status(400).json({ success: false, message: 'user_id wajib disertakan' });
-    return;
-  }
+  const targetUserId = req.user!.userId;
 
   try {
     const pinHash = await hashPinArgon2id(rawPin);
-    const firstTimeGuard = req.device ? ' AND pin_hash IS NULL' : '';
     const result = await pool.query(
       `UPDATE users
        SET pin_hash = $1,
@@ -307,25 +343,12 @@ export async function setMyPin(req: Request, res: Response): Promise<void> {
            locked_until = NULL,
            is_banned = false,
            updated_at = NOW()
-       WHERE id = $2 AND company_id = $3 AND is_active = true${firstTimeGuard}
+       WHERE id = $2 AND company_id = $3 AND is_active = true
        RETURNING id`,
       [pinHash, targetUserId, companyId]
     );
 
     if (result.rows.length === 0) {
-      if (req.device) {
-        const exists = await pool.query(
-          'SELECT pin_hash FROM users WHERE id = $1 AND company_id = $2 AND is_active = true',
-          [targetUserId, companyId]
-        );
-        if (exists.rows.length > 0 && exists.rows[0].pin_hash) {
-          res.status(409).json({
-            success: false,
-            message: 'PIN sudah diatur. Hubungi Owner/Manager di Web CMS untuk reset PIN.',
-          });
-          return;
-        }
-      }
       res.status(404).json({ success: false, message: 'Staf tidak ditemukan' });
       return;
     }
@@ -346,17 +369,17 @@ export async function updateMyProfile(req: Request, res: Response): Promise<void
     return;
   }
 
-  const { companyId } = req.user;
-  const userId = req.device
-    ? typeof req.body?.user_id === 'string'
-      ? req.body.user_id.trim()
-      : ''
-    : req.user.userId;
-
-  if (!userId) {
-    res.status(400).json({ success: false, message: 'user_id wajib disertakan' });
+  if (req.device) {
+    res.status(403).json({
+      success: false,
+      code: 'DEVICE_TOKEN_FORBIDDEN',
+      message: 'Profil pengguna hanya dapat diubah dengan sesi pengguna.',
+    });
     return;
   }
+
+  const { companyId } = req.user;
+  const userId = req.user.userId;
 
   const { name, avatar_url } = req.body ?? {};
 

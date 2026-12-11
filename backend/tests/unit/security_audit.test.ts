@@ -309,6 +309,232 @@ test('Issue #100: createProduct rejects foreign store_id and category_id before 
   }
 });
 
+test('Issue #101: setMyPin rejects device tokens and ignores body user_id for Firebase self-service', async () => {
+  const { setMyPin } = await import('../../src/controllers/userController.ts');
+  const { pool } = await import('../../src/config/db.ts');
+  const selfId = '11111111-1111-4111-8111-111111111111';
+  const victimId = '22222222-2222-4222-8222-222222222222';
+
+  const queries: Array<{ sql: string; params: any[] }> = [];
+  const origQuery = pool.query.bind(pool);
+  (pool as any).query = async (sql: string, params: any[] = []) => {
+    queries.push({ sql, params });
+    if (sql.trim().startsWith('UPDATE users')) {
+      return { rows: [{ id: params[1] }] };
+    }
+    return { rows: [] };
+  };
+
+  try {
+    const deviceRes = mockRes();
+    await setMyPin(
+      {
+        user: { companyId: 'comp-1', userId: 'device-1', role: 'CASHIER' },
+        device: { id: 'device-1', companyId: 'comp-1', storeId: 'store-1', deviceFingerprint: 'fp-1', deviceName: 'POS' },
+        body: { user_id: victimId, pin: '111111' },
+      } as any,
+      deviceRes
+    );
+    assert.equal(deviceRes.statusCode, 403);
+    assert.equal(deviceRes.body?.code, 'USE_SETUP_STAFF_PIN');
+    assert.equal(queries.filter((q) => q.sql.trim().startsWith('UPDATE users')).length, 0);
+
+    queries.length = 0;
+    const selfRes = mockRes();
+    await setMyPin(
+      {
+        user: { companyId: 'comp-1', userId: selfId, role: 'OWNER' },
+        body: { user_id: victimId, pin: '222222' },
+      } as any,
+      selfRes
+    );
+    assert.equal(selfRes.statusCode, 200);
+    assert.equal(selfRes.body?.pin_set, true);
+    const updateQuery = queries.find((q) => q.sql.trim().startsWith('UPDATE users'));
+    assert.ok(updateQuery);
+    assert.equal(updateQuery!.params[1], selfId);
+  } finally {
+    (pool as any).query = origQuery;
+  }
+});
+
+test('Issue #101: updateMyProfile rejects device tokens and ignores body user_id for Firebase self-service', async () => {
+  const { updateMyProfile } = await import('../../src/controllers/userController.ts');
+  const { pool } = await import('../../src/config/db.ts');
+  const selfId = '11111111-1111-4111-8111-111111111111';
+  const victimId = '22222222-2222-4222-8222-222222222222';
+
+  const queries: Array<{ sql: string; params: any[] }> = [];
+  const origQuery = pool.query.bind(pool);
+  (pool as any).query = async (sql: string, params: any[] = []) => {
+    queries.push({ sql, params });
+    if (sql.trim().startsWith('UPDATE users')) {
+      return { rows: [{ id: params[1], name: params[0] }] };
+    }
+    return { rows: [] };
+  };
+
+  try {
+    const deviceRes = mockRes();
+    await updateMyProfile(
+      {
+        user: { companyId: 'comp-1', userId: 'device-1', role: 'CASHIER' },
+        device: { id: 'device-1', companyId: 'comp-1', storeId: 'store-1', deviceFingerprint: 'fp-1', deviceName: 'POS' },
+        body: { user_id: victimId, name: 'Nama Jahat' },
+      } as any,
+      deviceRes
+    );
+    assert.equal(deviceRes.statusCode, 403);
+    assert.equal(deviceRes.body?.code, 'DEVICE_TOKEN_FORBIDDEN');
+    assert.equal(queries.filter((q) => q.sql.trim().startsWith('UPDATE users')).length, 0);
+
+    queries.length = 0;
+    const selfRes = mockRes();
+    await updateMyProfile(
+      {
+        user: { companyId: 'comp-1', userId: selfId, role: 'CASHIER' },
+        body: { user_id: victimId, name: 'Nama Baru' },
+      } as any,
+      selfRes
+    );
+    assert.equal(selfRes.statusCode, 200);
+    const updateQuery = queries.find((q) => q.sql.trim().startsWith('UPDATE users'));
+    assert.ok(updateQuery);
+    assert.equal(updateQuery!.params[1], selfId);
+    assert.ok(!updateQuery!.params.includes(victimId));
+  } finally {
+    (pool as any).query = origQuery;
+  }
+});
+
+test('Issue #101: createUser restricts MANAGER to CASHIER accounts in own store', async () => {
+  const { createUser } = await import('../../src/controllers/userController.ts');
+  const { pool } = await import('../../src/config/db.ts');
+  const managerStoreId = '11111111-1111-4111-8111-111111111111';
+  const otherStoreId = '22222222-2222-4222-8222-222222222222';
+
+  const queries: Array<{ sql: string; params: any[] }> = [];
+  const origQuery = pool.query.bind(pool);
+  (pool as any).query = async (sql: string, params: any[] = []) => {
+    queries.push({ sql, params });
+    if (sql.includes('FROM stores')) {
+      return { rows: [{ id: params[0] || managerStoreId }] };
+    }
+    if (sql.includes('INSERT INTO users')) {
+      return { rows: [{ id: 'new-user', name: params[3], role: params[9], store_id: params[1] }] };
+    }
+    return { rows: [] };
+  };
+
+  const managerUser = { companyId: 'comp-1', userId: 'mgr-1', role: 'MANAGER', storeId: managerStoreId };
+  const ownerUser = { companyId: 'comp-1', userId: 'owner-1', role: 'OWNER', storeId: null };
+  const userInserts = () => queries.filter((q) => q.sql.includes('INSERT INTO users'));
+
+  try {
+    queries.length = 0;
+    const ownerCreateRes = mockRes();
+    await createUser(
+      { user: managerUser, body: { name: 'X', role: 'OWNER', store_id: managerStoreId } } as any,
+      ownerCreateRes
+    );
+    assert.equal(ownerCreateRes.statusCode, 403);
+    assert.equal(userInserts().length, 0);
+
+    queries.length = 0;
+    const otherStoreRes = mockRes();
+    await createUser(
+      { user: managerUser, body: { name: 'Y', role: 'CASHIER', store_id: otherStoreId } } as any,
+      otherStoreRes
+    );
+    assert.equal(otherStoreRes.statusCode, 403);
+    assert.equal(userInserts().length, 0);
+
+    queries.length = 0;
+    const ownStoreRes = mockRes();
+    await createUser(
+      { user: managerUser, body: { name: 'Z', role: 'CASHIER', store_id: managerStoreId } } as any,
+      ownStoreRes
+    );
+    assert.equal(ownStoreRes.statusCode, 201);
+    assert.equal(userInserts()[0]?.params[1], managerStoreId);
+    assert.equal(userInserts()[0]?.params[9], 'CASHIER');
+
+    queries.length = 0;
+    const ownerOkRes = mockRes();
+    await createUser(
+      { user: ownerUser, body: { name: 'W', role: 'MANAGER', store_id: otherStoreId } } as any,
+      ownerOkRes
+    );
+    assert.equal(ownerOkRes.statusCode, 201);
+    assert.equal(userInserts()[0]?.params[1], otherStoreId);
+  } finally {
+    (pool as any).query = origQuery;
+  }
+});
+
+test('Issue #101: updateUser restricts MANAGER targets and preserves is_active when omitted', async () => {
+  const { updateUser } = await import('../../src/controllers/userController.ts');
+  const { pool } = await import('../../src/config/db.ts');
+  const managerStoreId = '11111111-1111-4111-8111-111111111111';
+  const otherStoreId = '22222222-2222-4222-8222-222222222222';
+  const targetId = '33333333-3333-4333-8333-333333333333';
+
+  let targetRow: any = { id: targetId, role: 'OWNER', store_id: managerStoreId };
+  const queries: Array<{ sql: string; params: any[] }> = [];
+  const origQuery = pool.query.bind(pool);
+  (pool as any).query = async (sql: string, params: any[] = []) => {
+    queries.push({ sql, params });
+    if (sql.includes('FROM users')) {
+      return { rows: [targetRow] };
+    }
+    if (sql.includes('FROM stores')) {
+      return { rows: [{ id: params[0] || otherStoreId }] };
+    }
+    if (sql.trim().startsWith('UPDATE users')) {
+      return { rows: [{ id: params[5], name: params[0], is_active: params[2] }] };
+    }
+    return { rows: [] };
+  };
+
+  const managerUser = { companyId: 'comp-1', userId: 'mgr-1', role: 'MANAGER', storeId: managerStoreId };
+  const ownerUser = { companyId: 'comp-1', userId: 'owner-1', role: 'OWNER', storeId: null };
+  const userUpdates = () => queries.filter((q) => q.sql.trim().startsWith('UPDATE users'));
+
+  const callUpdate = async (user: any, body: any) => {
+    const res = mockRes();
+    await updateUser({ user, params: { id: targetId }, body } as any, res);
+    return res;
+  };
+
+  try {
+    queries.length = 0;
+    targetRow = { id: targetId, role: 'OWNER', store_id: managerStoreId };
+    const ownerTargetRes = await callUpdate(managerUser, { name: 'Baru' });
+    assert.equal(ownerTargetRes.statusCode, 403);
+    assert.equal(userUpdates().length, 0);
+
+    queries.length = 0;
+    targetRow = { id: targetId, role: 'CASHIER', store_id: otherStoreId };
+    const otherStoreTargetRes = await callUpdate(managerUser, { name: 'Baru' });
+    assert.equal(otherStoreTargetRes.statusCode, 403);
+    assert.equal(userUpdates().length, 0);
+
+    queries.length = 0;
+    targetRow = { id: targetId, role: 'CASHIER', store_id: managerStoreId };
+    const reassignRes = await callUpdate(managerUser, { name: 'Baru', store_id: otherStoreId });
+    assert.equal(reassignRes.statusCode, 403);
+    assert.equal(userUpdates().length, 0);
+
+    queries.length = 0;
+    targetRow = { id: targetId, role: 'CASHIER', store_id: otherStoreId };
+    const preserveRes = await callUpdate(ownerUser, { name: 'Baru' });
+    assert.equal(preserveRes.statusCode, 200);
+    assert.strictEqual(userUpdates()[0]?.params[2], null);
+  } finally {
+    (pool as any).query = origQuery;
+  }
+});
+
 test('Ticket #51: reconcileShift locks cash_shifts row with FOR UPDATE', async () => {
   const { reconcileShift } = await import('../../src/services/shiftService.ts');
   const queries: string[] = [];

@@ -415,7 +415,7 @@ export async function runDevicePinLockoutTests(
     headers: { 'X-Device-Fingerprint': enrollFp },
     body: { user_id: enrolledUserId, pin: '123' },
   });
-  assert.strictEqual(badSelfPinRes.status, 400, `Expected 400 for non-6-digit PIN, got ${badSelfPinRes.status}`);
+  assert.strictEqual(badSelfPinRes.status, 403, `Expected 403 for device-token POST /api/v1/users/me/pin, got ${badSelfPinRes.status}`);
 
   const selfPinRes = await request('/api/v1/users/me/pin', {
     method: 'POST',
@@ -425,10 +425,10 @@ export async function runDevicePinLockoutTests(
   });
   assert.strictEqual(
     selfPinRes.status,
-    200,
-    `Expected 200 on POST /api/v1/users/me/pin, got ${selfPinRes.status}: ${JSON.stringify(selfPinRes.data)}`
+    403,
+    `Expected 403 on device-token POST /api/v1/users/me/pin (must use setup-staff-pin), got ${selfPinRes.status}: ${JSON.stringify(selfPinRes.data)}`
   );
-  assert.strictEqual(selfPinRes.data?.pin_set, true);
+  assert.notStrictEqual(selfPinRes.data?.pin_set, true);
 
   const enrolledStaffRes = await request(`/api/v1/stores/${storeAId}/staff`, {
     token: enrollDeviceToken,
@@ -436,14 +436,14 @@ export async function runDevicePinLockoutTests(
   });
   assert.strictEqual(enrolledStaffRes.status, 200);
   const syncedEnrolled = (enrolledStaffRes.data?.data || []).find((u: any) => u.id === enrolledUserId);
-  assert.ok(syncedEnrolled, 'Auto-enrolled cashier must appear in store staff list after setting PIN');
+  assert.ok(syncedEnrolled, 'Auto-enrolled cashier must appear in store staff list');
 
   const enrolledLoginRes = await request('/api/v1/auth/login-cashier', {
     method: 'POST',
     headers: { 'X-Device-Fingerprint': enrollFp },
     body: { store_id: storeAId, cashier_id: enrolledUserId, pin: '246810' },
   });
-  assert.strictEqual(enrolledLoginRes.status, 200, `Expected 200 logging in with self-service PIN, got ${enrolledLoginRes.status}`);
+  assert.notStrictEqual(enrolledLoginRes.status, 200, `Expected login to fail before any PIN is set, got ${enrolledLoginRes.status}`);
 
   const ownerPairCodeRes = await request('/api/v1/devices/pairing-codes', {
     method: 'POST',
