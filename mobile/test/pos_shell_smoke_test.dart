@@ -2,11 +2,11 @@ import 'package:chryspar_mobile/core/theme/app_theme.dart';
 import 'package:chryspar_mobile/data/local/database.dart';
 import 'package:chryspar_mobile/l10n/app_localizations.dart';
 import 'package:chryspar_mobile/presentation/providers/app_providers.dart';
-import 'package:chryspar_mobile/presentation/screens/history_screen.dart';
-import 'package:chryspar_mobile/presentation/screens/home_dashboard_screen.dart';
-import 'package:chryspar_mobile/presentation/screens/pos_catalog_screen.dart';
-import 'package:chryspar_mobile/presentation/screens/pos_shell.dart';
-import 'package:chryspar_mobile/presentation/screens/shift_modal.dart';
+import 'package:chryspar_mobile/presentation/views/history_view.dart';
+import 'package:chryspar_mobile/presentation/views/home_dashboard_view.dart';
+import 'package:chryspar_mobile/presentation/views/pos_catalog_view.dart';
+import 'package:chryspar_mobile/presentation/views/pos_shell.dart';
+import 'package:chryspar_mobile/presentation/views/shift_modal.dart';
 import 'package:chryspar_mobile/presentation/widgets/app_ui.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
@@ -63,13 +63,13 @@ void main() {
     await db.close();
   });
 
-  testWidgets('Team Mode renders RefreshIndicator on Home, History, and Catalog screens', (tester) async {
+  testWidgets('Team Mode renders RefreshIndicator on Home, History, and Catalog views', (tester) async {
     final db = AppDatabase(NativeDatabase.memory());
 
     for (final screen in const <Widget>[
-      HomeDashboardScreen(),
-      HistoryScreen(),
-      PosCatalogScreen(),
+      HomeDashboardView(),
+      HistoryView(),
+      PosCatalogView(),
     ]) {
       await tester.pumpWidget(
         ProviderScope(

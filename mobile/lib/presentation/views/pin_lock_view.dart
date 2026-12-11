@@ -10,19 +10,19 @@ import '../../core/utils/responsive.dart';
 import '../../l10n/app_localizations.dart';
 import '../providers/app_providers.dart';
 import '../widgets/auth_ui.dart';
-import 'account_screen.dart';
+import 'account_view.dart';
 import 'pos_shell.dart';
-import 'setup_mode_screen.dart';
-import 'setup_pin_screen.dart';
+import 'setup_mode_view.dart';
+import 'setup_pin_view.dart';
 
-class PinLockScreen extends ConsumerStatefulWidget {
-  const PinLockScreen({super.key});
+class PinLockView extends ConsumerStatefulWidget {
+  const PinLockView({super.key});
 
   @override
-  ConsumerState<PinLockScreen> createState() => _PinLockScreenState();
+  ConsumerState<PinLockView> createState() => _PinLockViewState();
 }
 
-class _PinLockScreenState extends ConsumerState<PinLockScreen> {
+class _PinLockViewState extends ConsumerState<PinLockView> {
   String _enteredPin = '';
   String? _errorMessage;
   bool _isLockedOut = false;
@@ -31,6 +31,7 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
   Timer? _lockoutTimer;
   List<Map<String, dynamic>> _cashiers = [];
   String? _selectedCashierId;
+  String _serverUrl = ApiConstants.defaultBaseUrl;
 
   @override
   void initState() {
@@ -49,9 +50,11 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
   Future<void> _loadCashiers() async {
     final security = ref.read(pinSecurityProvider);
     final isSolo = ref.read(terminalIdentityProvider).isSolo;
+    final serverUrl = await security.getServerUrl() ?? ApiConstants.defaultBaseUrl;
     final list = await security.getCashiers();
     if (!mounted) return;
     setState(() {
+      _serverUrl = serverUrl;
       _cashiers = list;
       if (list.isNotEmpty && _selectedCashierId == null && (isSolo || list.length == 1)) {
         _selectedCashierId = list.first['id'] as String?;
@@ -285,6 +288,7 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
             'id': c['id'],
             'name': c['name'],
             'role': c['role'],
+            'avatar_url': c['avatar_url'],
             'pin_hash': c['pin_hash'],
             'pin_updated_at': c['pin_updated_at'],
             'failed_attempts': c['failed_attempts'] ?? 0,
@@ -297,6 +301,7 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
           };
         }).toList();
         await security.saveCashiers(cashiers);
+        await ref.read(databaseProvider).syncStaffProfiles(cashiers);
         for (final c in cashiers) {
           final id = c['id'] as String?;
           if (id == null) continue;
@@ -327,7 +332,7 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
     if (id == null || identity.storeId == null) return;
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => SetupPinScreen(
+        builder: (_) => SetupPinView(
           userId: id,
           userName: (cashier['name'] as String?) ?? 'Kasir',
           storeId: identity.storeId!,
@@ -341,7 +346,7 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
 
   void _openAccountSettings() {
     Navigator.of(context).push(
-      smoothRoute(const AccountScreen()),
+      smoothRoute(const AccountView()),
     );
   }
 
@@ -394,7 +399,7 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
     await ref.read(terminalIdentityProvider.notifier).refresh();
     if (!mounted) return;
     Navigator.of(context).pushAndRemoveUntil(
-      smoothRoute(const SetupModeScreen()),
+      smoothRoute(const SetupModeView()),
       (route) => false,
     );
   }
@@ -441,18 +446,6 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
       _errorMessage = null;
     });
     _checkLockoutStatus();
-  }
-
-  void _switchAccount() {
-    _lockoutTimer?.cancel();
-    setState(() {
-      _selectedCashierId = null;
-      _enteredPin = '';
-      _errorMessage = null;
-      _isLockedOut = false;
-      _isBanned = false;
-      _remainingLockout = Duration.zero;
-    });
   }
 
   String _roleLabel(String? role) {
@@ -503,13 +496,19 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           itemCount: _cashiers.length,
-          separatorBuilder: (_, __) => const SizedBox(height: 10),
+          separatorBuilder: (_, _) => const SizedBox(height: 10),
           itemBuilder: (context, index) {
             final cashier = _cashiers[index];
             final name = (cashier['name'] as String?) ?? 'Kasir';
             final role = _roleLabel(cashier['role'] as String?);
             final needsPin = ((cashier['pin_hash'] as String?) ?? '').isEmpty;
             final initial = name.trim().isNotEmpty ? name.trim()[0].toUpperCase() : 'K';
+            final rawAvatar = (cashier['avatar_url'] as String? ?? '').trim();
+            final resolvedAvatar = rawAvatar.isEmpty
+                ? null
+                : (rawAvatar.startsWith('http://') || rawAvatar.startsWith('https://'))
+                    ? rawAvatar
+                    : '$_serverUrl$rawAvatar';
 
             return Material(
               color: AppTheme.surface,
@@ -528,10 +527,14 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
                       CircleAvatar(
                         radius: 20,
                         backgroundColor: AppTheme.fill,
-                        child: Text(
-                          initial,
-                          style: AppTheme.sectionTitle.copyWith(color: AppTheme.ink),
-                        ),
+                        backgroundImage: resolvedAvatar != null ? NetworkImage(resolvedAvatar) : null,
+                        onBackgroundImageError: resolvedAvatar != null ? (_, _) {} : null,
+                        child: resolvedAvatar == null
+                            ? Text(
+                                initial,
+                                style: AppTheme.sectionTitle.copyWith(color: AppTheme.ink),
+                              )
+                            : null,
                       ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -708,19 +711,6 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
                               color: AppTheme.inkMuted,
                             ),
                           ),
-                          if (identity.isTeam && _cashiers.length > 1) ...[
-                            const SizedBox(height: 10),
-                            OutlinedButton.icon(
-                              onPressed: _switchAccount,
-                              icon: const Icon(Icons.swap_horiz_rounded, size: 16),
-                              label: const Text('Ganti Akun'),
-                              style: OutlinedButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                                minimumSize: Size.zero,
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                              ),
-                            ),
-                          ],
                           const SizedBox(height: 20),
                           Semantics(
                             label: l10n.a11yPinDots(_enteredPin.length, 6),

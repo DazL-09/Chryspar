@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
@@ -245,12 +246,55 @@ class SyncRepository {
     };
   }
 
+  Future<void> _resolvePendingQrisProofs(
+    List<Map<String, dynamic>> orders,
+    String token,
+  ) async {
+    for (final order in orders) {
+      final raw = order['qris_proof_url'];
+      if (raw is! String) continue;
+      final trimmed = raw.trim();
+      if (trimmed.isEmpty ||
+          trimmed.startsWith('http://') ||
+          trimmed.startsWith('https://') ||
+          trimmed.startsWith('/uploads/')) {
+        continue;
+      }
+      final file = File(trimmed);
+      if (!await file.exists()) {
+        order.remove('qris_proof_url');
+        continue;
+      }
+      final bytes = await file.readAsBytes();
+      final lower = trimmed.toLowerCase();
+      final contentType = lower.endsWith('.jpg') || lower.endsWith('.jpeg')
+          ? 'image/jpeg'
+          : lower.endsWith('.webp')
+              ? 'image/webp'
+              : 'image/png';
+      final fileName = trimmed.split(Platform.pathSeparator).last;
+      final uploaded = await uploadQrisProof(
+        token: token,
+        fileName: fileName,
+        contentType: contentType,
+        dataBase64: base64Encode(bytes),
+      );
+      if (uploaded != null && uploaded.isNotEmpty) {
+        order['qris_proof_url'] = uploaded;
+      } else {
+        order.remove('qris_proof_url');
+      }
+    }
+  }
+
   Future<SyncResult> syncChunk({
     required List<SyncOutboxData> chunk,
     required String token,
   }) async {
     final idToType = <String, String>{};
     final body = buildOrderedBatchEnvelope(chunk, idToType);
+    final ordersList = (body['orders'] as List).cast<Map<String, dynamic>>();
+    await _resolvePendingQrisProofs(ordersList, token);
 
     final response = await dio.post(
       '$baseUrl${ApiConstants.syncBatch}',
@@ -632,5 +676,179 @@ class SyncRepository {
       }
     }
     return data;
+  }
+
+  Future<void> pullRecentHistoryAndShifts({
+    required String token,
+    required String storeId,
+    String? deviceFingerprint,
+  }) async {
+    if (token.isEmpty || storeId.isEmpty) return;
+    final headers = <String, dynamic>{
+      'Authorization': 'Bearer $token',
+      if (deviceFingerprint != null && deviceFingerprint.isNotEmpty)
+        'X-Device-Fingerprint': deviceFingerprint,
+    };
+
+    try {
+      final thirtyDaysAgo = DateTime.now().toUtc().subtract(const Duration(days: 30)).toIso8601String();
+      final responses = await Future.wait([
+        dio.get(
+          '$baseUrl${ApiConstants.shifts}',
+          queryParameters: {'store_id': storeId, 'page_size': 10},
+          options: Options(headers: headers),
+        ),
+        dio.get(
+          '$baseUrl${ApiConstants.orders}',
+          queryParameters: {
+            'store_id': storeId,
+            'from': thirtyDaysAgo,
+            'page_size': 50,
+            'include_items': 'true',
+          },
+          options: Options(headers: headers),
+        ),
+      ]);
+
+      final shiftsJson = responses[0].data;
+      final ordersJson = responses[1].data;
+
+      await database.transaction(() async {
+        final unsyncedShiftIds = (await (database.select(database.localShifts)
+                  ..where((t) => t.isSynced.equals(false)))
+                .get())
+            .map((e) => e.id)
+            .toSet();
+        final unsyncedOrderIds = (await (database.select(database.localOrders)
+                  ..where((t) => t.isSynced.equals(false)))
+                .get())
+            .map((e) => e.id)
+            .toSet();
+
+        if (shiftsJson is Map && shiftsJson['success'] == true && shiftsJson['data'] is List) {
+          for (final raw in shiftsJson['data'] as List) {
+            if (raw is! Map) continue;
+            final id = raw['id']?.toString() ?? '';
+            if (id.isEmpty || unsyncedShiftIds.contains(id)) continue;
+            final openedAt = DateTime.tryParse(raw['opened_at']?.toString() ?? '') ?? DateTime.now().toUtc();
+            final closedAt = raw['closed_at'] != null
+                ? DateTime.tryParse(raw['closed_at'].toString())
+                : null;
+            await database.into(database.localShifts).insertOnConflictUpdate(
+                  LocalShiftsCompanion.insert(
+                    id: id,
+                    storeId: raw['store_id']?.toString() ?? storeId,
+                    userId: raw['user_id']?.toString() ?? '',
+                    cashierName: raw['cashier_name']?.toString() ?? 'Kasir',
+                    startCash: BigInt.tryParse(raw['start_cash']?.toString() ?? '0') ?? BigInt.zero,
+                    actualCash: Value(
+                      raw['actual_cash'] != null
+                          ? BigInt.tryParse(raw['actual_cash'].toString())
+                          : null,
+                    ),
+                    status: Value(raw['status']?.toString() ?? 'OPEN'),
+                    openedAt: openedAt,
+                    closedAt: Value(closedAt),
+                    isSynced: const Value(true),
+                  ),
+                );
+          }
+        }
+
+        if (ordersJson is Map && ordersJson['success'] == true && ordersJson['data'] is List) {
+          for (final raw in ordersJson['data'] as List) {
+            if (raw is! Map) continue;
+            final id = raw['id']?.toString() ?? '';
+            if (id.isEmpty || unsyncedOrderIds.contains(id)) continue;
+            final createdAt = DateTime.tryParse(raw['created_at']?.toString() ?? '') ?? DateTime.now().toUtc();
+            await database.into(database.localOrders).insertOnConflictUpdate(
+                  LocalOrdersCompanion.insert(
+                    id: id,
+                    shiftId: raw['shift_id']?.toString() ?? '',
+                    invoiceNumber: raw['invoice_number']?.toString() ?? id,
+                    totalAmount: BigInt.tryParse(raw['total_amount']?.toString() ?? '0') ?? BigInt.zero,
+                    paymentMethod: raw['payment_method']?.toString() ?? 'CASH',
+                    paymentAmount: BigInt.tryParse(raw['payment_amount']?.toString() ?? '0') ?? BigInt.zero,
+                    changeAmount: Value(
+                      raw['change_amount'] != null
+                          ? BigInt.tryParse(raw['change_amount'].toString())
+                          : null,
+                    ),
+                    qrisProofUrl: Value(raw['qris_proof_url']?.toString()),
+                    customerName: Value(raw['customer_name']?.toString()),
+                    createdAt: createdAt,
+                    isSynced: const Value(true),
+                  ),
+                );
+
+            final rawItems = raw['items'];
+            if (rawItems is List) {
+              for (final item in rawItems) {
+                if (item is! Map) continue;
+                final itemId = item['id']?.toString() ?? '';
+                if (itemId.isEmpty) continue;
+                await database.into(database.localOrderItems).insertOnConflictUpdate(
+                      LocalOrderItemsCompanion.insert(
+                        id: itemId,
+                        orderId: id,
+                        productId: item['product_id']?.toString() ?? '',
+                        productName: item['product_name']?.toString() ?? 'Produk',
+                        quantity: (item['quantity'] as num?)?.toInt() ?? 1,
+                        unitPrice: BigInt.tryParse(item['unit_price']?.toString() ?? '0') ?? BigInt.zero,
+                        subtotal: BigInt.tryParse(item['subtotal']?.toString() ?? '0') ?? BigInt.zero,
+                      ),
+                    );
+              }
+            }
+          }
+        }
+      });
+    } catch (_) {}
+  }
+
+  Future<List<Map<String, dynamic>>?> refreshStaffFromServer({
+    required String token,
+    required String storeId,
+    required String deviceFingerprint,
+    required String storeName,
+    required String companyName,
+  }) async {
+    if (token.isEmpty || storeId.isEmpty) return null;
+    try {
+      final res = await dio.get(
+        '$baseUrl${ApiConstants.storeStaff(storeId)}',
+        options: Options(
+          headers: {
+            'Authorization': 'Bearer $token',
+            'X-Device-Fingerprint': deviceFingerprint,
+          },
+        ),
+      );
+      if (res.data is Map && res.data['success'] == true) {
+        final rawStaff = res.data['data'] as List<dynamic>? ?? const [];
+        final cashiers = rawStaff.map((c) => Map<String, dynamic>.from(c as Map)).map((c) {
+          return {
+            'id': c['id'],
+            'name': c['name'],
+            'role': c['role'],
+            'avatar_url': c['avatar_url'],
+            'pin_hash': c['pin_hash'],
+            'pin_updated_at': c['pin_updated_at'],
+            'failed_attempts': c['failed_attempts'] ?? 0,
+            'cooldown_count': c['cooldown_count'] ?? 0,
+            'locked_until': c['locked_until'],
+            'is_banned': c['is_banned'] ?? false,
+            'store_id': storeId,
+            'store_name': storeName,
+            'company_name': companyName,
+          };
+        }).toList();
+        await database.syncStaffProfiles(cashiers);
+        return cashiers;
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
   }
 }

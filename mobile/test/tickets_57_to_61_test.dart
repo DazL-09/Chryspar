@@ -3,9 +3,9 @@ import 'package:chryspar_mobile/data/local/database.dart';
 import 'package:chryspar_mobile/data/repositories/sync_repository.dart';
 import 'package:chryspar_mobile/l10n/app_localizations.dart';
 import 'package:chryspar_mobile/presentation/providers/app_providers.dart';
-import 'package:chryspar_mobile/presentation/screens/basket_screen.dart';
-import 'package:chryspar_mobile/presentation/screens/checkout_dialog.dart';
-import 'package:chryspar_mobile/presentation/screens/pos_catalog_screen.dart';
+import 'package:chryspar_mobile/presentation/views/basket_view.dart';
+import 'package:chryspar_mobile/presentation/views/checkout_dialog.dart';
+import 'package:chryspar_mobile/presentation/views/pos_catalog_view.dart';
 import 'package:chryspar_mobile/presentation/widgets/app_ui.dart';
 import 'package:dio/dio.dart';
 import 'package:drift/native.dart';
@@ -32,7 +32,7 @@ void main() {
     expect(find.byType(Image), findsOneWidget);
   });
 
-  testWidgets('[#58] PosCatalogScreen highlights selected cart item with green border and + to - toggle', (tester) async {
+  testWidgets('[#58] PosCatalogView highlights selected cart item with green border and + to - toggle', (tester) async {
     final db = AppDatabase(NativeDatabase.memory());
     await db.upsertLocalProduct(
       id: 'prod-1',
@@ -49,7 +49,7 @@ void main() {
           supportedLocales: AppLocalizations.supportedLocales,
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           theme: AppTheme.lightTheme,
-          home: const Scaffold(body: PosCatalogScreen()),
+          home: const Scaffold(body: PosCatalogView()),
         ),
       ),
     );
@@ -75,7 +75,7 @@ void main() {
     await db.close();
   });
 
-  testWidgets('[#59] BasketScreen allows manual Customer Name input and SyncRepository persists customerName', (tester) async {
+  testWidgets('[#59] BasketView allows manual Customer Name input and SyncRepository persists customerName', (tester) async {
     final db = AppDatabase(NativeDatabase.memory());
     await db.upsertLocalProduct(
       id: 'prod-1',
@@ -98,7 +98,7 @@ void main() {
           supportedLocales: AppLocalizations.supportedLocales,
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           theme: AppTheme.lightTheme,
-          home: const BasketScreen(),
+          home: const BasketView(),
         ),
       ),
     );

@@ -32,9 +32,9 @@ import {
 } from 'lucide-react';
 import {
   ResponsiveContainer,
-  ComposedChart,
+  BarChart,
   Bar,
-  Line,
+  ReferenceLine,
   XAxis,
   YAxis,
   Tooltip,
@@ -455,11 +455,12 @@ export const ReportsPage: React.FC = () => {
         ) : (
           <div className="h-72">
             <ResponsiveContainer width="100%" height="100%">
-              <ComposedChart
+              <BarChart
                 data={chartData}
                 margin={{ top: 8, right: 16, left: 0, bottom: 0 }}
               >
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E5E7EB" />
+                <ReferenceLine y={0} stroke="#CBD5E1" />
                 <XAxis dataKey="date" tick={{ fontSize: 12, fill: '#71717A' }} axisLine={false} tickLine={false} />
                 <YAxis
                   tick={{ fontSize: 11, fill: '#71717A' }}
@@ -490,25 +491,23 @@ export const ReportsPage: React.FC = () => {
                   name="Pendapatan (Omzet)"
                   fill="#15803D"
                   radius={[6, 6, 0, 0]}
-                  maxBarSize={32}
+                  maxBarSize={28}
                 />
                 <Bar
                   dataKey="total_cogs"
                   name="Biaya Pokok (HPP)"
                   fill="#D97706"
                   radius={[6, 6, 0, 0]}
-                  maxBarSize={32}
+                  maxBarSize={28}
                 />
-                <Line
-                  type="monotone"
+                <Bar
                   dataKey="gross_profit"
                   name="Laba Kotor"
-                  stroke="#2563EB"
-                  strokeWidth={2.5}
-                  dot={{ r: 4, fill: '#2563EB', strokeWidth: 0 }}
-                  activeDot={{ r: 6, fill: '#2563EB' }}
+                  fill="#2563EB"
+                  radius={[6, 6, 0, 0]}
+                  maxBarSize={28}
                 />
-              </ComposedChart>
+              </BarChart>
             </ResponsiveContainer>
           </div>
         )}

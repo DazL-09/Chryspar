@@ -24,7 +24,7 @@ class _SyncStatusSheetState extends ConsumerState<SyncStatusSheet> {
 
   Future<void> _triggerSync() async {
     final syncWorker = ref.read(syncWorkerProvider);
-    final syncRepo = ref.read(syncRepositoryProvider);
+    final catalogRepo = ref.read(catalogRepositoryProvider);
     final db = ref.read(databaseProvider);
     final cashier = ref.read(cashierProvider);
     final pinSecurity = ref.read(pinSecurityProvider);
@@ -45,7 +45,7 @@ class _SyncStatusSheetState extends ConsumerState<SyncStatusSheet> {
             ? 'device (${rawToken.substring(0, rawToken.length < 12 ? rawToken.length : 12)}...)'
             : 'jwt (len=${rawToken.length})';
 
-    _addLog('POST ${syncRepo.baseUrl}${ApiConstants.syncBatch}');
+    _addLog('POST ${catalogRepo.baseUrl}${ApiConstants.syncBatch}');
     _addLog('Token: $tokenKind');
     _addLog('Pending before: ${pendingBefore.length}');
     for (final item in pendingBefore) {
@@ -96,7 +96,7 @@ class _SyncStatusSheetState extends ConsumerState<SyncStatusSheet> {
   }
 
   Future<void> _triggerProductSync() async {
-    final syncRepo = ref.read(syncRepositoryProvider);
+    final catalogRepo = ref.read(catalogRepositoryProvider);
     final cashier = ref.read(cashierProvider);
     final pinSecurity = ref.read(pinSecurityProvider);
     final identity = ref.read(terminalIdentityProvider);
@@ -118,9 +118,9 @@ class _SyncStatusSheetState extends ConsumerState<SyncStatusSheet> {
               ? 'device (${rawToken.substring(0, rawToken.length < 12 ? rawToken.length : 12)}...)'
               : 'jwt (len=${rawToken.length})';
 
-      _addLog('GET ${syncRepo.baseUrl}${ApiConstants.categories}');
-      _addLog('GET ${syncRepo.baseUrl}${ApiConstants.products}?store_id=$storeId');
-      _addLog('GET ${syncRepo.baseUrl}${ApiConstants.inventoryStock}?store_id=$storeId');
+      _addLog('GET ${catalogRepo.baseUrl}${ApiConstants.categories}');
+      _addLog('GET ${catalogRepo.baseUrl}${ApiConstants.products}?store_id=$storeId');
+      _addLog('GET ${catalogRepo.baseUrl}${ApiConstants.inventoryStock}?store_id=$storeId');
       _addLog('Token: $tokenKind');
 
       if (storeId.isEmpty) {
@@ -133,11 +133,11 @@ class _SyncStatusSheetState extends ConsumerState<SyncStatusSheet> {
         return;
       }
 
-      final syncedProducts = await syncRepo.refreshCatalogFromServer(
+      final syncedProducts = await catalogRepo.refreshCatalogFromServer(
         token: rawToken,
         storeId: storeId,
       );
-      final syncedStocks = await syncRepo.refreshInventoryStockFromServer(
+      final syncedStocks = await catalogRepo.refreshInventoryStockFromServer(
         token: rawToken,
         storeId: storeId,
       );

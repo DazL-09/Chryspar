@@ -11,14 +11,14 @@ import '../providers/app_providers.dart';
 import '../widgets/auth_ui.dart';
 import 'pos_shell.dart';
 
-class SoloSetupScreen extends ConsumerStatefulWidget {
-  const SoloSetupScreen({super.key});
+class SoloSetupView extends ConsumerStatefulWidget {
+  const SoloSetupView({super.key});
 
   @override
-  ConsumerState<SoloSetupScreen> createState() => _SoloSetupScreenState();
+  ConsumerState<SoloSetupView> createState() => _SoloSetupViewState();
 }
 
-class _SoloSetupScreenState extends ConsumerState<SoloSetupScreen> {
+class _SoloSetupViewState extends ConsumerState<SoloSetupView> {
   final TextEditingController _storeController = TextEditingController();
   final TextEditingController _ownerController = TextEditingController();
   final TextEditingController _pinController = TextEditingController();

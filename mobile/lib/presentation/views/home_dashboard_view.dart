@@ -8,34 +8,23 @@ import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/responsive.dart';
 import '../../data/local/database.dart';
 import '../providers/app_providers.dart';
+import '../viewmodels/home_viewmodel.dart';
+import '../viewmodels/profile_viewmodel.dart';
 import '../widgets/app_ui.dart';
 import 'shift_modal.dart';
 import 'sync_status_sheet.dart';
 
-class HomeDashboardScreen extends ConsumerWidget {
-  const HomeDashboardScreen({super.key, this.onOpenInventory, this.onOpenHistory});
+class HomeDashboardView extends ConsumerWidget {
+  const HomeDashboardView({super.key, this.onOpenInventory, this.onOpenHistory});
 
   final VoidCallback? onOpenInventory;
   final VoidCallback? onOpenHistory;
 
   Future<void> _refreshData(BuildContext context, WidgetRef ref) async {
     try {
-      final result = await ref.read(syncWorkerProvider).flushOutbox();
-      await ref.read(activeShiftProvider.notifier).refreshActiveShift();
+      final msg = await ref.read(homeViewModelProvider.notifier).refresh();
       if (!context.mounted) return;
-      if (!result.success) {
-        final err = result.errorMessage ?? 'Sinkronisasi gagal.';
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(err)),
-        );
-        return;
-      }
-      final msg = result.processed > 0
-          ? '${result.processed} data disinkronkan.'
-          : 'Data sudah sinkron.';
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(msg)),
-      );
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -52,88 +41,87 @@ class HomeDashboardScreen extends ConsumerWidget {
     final activeShift = ref.watch(activeShiftProvider);
     final identity = ref.watch(terminalIdentityProvider);
     final isSolo = identity.isSolo;
-    final db = ref.watch(databaseProvider);
+    final profileUserId = cashier.id ?? (isSolo ? 'solo' : '');
+    final userProfile = ref.watch(userProfileStreamProvider(profileUserId)).value;
+    final avatarUrl = userProfile?.avatarUrl;
+    final displayName = (userProfile?.name ?? '').isNotEmpty
+        ? userProfile!.name
+        : (cashier.name ?? 'Kasir');
+    final ordersAsync = ref.watch(allOrdersProvider);
+    final lowStockAsync = ref.watch(homeLowStockProvider);
     final today = DateTime.now();
 
-    return StreamBuilder<List<LocalOrder>>(
-      stream: db.watchOrders(),
-      builder: (context, orderSnapshot) {
-        final orders = orderSnapshot.data ?? [];
-        final todayOrders = orders.where((o) => _isSameDay(o.createdAt, today)).toList();
-        final cash = todayOrders.where((o) => o.paymentMethod == 'CASH').fold<BigInt>(BigInt.zero, (sum, o) => sum + o.totalAmount);
-        final transfer = todayOrders.where((o) => o.paymentMethod != 'CASH').fold<BigInt>(BigInt.zero, (sum, o) => sum + o.totalAmount);
-        final week = List.generate(7, (i) {
-          final day = today.subtract(Duration(days: 6 - i));
-          final total = orders
-              .where((o) => _isSameDay(o.createdAt, day))
-              .fold<BigInt>(BigInt.zero, (sum, o) => sum + o.totalAmount);
-          return total;
-        });
-        final weekTotal = week.fold<BigInt>(BigInt.zero, (sum, v) => sum + v);
+    final orders = ordersAsync.value ?? [];
+    final todayOrders = orders.where((o) => _isSameDay(o.createdAt, today)).toList();
+    final cash = todayOrders.where((o) => o.paymentMethod == 'CASH').fold<BigInt>(BigInt.zero, (sum, o) => sum + o.totalAmount);
+    final transfer = todayOrders.where((o) => o.paymentMethod != 'CASH').fold<BigInt>(BigInt.zero, (sum, o) => sum + o.totalAmount);
+    final week = List.generate(7, (i) {
+      final day = today.subtract(Duration(days: 6 - i));
+      final total = orders
+          .where((o) => _isSameDay(o.createdAt, day))
+          .fold<BigInt>(BigInt.zero, (sum, o) => sum + o.totalAmount);
+      return total;
+    });
+    final weekTotal = week.fold<BigInt>(BigInt.zero, (sum, v) => sum + v);
 
-        final isWide = Responsive.isWideTablet(context);
+    final isWide = Responsive.isWideTablet(context);
 
-        final lowStockSection = StreamBuilder<List<LocalProduct>>(
-          stream: db.watchLowStock(5),
-          builder: (context, productSnapshot) {
-            final products = productSnapshot.data ?? [];
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (products.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                    child: InkWell(
-                      onTap: onOpenInventory,
-                      borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                        decoration: BoxDecoration(
-                          color: AppTheme.warnSoft,
-                          borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-                          border: Border.all(color: AppTheme.warn.withValues(alpha: 0.45)),
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(Icons.warning_amber_rounded, size: 18, color: AppTheme.warn),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                l10n.homeLowStockBanner(products.length),
-                                style: AppTheme.label.copyWith(color: AppTheme.warn),
-                              ),
-                            ),
-                            const Icon(Icons.chevron_right, size: 18, color: AppTheme.warn),
-                          ],
-                        ),
+    final products = lowStockAsync.value ?? [];
+    final lowStockSection = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (products.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            child: InkWell(
+              onTap: onOpenInventory,
+              borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: AppTheme.warnSoft,
+                  borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+                  border: Border.all(color: AppTheme.warn.withValues(alpha: 0.45)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.warning_amber_rounded, size: 18, color: AppTheme.warn),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        l10n.homeLowStockBanner(products.length),
+                        style: AppTheme.label.copyWith(color: AppTheme.warn),
                       ),
                     ),
-                  ),
-                Padding(
+                    const Icon(Icons.chevron_right, size: 18, color: AppTheme.warn),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: SectionTitleRow(
+            title: l10n.homeLowStockTitle,
+            actionLabel: l10n.homeViewAll,
+            onAction: onOpenInventory,
+          ),
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: MediaQuery.textScalerOf(context).scale(196).clamp(196, 280).toDouble(),
+          child: products.isEmpty
+              ? EmptyState(message: l10n.homeNoLowStock, icon: Icons.inventory_outlined)
+              : ListView.separated(
+                  scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: SectionTitleRow(
-                    title: l10n.homeLowStockTitle,
-                    actionLabel: l10n.homeViewAll,
-                    onAction: onOpenInventory,
-                  ),
+                  itemCount: products.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 12),
+                  itemBuilder: (context, index) => _LowStockCard(product: products[index]),
                 ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  height: MediaQuery.textScalerOf(context).scale(196).clamp(196, 280).toDouble(),
-                  child: products.isEmpty
-                      ? EmptyState(message: l10n.homeNoLowStock, icon: Icons.inventory_outlined)
-                      : ListView.separated(
-                          scrollDirection: Axis.horizontal,
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          itemCount: products.length,
-                          separatorBuilder: (_, _) => const SizedBox(width: 12),
-                          itemBuilder: (context, index) => _LowStockCard(product: products[index]),
-                        ),
-                ),
-              ],
-            );
-          },
-        );
+        ),
+      ],
+    );
 
         final salesTrendSection = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -196,10 +184,21 @@ class HomeDashboardScreen extends ConsumerWidget {
                 children: [
                   Row(
                     children: [
-                      const CircleAvatar(
-                        radius: 26,
-                        backgroundColor: AppTheme.inkBorder,
-                        child: Icon(Icons.person_outline, color: Colors.white),
+                      Container(
+                        width: 52,
+                        height: 52,
+                        decoration: const BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: AppTheme.inkBorder,
+                        ),
+                        child: ClipOval(
+                          child: ProfileAvatarImage(
+                            avatarUrl: avatarUrl,
+                            serverUrlFuture: ref.watch(serverUrlFutureProvider.future),
+                            size: 52,
+                            iconSize: 26,
+                          ),
+                        ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -208,7 +207,7 @@ class HomeDashboardScreen extends ConsumerWidget {
                           children: [
                             Text(l10n.homeGreeting, style: AppTheme.label.copyWith(color: AppTheme.inkSubtle)),
                             Text(
-                              (cashier.name ?? 'Kasir').toUpperCase(),
+                              displayName.toUpperCase(),
                               style: AppTheme.pageTitle.copyWith(color: Colors.white),
                             ),
                             const SizedBox(height: 2),
@@ -221,15 +220,7 @@ class HomeDashboardScreen extends ConsumerWidget {
                           ],
                         ),
                       ),
-                      Container(
-                        width: 48,
-                        height: 48,
-                        decoration: BoxDecoration(
-                          color: AppTheme.inkBorder,
-                          borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-                        ),
-                        child: const Icon(Icons.notifications_none, color: Colors.white),
-                      ),
+                      _SyncStatusIconButton(isSolo: isSolo),
                     ],
                   ),
                   const SizedBox(height: 16),
@@ -257,10 +248,6 @@ class HomeDashboardScreen extends ConsumerWidget {
                           ),
                         ),
                       ),
-                      if (!isSolo) ...[
-                        const SizedBox(width: 10),
-                        _SyncStatusPill(db: db),
-                      ],
                     ],
                   ),
                 ],
@@ -357,49 +344,39 @@ class HomeDashboardScreen extends ConsumerWidget {
           onRefresh: () => _refreshData(context, ref),
           child: listView,
         );
-      },
-    );
   }
 
   static bool _isSameDay(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
 }
 
-class _SyncStatusPill extends StatelessWidget {
-  const _SyncStatusPill({required this.db});
+class _SyncStatusIconButton extends ConsumerWidget {
+  const _SyncStatusIconButton({required this.isSolo});
 
-  final AppDatabase db;
+  final bool isSolo;
 
   @override
-  Widget build(BuildContext context) {
-    return StreamBuilder<List<SyncOutboxData>>(
-      stream: db.select(db.syncOutbox).watch(),
-      builder: (context, snapshot) {
-        final rows = snapshot.data ?? [];
-        final rejectedCount = rows.where((r) => r.status == 'REJECTED').length;
-        final pendingCount = rows.where((r) => r.status == 'PENDING').length;
+  Widget build(BuildContext context, WidgetRef ref) {
+    final hasUnsynced = !isSolo && (ref.watch(homeHasUnsyncedProvider).value ?? false);
+    final iconColor = hasUnsynced ? AppTheme.warn : AppTheme.success;
 
-        final String label;
-        final PillTone tone;
-        if (rejectedCount > 0) {
-          label = '$rejectedCount Rejected';
-          tone = PillTone.danger;
-        } else if (pendingCount > 0) {
-          label = '$pendingCount Pending';
-          tone = PillTone.warn;
-        } else {
-          label = 'Synced';
-          tone = PillTone.success;
-        }
-
-        return GestureDetector(
-          onTap: () => showAdaptiveSheet(
-            context: context,
-            builder: (_) => const SyncStatusSheet(),
-          ),
-          child: StatusPill(label: label, tone: tone),
-        );
-      },
+    return InkWell(
+      onTap: isSolo
+          ? null
+          : () => showAdaptiveSheet(
+                context: context,
+                builder: (_) => const SyncStatusSheet(),
+              ),
+      borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+      child: Container(
+        width: 48,
+        height: 48,
+        decoration: BoxDecoration(
+          color: AppTheme.inkBorder,
+          borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+        ),
+        child: Icon(Icons.sync, color: iconColor),
+      ),
     );
   }
 }

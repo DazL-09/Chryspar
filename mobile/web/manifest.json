@@ -1,6 +1,6 @@
 {
-    "name": "chryspar_mobile",
-    "short_name": "chryspar_mobile",
+    "name": "Chryspar",
+    "short_name": "Chryspar",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",

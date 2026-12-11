@@ -23,6 +23,8 @@ class ApiConstants {
   static const String usersMe = '$apiPrefix/users/me';
   static String userById(String userId) => '$apiPrefix/users/$userId';
   static const String syncBatch = '$apiPrefix/sync/batch';
+  static const String orders = '$apiPrefix/orders';
+  static const String shifts = '$apiPrefix/shifts';
   static const String mediaUpload = '$apiPrefix/media/upload';
   static const String products = '$apiPrefix/products';
   static const String categories = '$apiPrefix/categories';

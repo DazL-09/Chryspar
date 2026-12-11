@@ -3,22 +3,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
-import '../../core/constants/api_constants.dart';
 import '../../core/l10n/l10n_ext.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/responsive.dart';
 import '../../data/local/database.dart';
 import '../../services/json_backup_service.dart';
 import '../providers/app_providers.dart';
+import '../viewmodels/profile_viewmodel.dart';
 import '../widgets/app_ui.dart';
-import 'account_screen.dart';
-import 'pin_lock_screen.dart';
-import 'setup_mode_screen.dart';
+import 'account_view.dart';
+import 'pin_lock_view.dart';
 import 'shift_modal.dart';
 import 'sync_status_sheet.dart';
 
-class MoreScreen extends ConsumerWidget {
-  const MoreScreen({super.key});
+class MoreView extends ConsumerWidget {
+  const MoreView({super.key});
 
   Future<void> _exportJsonBackup(BuildContext context, WidgetRef ref, AppDatabase db) async {
     try {
@@ -67,38 +66,6 @@ class MoreScreen extends ConsumerWidget {
     }
   }
 
-  Future<void> _resetToSetupMode(BuildContext context, WidgetRef ref, AppDatabase db) async {
-    final l10n = context.l10n;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogCtx) => AlertDialog(
-        title: Text(l10n.moreResetDialogTitle),
-        content: Text(l10n.moreResetDialogBody),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogCtx).pop(false),
-            child: Text(l10n.commonCancel),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(dialogCtx).pop(true),
-            child: Text(l10n.commonReset),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true) return;
-
-    await ref.read(pinSecurityProvider).clearTerminalData();
-    await db.clearLocalSessionData();
-    ref.read(cashierProvider.notifier).logout();
-    await ref.read(terminalIdentityProvider.notifier).refresh();
-    if (!context.mounted) return;
-    Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute(builder: (_) => const SetupModeScreen()),
-      (route) => false,
-    );
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
@@ -107,25 +74,15 @@ class MoreScreen extends ConsumerWidget {
     final identity = ref.watch(terminalIdentityProvider);
     final db = ref.watch(databaseProvider);
     final profileUserId = cashier.id ?? (identity.isSolo ? 'solo' : '');
+    final profile = ref.watch(userProfileStreamProvider(profileUserId)).value;
+    final displayName = (profile?.name ?? '').isNotEmpty
+        ? profile!.name
+        : (cashier.name ?? 'Kasir');
+    final avatarUrl = profile?.avatarUrl;
+    final queued = ref.watch(pendingOutboxProvider).value?.length ?? 0;
 
-    return StreamBuilder<LocalUserProfile?>(
-      stream: profileUserId.isEmpty
-          ? Stream.value(null)
-          : db.watchUserProfile(profileUserId),
-      builder: (context, profileSnapshot) {
-        final profile = profileSnapshot.data;
-        final displayName = (profile?.name ?? '').isNotEmpty
-            ? profile!.name
-            : (cashier.name ?? 'Kasir');
-        final avatarUrl = profile?.avatarUrl;
-
-        return StreamBuilder<List<SyncOutboxData>>(
-          stream: (db.select(db.syncOutbox)..where((tbl) => tbl.status.equals('PENDING'))).watch(),
-          builder: (context, snapshot) {
-            final queued = snapshot.data?.length ?? 0;
-
-            return SingleChildScrollView(
-              child: Stack(
+    return SingleChildScrollView(
+      child: Stack(
                 children: [
                   Column(
                     children: [
@@ -229,7 +186,7 @@ class MoreScreen extends ConsumerWidget {
                                   icon: Icons.manage_accounts_outlined,
                                   label: l10n.moreAccountSetting,
                                   onTap: () => Navigator.of(context).push(
-                                    MaterialPageRoute(builder: (_) => const AccountScreen()),
+                                    MaterialPageRoute(builder: (_) => const AccountView()),
                                   ),
                                 ),
                                 _MenuRow(
@@ -252,15 +209,10 @@ class MoreScreen extends ConsumerWidget {
                                   onTap: () {
                                     ref.read(cashierProvider.notifier).logout();
                                     Navigator.of(context).pushAndRemoveUntil(
-                                      MaterialPageRoute(builder: (_) => const PinLockScreen()),
+                                      MaterialPageRoute(builder: (_) => const PinLockView()),
                                       (route) => false,
                                     );
                                   },
-                                ),
-                                _MenuRow(
-                                  icon: Icons.swap_horiz,
-                                  label: l10n.moreSwitchSetupMode,
-                                  onTap: () => _resetToSetupMode(context, ref, db),
                                 ),
                               ],
                             ),
@@ -284,7 +236,10 @@ class MoreScreen extends ConsumerWidget {
                           border: Border.all(color: AppTheme.canvas, width: 3),
                         ),
                         child: ClipOval(
-                          child: _buildAvatarContent(avatarUrl),
+                          child: ProfileAvatarImage(
+                            avatarUrl: avatarUrl,
+                            serverUrlFuture: ref.watch(serverUrlFutureProvider.future),
+                          ),
                         ),
                       ),
                     ),
@@ -292,45 +247,6 @@ class MoreScreen extends ConsumerWidget {
                 ],
               ),
             );
-          },
-        );
-      },
-    );
-  }
-
-  Widget _buildAvatarContent(String? avatarUrl) {
-    final trimmed = (avatarUrl ?? '').trim();
-    const fallback = Icon(
-      Icons.person_outline,
-      size: 48,
-      color: AppTheme.inkSubtle,
-    );
-    if (trimmed.isEmpty) return fallback;
-
-    if (trimmed.startsWith('http://') ||
-        trimmed.startsWith('https://') ||
-        trimmed.startsWith('/uploads/')) {
-      final url = trimmed.startsWith('/uploads/')
-          ? '${ApiConstants.defaultBaseUrl}$trimmed'
-          : trimmed;
-      return Image.network(
-        url,
-        width: 160,
-        height: 160,
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => fallback,
-      );
-    }
-
-    final file = File(trimmed);
-    if (!file.existsSync()) return fallback;
-    return Image.file(
-      file,
-      width: 160,
-      height: 160,
-      fit: BoxFit.cover,
-      errorBuilder: (_, _, _) => fallback,
-    );
   }
 }
 

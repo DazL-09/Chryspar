@@ -7,55 +7,21 @@ import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/responsive.dart';
 import '../../data/local/database.dart';
 import '../providers/app_providers.dart';
+import '../viewmodels/catalog_viewmodel.dart';
 import '../widgets/app_ui.dart';
 
-class PosCatalogScreen extends ConsumerStatefulWidget {
-  const PosCatalogScreen({super.key});
+class PosCatalogView extends ConsumerWidget {
+  const PosCatalogView({super.key});
 
-  @override
-  ConsumerState<PosCatalogScreen> createState() => _PosCatalogScreenState();
-}
-
-class _PosCatalogScreenState extends ConsumerState<PosCatalogScreen> {
-  String _searchQuery = '';
-  String? _selectedCategoryName;
-
-  static const int lowStockThreshold = 5;
-
-  Future<void> _refreshCatalog() async {
-    final syncRepo = ref.read(syncRepositoryProvider);
-    final cashier = ref.read(cashierProvider);
-    final pinSecurity = ref.read(pinSecurityProvider);
-    final identity = ref.read(terminalIdentityProvider);
-    final storeId = identity.storeId ?? '';
-
+  Future<void> _refreshCatalog(BuildContext context, WidgetRef ref) async {
     try {
-      final token = (cashier.token != null && cashier.token!.isNotEmpty)
-          ? cashier.token!
-          : ((await pinSecurity.getDeviceToken()) ?? '');
-      if (storeId.isEmpty) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Store ID belum tersedia.')),
-          );
-        }
-        return;
-      }
-      await syncRepo.refreshCatalogFromServer(
-        token: token,
-        storeId: storeId,
+      final err = await ref.read(catalogViewModelProvider.notifier).refreshCatalog();
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(err ?? 'Katalog produk & stok diperbarui.')),
       );
-      await syncRepo.refreshInventoryStockFromServer(
-        token: token,
-        storeId: storeId,
-      );
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Katalog produk & stok diperbarui.')),
-        );
-      }
     } catch (e) {
-      if (mounted) {
+      if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Gagal memperbarui katalog: $e')),
         );
@@ -63,22 +29,23 @@ class _PosCatalogScreenState extends ConsumerState<PosCatalogScreen> {
     }
   }
 
-  Future<void> _openBarcodeScanner(AppDatabase db) async {
+  Future<void> _openBarcodeScanner(BuildContext context, WidgetRef ref) async {
     final code = await showDialog<String>(
       context: context,
       builder: (_) => const _BarcodeScannerDialog(),
     );
-    if (code == null || !mounted) return;
+    if (code == null || !context.mounted) return;
 
-    final product = await db.findProductByBarcode(code);
-    if (!mounted) return;
+    final vm = ref.read(catalogViewModelProvider.notifier);
+    final product = await vm.findByBarcode(code);
+    if (!context.mounted) return;
     if (product != null) {
       ref.read(cartProvider.notifier).addProduct(product);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Ditambahkan: ${product.name}')),
       );
     } else {
-      setState(() => _searchQuery = code.toLowerCase());
+      vm.setSearchQuery(code);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Barcode $code tidak ditemukan di katalog lokal')),
       );
@@ -86,9 +53,12 @@ class _PosCatalogScreenState extends ConsumerState<PosCatalogScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
-    final db = ref.watch(databaseProvider);
+    final catalogState = ref.watch(catalogViewModelProvider);
+    final vm = ref.read(catalogViewModelProvider.notifier);
+    final categoriesAsync = ref.watch(catalogCategoriesProvider);
+    final productsAsync = ref.watch(catalogProductsProvider);
     final isSolo = ref.watch(terminalIdentityProvider).isSolo;
 
     return Column(
@@ -105,7 +75,7 @@ class _PosCatalogScreenState extends ConsumerState<PosCatalogScreen> {
                 children: [
                   Expanded(
                     child: TextField(
-                      onChanged: (val) => setState(() => _searchQuery = val.trim().toLowerCase()),
+                      onChanged: vm.setSearchQuery,
                       decoration: InputDecoration(
                         hintText: l10n.catalogSearchHint,
                         prefixIcon: const Icon(Icons.search, size: 20, color: AppTheme.inkMuted),
@@ -134,7 +104,7 @@ class _PosCatalogScreenState extends ConsumerState<PosCatalogScreen> {
                       borderRadius: BorderRadius.circular(AppTheme.radiusMd),
                       clipBehavior: Clip.antiAlias,
                       child: InkWell(
-                        onTap: () => _openBarcodeScanner(db),
+                        onTap: () => _openBarcodeScanner(context, ref),
                         child: Container(
                           height: 48,
                           padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -155,24 +125,25 @@ class _PosCatalogScreenState extends ConsumerState<PosCatalogScreen> {
                 ],
               ),
               const SizedBox(height: 12),
-              StreamBuilder<List<LocalCategory>>(
-                stream: db.select(db.localCategories).watch(),
-                builder: (context, snapshot) {
-                  final categories = snapshot.data ?? [];
+              Builder(
+                builder: (context) {
+                  final categories = categoriesAsync.value ?? [];
                   return SizedBox(
                     height: 36,
                     child: ListView(
                       scrollDirection: Axis.horizontal,
                       children: [
-                        _categoryPill(l10n.catalogAll, selected: _selectedCategoryName == null, onTap: () {
-                          setState(() => _selectedCategoryName = null);
-                        }),
+                        _categoryPill(
+                          l10n.catalogAll,
+                          selected: catalogState.selectedCategoryName == null,
+                          onTap: () => vm.selectCategory(null),
+                        ),
                         for (final cat in categories)
-                          _categoryPill(cat.name, selected: _selectedCategoryName == cat.name, onTap: () {
-                            setState(() {
-                              _selectedCategoryName = _selectedCategoryName == cat.name ? null : cat.name;
-                            });
-                          }),
+                          _categoryPill(
+                            cat.name,
+                            selected: catalogState.selectedCategoryName == cat.name,
+                            onTap: () => vm.selectCategory(cat.name),
+                          ),
                       ],
                     ),
                   );
@@ -182,25 +153,11 @@ class _PosCatalogScreenState extends ConsumerState<PosCatalogScreen> {
           ),
         ),
         Expanded(
-          child: StreamBuilder<List<LocalProduct>>(
-            stream: (db.select(db.localProducts)..where((tbl) => tbl.isActive.equals(true))).watch(),
-            builder: (context, snapshot) {
-              if (!snapshot.hasData) {
-                return const Center(child: CircularProgressIndicator());
-              }
-
-              var products = snapshot.data!;
-              if (_selectedCategoryName != null) {
-                products = products.where((p) => p.categoryName == _selectedCategoryName).toList();
-              }
-              if (_searchQuery.isNotEmpty) {
-                products = products.where((p) {
-                  final matchName = p.name.toLowerCase().contains(_searchQuery);
-                  final matchBarcode = p.barcode?.toLowerCase().contains(_searchQuery) ?? false;
-                  return matchName || matchBarcode;
-                }).toList();
-              }
-
+          child: productsAsync.when(
+            loading: () => const Center(child: CircularProgressIndicator()),
+            error: (e, _) => Center(child: Text('$e')),
+            data: (allProducts) {
+              final products = vm.filterProducts(allProducts);
               final listContent = products.isEmpty
                   ? (isSolo
                       ? EmptyState(
@@ -235,7 +192,7 @@ class _PosCatalogScreenState extends ConsumerState<PosCatalogScreen> {
                           final inCart = cartQty > 0;
                           return _ProductCard(
                             product: product,
-                            lowStock: product.currentStock <= lowStockThreshold,
+                            lowStock: product.currentStock <= CatalogViewModel.lowStockThreshold,
                             inCart: inCart,
                             onToggleCart: () {
                               if (inCart) {
@@ -253,7 +210,7 @@ class _PosCatalogScreenState extends ConsumerState<PosCatalogScreen> {
                 return listContent;
               }
               return RefreshIndicator(
-                onRefresh: _refreshCatalog,
+                onRefresh: () => _refreshCatalog(context, ref),
                 child: listContent,
               );
             },
@@ -301,13 +258,17 @@ class _ProductCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final borderColor = inCart
+        ? AppTheme.success
+        : (lowStock ? AppTheme.warn : AppTheme.border);
     return Container(
-      decoration: AppTheme.card(
+      decoration: BoxDecoration(
         color: lowStock ? AppTheme.warnSoft : AppTheme.surface,
-        radius: AppTheme.radiusMd,
-        borderColor: inCart
-            ? AppTheme.success
-            : (lowStock ? AppTheme.warn : AppTheme.border),
+        borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+      ),
+      foregroundDecoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+        border: Border.all(color: borderColor, width: inCart ? 1.5 : 1),
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(

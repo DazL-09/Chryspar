@@ -10,14 +10,14 @@ import '../../data/local/database.dart';
 import '../providers/app_providers.dart';
 import '../widgets/app_ui.dart';
 
-class InventoryScreen extends ConsumerStatefulWidget {
-  const InventoryScreen({super.key});
+class InventoryView extends ConsumerStatefulWidget {
+  const InventoryView({super.key});
 
   @override
-  ConsumerState<InventoryScreen> createState() => _InventoryScreenState();
+  ConsumerState<InventoryView> createState() => _InventoryViewState();
 }
 
-class _InventoryScreenState extends ConsumerState<InventoryScreen> {
+class _InventoryViewState extends ConsumerState<InventoryView> {
   int _filterIndex = 0;
   String _query = '';
 
@@ -36,7 +36,7 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
   }
 
   Future<void> _refreshCatalog() async {
-    final syncRepo = ref.read(syncRepositoryProvider);
+    final catalogRepo = ref.read(catalogRepositoryProvider);
     final cashier = ref.read(cashierProvider);
     final pinSecurity = ref.read(pinSecurityProvider);
     final identity = ref.read(terminalIdentityProvider);
@@ -54,11 +54,11 @@ class _InventoryScreenState extends ConsumerState<InventoryScreen> {
         }
         return;
       }
-      await syncRepo.refreshCatalogFromServer(
+      await catalogRepo.refreshCatalogFromServer(
         token: token,
         storeId: storeId,
       );
-      await syncRepo.refreshInventoryStockFromServer(
+      await catalogRepo.refreshInventoryStockFromServer(
         token: token,
         storeId: storeId,
       );

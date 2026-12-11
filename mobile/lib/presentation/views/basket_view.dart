@@ -8,16 +8,16 @@ import '../widgets/app_ui.dart';
 import 'checkout_dialog.dart';
 import 'shift_modal.dart';
 
-class BasketScreen extends ConsumerStatefulWidget {
-  const BasketScreen({super.key, this.embedded = false});
+class BasketView extends ConsumerStatefulWidget {
+  const BasketView({super.key, this.embedded = false});
 
   final bool embedded;
 
   @override
-  ConsumerState<BasketScreen> createState() => _BasketScreenState();
+  ConsumerState<BasketView> createState() => _BasketViewState();
 }
 
-class _BasketScreenState extends ConsumerState<BasketScreen> {
+class _BasketViewState extends ConsumerState<BasketView> {
   String _paymentMethod = 'CASH';
   String? _customerName;
 
@@ -89,7 +89,8 @@ class _BasketScreenState extends ConsumerState<BasketScreen> {
       children: [
         ScreenHeader(
           title: l10n.basketTitle,
-          actionLabel: cart.isEmpty ? null : l10n.basketClear,
+          actionIcon: cart.isEmpty ? null : Icons.delete_sweep_outlined,
+          actionTooltip: cart.isEmpty ? null : l10n.basketClear,
           onAction: () => ref.read(cartProvider.notifier).clear(),
           onBack: widget.embedded ? null : () => Navigator.of(context).pop(),
         ),

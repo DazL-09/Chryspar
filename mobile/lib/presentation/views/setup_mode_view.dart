@@ -3,11 +3,11 @@ import '../../core/l10n/l10n_ext.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/responsive.dart';
 import '../widgets/auth_ui.dart';
-import 'pair_device_screen.dart';
-import 'solo_setup_screen.dart';
+import 'pair_device_view.dart';
+import 'solo_setup_view.dart';
 
-class SetupModeScreen extends StatelessWidget {
-  const SetupModeScreen({super.key});
+class SetupModeView extends StatelessWidget {
+  const SetupModeView({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -47,7 +47,7 @@ class SetupModeScreen extends StatelessWidget {
                 thumbnail: const _SoloReceiptThumbnail(),
                 thumbnailBackground: AppTheme.successSoft,
                 onTap: () => Navigator.of(context).push(
-                  smoothRoute(const SoloSetupScreen()),
+                  smoothRoute(const SoloSetupView()),
                 ),
               ),
               const SizedBox(height: 16),
@@ -59,7 +59,7 @@ class SetupModeScreen extends StatelessWidget {
                 thumbnail: const _TeamQrThumbnail(),
                 thumbnailBackground: AppTheme.fill,
                 onTap: () => Navigator.of(context).push(
-                  smoothRoute(const PairDeviceScreen()),
+                  smoothRoute(const PairDeviceView()),
                 ),
               ),
             ],

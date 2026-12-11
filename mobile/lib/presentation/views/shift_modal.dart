@@ -30,7 +30,7 @@ class _ShiftModalState extends ConsumerState<ShiftModal> {
     if (_submitting) return;
     final cashier = ref.read(cashierProvider);
     final activeShift = ref.read(activeShiftProvider);
-    final syncRepo = ref.read(syncRepositoryProvider);
+    final shiftRepo = ref.read(shiftRepositoryProvider);
 
     if (!widget.isOpening && activeShift == null) return;
 
@@ -61,10 +61,10 @@ class _ShiftModalState extends ConsumerState<ShiftModal> {
     try {
       final isSolo = ref.read(terminalIdentityProvider).isSolo;
       if (widget.isOpening) {
-        final shiftId = syncRepo.generateUUID();
+        final shiftId = shiftRepo.generateUUID();
         final now = DateTime.now();
 
-        await syncRepo.saveAndEnqueueShift(
+        await shiftRepo.saveAndEnqueueShift(
           shiftId: shiftId,
           storeId: cashier.storeId ?? 'default-store',
           userId: cashier.id ?? 'unknown-cashier',
@@ -91,7 +91,7 @@ class _ShiftModalState extends ConsumerState<ShiftModal> {
         }
       } else {
         final now = DateTime.now();
-        await syncRepo.saveAndEnqueueShift(
+        await shiftRepo.saveAndEnqueueShift(
           shiftId: activeShift!.id,
           storeId: activeShift.storeId,
           userId: activeShift.userId,

@@ -6,11 +6,11 @@ import '../../core/constants/api_constants.dart';
 import '../../core/theme/app_theme.dart';
 import '../providers/app_providers.dart';
 import '../widgets/auth_ui.dart';
-import 'pin_lock_screen.dart';
+import 'pin_lock_view.dart';
 import 'pos_shell.dart';
 
-/// Self-service 6-digit POS PIN setup using the same 6-dot + circular keypad UI as PinLockScreen.
-class SetupPinScreen extends ConsumerStatefulWidget {
+/// Self-service 6-digit POS PIN setup using the same 6-dot + circular keypad UI as PinLockView.
+class SetupPinView extends ConsumerStatefulWidget {
   final String userId;
   final String userName;
   final String storeId;
@@ -18,7 +18,7 @@ class SetupPinScreen extends ConsumerStatefulWidget {
   final String companyName;
   final String? staffUserId;
 
-  const SetupPinScreen({
+  const SetupPinView({
     super.key,
     required this.userId,
     required this.userName,
@@ -29,10 +29,10 @@ class SetupPinScreen extends ConsumerStatefulWidget {
   });
 
   @override
-  ConsumerState<SetupPinScreen> createState() => _SetupPinScreenState();
+  ConsumerState<SetupPinView> createState() => _SetupPinViewState();
 }
 
-class _SetupPinScreenState extends ConsumerState<SetupPinScreen> {
+class _SetupPinViewState extends ConsumerState<SetupPinView> {
   String _firstPin = '';
   String _enteredPin = '';
   bool _confirming = false;
@@ -184,7 +184,7 @@ class _SetupPinScreenState extends ConsumerState<SetupPinScreen> {
       await ref.read(terminalIdentityProvider.notifier).refresh();
       if (!mounted) return;
       Navigator.of(context).pushAndRemoveUntil(
-        smoothRoute(isStaffSetup ? const PinLockScreen() : const PosShell()),
+        smoothRoute(isStaffSetup ? const PinLockView() : const PosShell()),
         (route) => false,
       );
     } on DioException catch (e) {

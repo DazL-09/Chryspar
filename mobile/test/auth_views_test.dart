@@ -5,13 +5,13 @@ import 'package:chryspar_mobile/core/security/pin_security_service.dart';
 import 'package:chryspar_mobile/data/local/database.dart';
 import 'package:chryspar_mobile/l10n/app_localizations.dart';
 import 'package:chryspar_mobile/presentation/providers/app_providers.dart';
-import 'package:chryspar_mobile/presentation/screens/account_screen.dart';
+import 'package:chryspar_mobile/presentation/views/account_view.dart';
 import 'package:drift/native.dart';
-import 'package:chryspar_mobile/presentation/screens/onboarding_screen.dart';
-import 'package:chryspar_mobile/presentation/screens/pair_device_screen.dart';
-import 'package:chryspar_mobile/presentation/screens/pin_lock_screen.dart';
-import 'package:chryspar_mobile/presentation/screens/setup_mode_screen.dart';
-import 'package:chryspar_mobile/presentation/screens/setup_pin_screen.dart';
+import 'package:chryspar_mobile/presentation/views/onboarding_view.dart';
+import 'package:chryspar_mobile/presentation/views/pair_device_view.dart';
+import 'package:chryspar_mobile/presentation/views/pin_lock_view.dart';
+import 'package:chryspar_mobile/presentation/views/setup_mode_view.dart';
+import 'package:chryspar_mobile/presentation/views/setup_pin_view.dart';
 
 Widget _app(Widget home, {Map<String, dynamic>? storeInfo, String? mode}) {
   return ProviderScope(
@@ -30,18 +30,18 @@ Widget _app(Widget home, {Map<String, dynamic>? storeInfo, String? mode}) {
 }
 
 void main() {
-  testWidgets('[T-AUTH-UI-05] An unconfigured first run renders OnboardingScreen', (tester) async {
-    await tester.pumpWidget(_app(const OnboardingScreen()));
+  testWidgets('[T-AUTH-UI-05] An unconfigured first run renders OnboardingView', (tester) async {
+    await tester.pumpWidget(_app(const OnboardingView()));
     await tester.pumpAndSettle();
 
-    expect(find.byType(OnboardingScreen), findsOneWidget);
-    expect(find.byType(PinLockScreen), findsNothing);
+    expect(find.byType(OnboardingView), findsOneWidget);
+    expect(find.byType(PinLockView), findsNothing);
   });
 
   testWidgets('[T-AUTH-UI-07] A paired team terminal lands on the PIN lock', (tester) async {
     await tester.pumpWidget(
       _app(
-        const PinLockScreen(),
+        const PinLockView(),
         storeInfo: {
           'id': 'store-dago',
           'name': 'Outlet Dago',
@@ -52,14 +52,14 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.byType(PinLockScreen), findsOneWidget);
+    expect(find.byType(PinLockView), findsOneWidget);
     expect(find.text('Outlet Dago · Perangkat Terikat'), findsOneWidget);
   });
 
   testWidgets('[T-AUTH-UI-08] A configured solo terminal lands on the PIN lock with Solo Lokal badge', (tester) async {
     await tester.pumpWidget(
       _app(
-        const PinLockScreen(),
+        const PinLockView(),
         storeInfo: {
           'id': 'solo-store',
           'name': 'Warung Maju',
@@ -70,11 +70,11 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.byType(PinLockScreen), findsOneWidget);
+    expect(find.byType(PinLockView), findsOneWidget);
     expect(find.text('Warung Maju · Solo Lokal'), findsOneWidget);
   });
 
-  testWidgets('[T-AUTH-UI-09] Paired Team terminal with unset PIN offers SetupPinScreen', (tester) async {
+  testWidgets('[T-AUTH-UI-09] Paired Team terminal with unset PIN offers SetupPinView', (tester) async {
     final security = PinSecurityService(inMemory: <String, String>{});
     await security.saveAppMode(PinSecurityService.modeTeam);
     await security.saveStoreInfo({
@@ -106,7 +106,7 @@ void main() {
           locale: Locale('id'),
           supportedLocales: AppLocalizations.supportedLocales,
           localizationsDelegates: AppLocalizations.localizationsDelegates,
-          home: PinLockScreen(),
+          home: PinLockView(),
         ),
       ),
     );
@@ -116,7 +116,7 @@ void main() {
     await tester.tap(find.text('Atur PIN Pertama Kali (Kasir Baru)'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(SetupPinScreen), findsOneWidget);
+    expect(find.byType(SetupPinView), findsOneWidget);
     expect(find.text('Buat PIN 6-Digit'), findsOneWidget);
 
     for (final d in ['1', '2', '3', '4', '5', '6']) {
@@ -132,17 +132,17 @@ void main() {
     expect(find.text('Konfirmasi PIN tidak cocok. Ulangi konfirmasi PIN.'), findsOneWidget);
   });
 
-  testWidgets('[T-AUTH-UI-10] SetupModeScreen Team option opens PairDeviceScreen directly', (tester) async {
-    await tester.pumpWidget(_app(const SetupModeScreen()));
+  testWidgets('[T-AUTH-UI-10] SetupModeView Team option opens PairDeviceView directly', (tester) async {
+    await tester.pumpWidget(_app(const SetupModeView()));
     await tester.tap(find.text('Gabung ke Dashboard Pusat'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(PairDeviceScreen), findsOneWidget);
+    expect(find.byType(PairDeviceView), findsOneWidget);
     expect(find.text('Pasangkan Perangkat'), findsOneWidget);
   });
 
-  testWidgets('[T-AUTH-UI-11] OnboardingScreen steps through 3 slides or skips to SetupModeScreen', (tester) async {
-    await tester.pumpWidget(_app(const OnboardingScreen()));
+  testWidgets('[T-AUTH-UI-11] OnboardingView steps through 3 slides or skips to SetupModeView', (tester) async {
+    await tester.pumpWidget(_app(const OnboardingView()));
     expect(find.text('Kelola Kasir Tanpa Ribet'), findsOneWidget);
 
     await tester.tap(find.byIcon(Icons.arrow_forward));
@@ -151,10 +151,10 @@ void main() {
 
     await tester.tap(find.text('Lewati'));
     await tester.pumpAndSettle();
-    expect(find.byType(SetupModeScreen), findsOneWidget);
+    expect(find.byType(SetupModeView), findsOneWidget);
   });
 
-  testWidgets('[T-AUTH-UI-15] PinLockScreen top-left Account icon opens AccountScreen with full storage Log Out', (tester) async {
+  testWidgets('[T-AUTH-UI-15] PinLockView top-left Account icon opens AccountView with full storage Log Out', (tester) async {
     final db = AppDatabase(NativeDatabase.memory());
     final security = PinSecurityService(inMemory: <String, String>{});
     await security.saveAppMode(PinSecurityService.modeTeam);
@@ -181,7 +181,7 @@ void main() {
           locale: Locale('id'),
           supportedLocales: AppLocalizations.supportedLocales,
           localizationsDelegates: AppLocalizations.localizationsDelegates,
-          home: PinLockScreen(),
+          home: PinLockView(),
         ),
       ),
     );
@@ -197,7 +197,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
-    expect(find.byType(AccountScreen), findsOneWidget);
+    expect(find.byType(AccountView), findsOneWidget);
     expect(find.text('Tambah / Daftar Kasir'), findsNothing);
 
     final logOutBtn = find.text('Keluar');
@@ -206,7 +206,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
-    expect(find.byType(SetupModeScreen), findsOneWidget);
+    expect(find.byType(SetupModeView), findsOneWidget);
     expect(await security.getDeviceToken(), isNull);
     expect(await security.getStoreInfo(), isNull);
     expect(await security.getAppMode(), isNull);
@@ -216,7 +216,7 @@ void main() {
     await db.close();
   });
 
-  testWidgets('[T-AUTH-UI-16] PairDeviceScreen hides device name input and extracts opaque pairing tokens only', (tester) async {
+  testWidgets('[T-AUTH-UI-16] PairDeviceView hides device name input and extracts opaque pairing tokens only', (tester) async {
     expect(
       extractPairingToken('https://chryspar-cms.vercel.app/p/AbCdEfGhIjKlMnOpQrStUvWx'),
       'AbCdEfGhIjKlMnOpQrStUvWx',
@@ -231,8 +231,60 @@ void main() {
     );
     expect(extractPairingToken('123456'), isNull);
 
-    await tester.pumpWidget(_app(const PairDeviceScreen()));
+    await tester.pumpWidget(_app(const PairDeviceView()));
     expect(find.text('Link Pairing'), findsOneWidget);
     expect(find.text('Nama Perangkat (Opsional)'), findsNothing);
+  });
+
+  testWidgets('[T-AUTH-UI-17] PinLockView shows account selector before PIN pad when multiple cashiers exist', (tester) async {
+    final db = AppDatabase(NativeDatabase.memory());
+    final security = PinSecurityService(inMemory: <String, String>{});
+    await security.saveAppMode(PinSecurityService.modeTeam);
+    await security.saveDeviceToken('chrdev_test_token');
+    await security.saveStoreInfo({
+      'id': 'store-dago',
+      'name': 'Outlet Dago',
+      'company_name': 'Kopi Dago',
+    });
+    await security.saveCashiers([
+      {'id': 'c1', 'name': 'Budi', 'role': 'CASHIER', 'pin_hash': 'hash1'},
+      {'id': 'c2', 'name': 'Siti', 'role': 'MANAGER', 'pin_hash': 'hash2'},
+    ]);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          pinSecurityProvider.overrideWithValue(security),
+          initialStoreInfoProvider.overrideWithValue({
+            'id': 'store-dago',
+            'name': 'Outlet Dago',
+            'company_name': 'Kopi Dago',
+          }),
+          initialAppModeProvider.overrideWithValue(PinSecurityService.modeTeam),
+        ],
+        child: const MaterialApp(
+          locale: Locale('id'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: PinLockView(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Pilih Akun Kasir'), findsOneWidget);
+    expect(find.text('Budi'), findsOneWidget);
+    expect(find.text('Siti'), findsOneWidget);
+
+    await tester.tap(find.text('Budi'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Budi · Kasir'), findsOneWidget);
+    expect(find.text('Ganti Akun'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(milliseconds: 10));
+    await db.close();
   });
 }

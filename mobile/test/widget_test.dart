@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:chryspar_mobile/core/security/pin_security_service.dart';
 import 'package:chryspar_mobile/l10n/app_localizations.dart';
 import 'package:chryspar_mobile/presentation/providers/app_providers.dart';
-import 'package:chryspar_mobile/presentation/screens/pin_lock_screen.dart';
+import 'package:chryspar_mobile/presentation/views/pin_lock_view.dart';
 
 /// Pumps the PIN lock with the same pre-loaded store info that main() seeds
 /// into [initialStoreInfoProvider] before the first frame.
@@ -22,7 +22,7 @@ Future<void> _pumpPinLock(WidgetTester tester, {Map<String, dynamic>? storeInfo}
         locale: Locale('en'),
         supportedLocales: AppLocalizations.supportedLocales,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
-        home: PinLockScreen(),
+        home: PinLockView(),
       ),
     ),
   );

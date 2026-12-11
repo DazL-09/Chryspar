@@ -6,9 +6,9 @@ import 'core/security/pin_security_service.dart';
 import 'core/theme/app_theme.dart';
 import 'l10n/app_localizations.dart';
 import 'presentation/providers/app_providers.dart';
-import 'presentation/screens/onboarding_screen.dart';
-import 'presentation/screens/pair_device_screen.dart';
-import 'presentation/screens/pin_lock_screen.dart';
+import 'presentation/views/onboarding_view.dart';
+import 'presentation/views/pair_device_view.dart';
+import 'presentation/views/pin_lock_view.dart';
 import 'presentation/widgets/auth_ui.dart';
 
 Future<void> main() async {
@@ -81,7 +81,7 @@ class _ChrysparMobileAppState extends ConsumerState<ChrysparMobileApp> {
       _pendingPairingLink = link;
       return;
     }
-    nav.push(smoothRoute(PairDeviceScreen(initialPairingLink: link)));
+    nav.push(smoothRoute(PairDeviceView(initialPairingLink: link)));
   }
 
   @override
@@ -102,7 +102,7 @@ class _ChrysparMobileAppState extends ConsumerState<ChrysparMobileApp> {
       supportedLocales: AppLocalizations.supportedLocales,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       theme: AppTheme.lightTheme,
-      home: isPaired ? const PinLockScreen() : const OnboardingScreen(),
+      home: isPaired ? const PinLockView() : const OnboardingView(),
     );
   }
 }

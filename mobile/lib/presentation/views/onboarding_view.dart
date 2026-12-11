@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/responsive.dart';
 import '../widgets/auth_ui.dart';
-import 'setup_mode_screen.dart';
+import 'setup_mode_view.dart';
 
 class _OnboardingSlideData {
   final String title;
@@ -32,14 +32,14 @@ const List<_OnboardingSlideData> _slides = [
   ),
 ];
 
-class OnboardingScreen extends StatefulWidget {
-  const OnboardingScreen({super.key});
+class OnboardingView extends StatefulWidget {
+  const OnboardingView({super.key});
 
   @override
-  State<OnboardingScreen> createState() => _OnboardingScreenState();
+  State<OnboardingView> createState() => _OnboardingViewState();
 }
 
-class _OnboardingScreenState extends State<OnboardingScreen> {
+class _OnboardingViewState extends State<OnboardingView> {
   final PageController _pageController = PageController();
   int _pageIndex = 0;
 
@@ -51,7 +51,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   void _finish() {
     Navigator.of(context).pushReplacement(
-      smoothRoute(const SetupModeScreen()),
+      smoothRoute(const SetupModeView()),
     );
   }
 

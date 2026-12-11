@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import '../../core/constants/api_constants.dart';
 import '../../core/l10n/l10n_ext.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/responsive.dart';
@@ -9,12 +10,16 @@ class ScreenHeader extends StatelessWidget {
     super.key,
     required this.title,
     this.actionLabel,
+    this.actionIcon,
+    this.actionTooltip,
     this.onAction,
     this.onBack,
   });
 
   final String title;
   final String? actionLabel;
+  final IconData? actionIcon;
+  final String? actionTooltip;
   final VoidCallback? onAction;
   final VoidCallback? onBack;
 
@@ -49,15 +54,21 @@ class ScreenHeader extends StatelessWidget {
           ),
           SizedBox(
             width: 64,
-            child: actionLabel == null
-                ? null
-                : TextButton(
+            child: actionIcon != null
+                ? IconButton(
                     onPressed: onAction,
-                    child: Text(
-                      actionLabel!,
-                      style: AppTheme.label.copyWith(color: AppTheme.inkMuted),
-                    ),
-                  ),
+                    icon: Icon(actionIcon, color: AppTheme.inkMuted),
+                    tooltip: actionTooltip ?? actionLabel,
+                  )
+                : actionLabel == null
+                    ? null
+                    : TextButton(
+                        onPressed: onAction,
+                        child: Text(
+                          actionLabel!,
+                          style: AppTheme.label.copyWith(color: AppTheme.inkMuted),
+                        ),
+                      ),
           ),
         ],
       ),
@@ -538,4 +549,68 @@ Future<T?> showAdaptiveSheet<T>({
       ),
     ),
   );
+}
+
+class ProfileAvatarImage extends StatelessWidget {
+  const ProfileAvatarImage({
+    super.key,
+    required this.avatarUrl,
+    this.serverUrlFuture,
+    this.size = 160,
+    this.iconSize = 48,
+  });
+
+  final String? avatarUrl;
+  final Future<String?>? serverUrlFuture;
+  final double size;
+  final double iconSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final trimmed = (avatarUrl ?? '').trim();
+    final fallback = Icon(
+      Icons.person_outline,
+      size: iconSize,
+      color: AppTheme.inkSubtle,
+    );
+    if (trimmed.isEmpty) return fallback;
+
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      return Image.network(
+        trimmed,
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => fallback,
+      );
+    }
+
+    if (trimmed.startsWith('/uploads/')) {
+      return FutureBuilder<String?>(
+        future: serverUrlFuture,
+        builder: (context, snap) {
+          final rawBase = (snap.data ?? '').trim();
+          final base = rawBase.isNotEmpty ? rawBase : ApiConstants.defaultBaseUrl;
+          final cleanBase = base.endsWith('/') ? base.substring(0, base.length - 1) : base;
+          return Image.network(
+            '$cleanBase$trimmed',
+            width: size,
+            height: size,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => fallback,
+          );
+        },
+      );
+    }
+
+    final file = File(trimmed);
+    if (!file.existsSync()) return fallback;
+    return Image.file(
+      file,
+      width: size,
+      height: size,
+      fit: BoxFit.cover,
+      errorBuilder: (_, _, _) => fallback,
+    );
+  }
 }

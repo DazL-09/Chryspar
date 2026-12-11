@@ -3,8 +3,8 @@ import '../../core/theme/app_theme.dart';
 
 enum LegalDocumentType { terms, privacy }
 
-class LegalDocumentScreen extends StatelessWidget {
-  const LegalDocumentScreen({
+class LegalDocumentView extends StatelessWidget {
+  const LegalDocumentView({
     super.key,
     this.initialType = LegalDocumentType.privacy,
   });

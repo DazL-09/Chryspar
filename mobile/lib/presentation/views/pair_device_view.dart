@@ -9,8 +9,8 @@ import '../../core/security/pin_security_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../providers/app_providers.dart';
 import '../widgets/auth_ui.dart';
-import 'pin_lock_screen.dart';
-import 'setup_pin_screen.dart';
+import 'pin_lock_view.dart';
+import 'setup_pin_view.dart';
 
 Future<void> completePairingSession(
   BuildContext context,
@@ -71,6 +71,7 @@ Future<void> completePairingSession(
         'id': c['id'],
         'name': c['name'],
         'role': c['role'],
+        'avatar_url': c['avatar_url'],
         'pin_hash': c['pin_hash'],
         'pin_updated_at': c['pin_updated_at'],
         'failed_attempts': c['failed_attempts'] ?? 0,
@@ -83,11 +84,17 @@ Future<void> completePairingSession(
       };
     }).toList();
     await security.saveCashiers(syncedCashiers);
+    await ref.read(databaseProvider).syncStaffProfiles(syncedCashiers);
   }
 
-  await ref.read(syncRepositoryProvider).refreshCatalogFromServer(
+  await ref.read(catalogRepositoryProvider).refreshCatalogFromServer(
         token: deviceToken,
         storeId: storeId,
+      );
+  await ref.read(historyRepositoryProvider).pullRecentHistoryAndShifts(
+        token: deviceToken,
+        storeId: storeId,
+        deviceFingerprint: fingerprint,
       );
   await ref.read(terminalIdentityProvider.notifier).refresh();
 
@@ -107,7 +114,7 @@ Future<void> completePairingSession(
   if (setupTarget != null && setupTarget['id'] is String) {
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(
-        builder: (_) => SetupPinScreen(
+        builder: (_) => SetupPinView(
           userId: setupTarget['id'] as String,
           userName: (setupTarget['name'] as String?) ?? 'Kasir',
           storeId: storeId,
@@ -120,7 +127,7 @@ Future<void> completePairingSession(
     );
   } else {
     Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute(builder: (_) => const PinLockScreen()),
+      MaterialPageRoute(builder: (_) => const PinLockView()),
       (route) => false,
     );
   }
@@ -155,16 +162,16 @@ String? extractPairingToken(String rawValue) {
   return null;
 }
 
-class PairDeviceScreen extends ConsumerStatefulWidget {
+class PairDeviceView extends ConsumerStatefulWidget {
   final String? initialPairingLink;
 
-  const PairDeviceScreen({super.key, this.initialPairingLink});
+  const PairDeviceView({super.key, this.initialPairingLink});
 
   @override
-  ConsumerState<PairDeviceScreen> createState() => _PairDeviceScreenState();
+  ConsumerState<PairDeviceView> createState() => _PairDeviceViewState();
 }
 
-class _PairDeviceScreenState extends ConsumerState<PairDeviceScreen> {
+class _PairDeviceViewState extends ConsumerState<PairDeviceView> {
   final TextEditingController _codeController = TextEditingController();
   bool _loading = false;
   String? _error;

@@ -2,7 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/responsive.dart';
-import '../screens/legal_document_screen.dart';
+import '../views/legal_document_view.dart';
 
 Route<T> smoothRoute<T>(Widget page) {
   return PageRouteBuilder<T>(
@@ -469,7 +469,7 @@ class _LegalConsentNoticeState extends State<LegalConsentNotice> {
 
   void _openLegal(LegalDocumentType type) {
     Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => LegalDocumentScreen(initialType: type)),
+      MaterialPageRoute(builder: (_) => LegalDocumentView(initialType: type)),
     );
   }
 

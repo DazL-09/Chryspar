@@ -6,8 +6,8 @@ import 'package:chryspar_mobile/data/local/database.dart';
 import 'package:chryspar_mobile/l10n/app_localizations.dart';
 import 'package:chryspar_mobile/data/repositories/sync_repository.dart';
 import 'package:chryspar_mobile/presentation/providers/app_providers.dart';
-import 'package:chryspar_mobile/presentation/screens/inventory_screen.dart';
-import 'package:chryspar_mobile/presentation/screens/sync_status_sheet.dart';
+import 'package:chryspar_mobile/presentation/views/inventory_view.dart';
+import 'package:chryspar_mobile/presentation/views/sync_status_sheet.dart';
 import 'package:dio/dio.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
@@ -493,7 +493,7 @@ void main() {
     await db.close();
   });
 
-  testWidgets('InventoryScreen in Team mode includes RefreshIndicator', (tester) async {
+  testWidgets('InventoryView in Team mode includes RefreshIndicator', (tester) async {
     final db = AppDatabase(NativeDatabase.memory());
     final pinSecurity = PinSecurityService(inMemory: {});
 
@@ -513,7 +513,7 @@ void main() {
           locale: Locale('id'),
           supportedLocales: AppLocalizations.supportedLocales,
           localizationsDelegates: AppLocalizations.localizationsDelegates,
-          home: Scaffold(body: InventoryScreen()),
+          home: Scaffold(body: InventoryView()),
         ),
       ),
     );

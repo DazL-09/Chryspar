@@ -186,6 +186,26 @@ class AppDatabase extends _$AppDatabase {
     await into(localUserProfiles).insertOnConflictUpdate(profile);
   }
 
+  Future<void> syncStaffProfiles(List<Map<String, dynamic>> staff) async {
+    for (final c in staff) {
+      final id = (c['id'] as String?)?.trim() ?? '';
+      final name = (c['name'] as String?)?.trim() ?? '';
+      if (id.isEmpty || name.isEmpty) continue;
+      final rawAvatar = (c['avatar_url'] as String?)?.trim();
+      final serverAvatar = (rawAvatar != null && rawAvatar.isNotEmpty) ? rawAvatar : null;
+      final existing = await getUserProfile(id);
+      await into(localUserProfiles).insertOnConflictUpdate(
+        LocalUserProfilesCompanion.insert(
+          userId: id,
+          name: name,
+          email: Value(existing?.email),
+          avatarUrl: Value(serverAvatar ?? existing?.avatarUrl),
+          updatedAt: Value(DateTime.now()),
+        ),
+      );
+    }
+  }
+
   Future<LocalUserProfile?> getUserProfile(String userId) {
     return (select(localUserProfiles)..where((tbl) => tbl.userId.equals(userId))).getSingleOrNull();
   }

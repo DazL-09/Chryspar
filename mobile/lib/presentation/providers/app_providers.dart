@@ -2,6 +2,11 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/local/database.dart';
+import '../../data/repositories/catalog_repository.dart';
+import '../../data/repositories/history_repository.dart';
+import '../../data/repositories/order_repository.dart';
+import '../../data/repositories/qris_proof_repository.dart';
+import '../../data/repositories/shift_repository.dart';
 import '../../data/repositories/sync_repository.dart';
 import '../../core/security/biometric_auth_service.dart';
 import '../../core/security/pin_security_service.dart';
@@ -119,6 +124,41 @@ final syncRepositoryProvider = Provider<SyncRepository>((ref) {
   final db = ref.watch(databaseProvider);
   final dio = ref.watch(dioProvider);
   return SyncRepository(database: db, client: dio);
+});
+
+final catalogRepositoryProvider = Provider<CatalogRepository>((ref) {
+  return CatalogRepository(syncRepository: ref.watch(syncRepositoryProvider));
+});
+
+final orderRepositoryProvider = Provider<OrderRepository>((ref) {
+  return OrderRepository(syncRepository: ref.watch(syncRepositoryProvider));
+});
+
+final shiftRepositoryProvider = Provider<ShiftRepository>((ref) {
+  return ShiftRepository(syncRepository: ref.watch(syncRepositoryProvider));
+});
+
+final historyRepositoryProvider = Provider<HistoryRepository>((ref) {
+  return HistoryRepository(syncRepository: ref.watch(syncRepositoryProvider));
+});
+
+final qrisProofRepositoryProvider = Provider<QrisProofRepository>((ref) {
+  return QrisProofRepository(syncRepository: ref.watch(syncRepositoryProvider));
+});
+
+final allOrdersProvider = StreamProvider<List<LocalOrder>>((ref) {
+  return ref.watch(databaseProvider).watchOrders();
+});
+
+final pendingOutboxProvider = StreamProvider<List<SyncOutboxData>>((ref) {
+  final db = ref.watch(databaseProvider);
+  return (db.select(db.syncOutbox)
+        ..where((tbl) => tbl.status.equals('PENDING')))
+      .watch();
+});
+
+final deviceFingerprintProvider = FutureProvider<String>((ref) {
+  return ref.watch(pinSecurityProvider).getOrCreateDeviceFingerprint();
 });
 
 final receiptServiceProvider = Provider<ReceiptService>((ref) {

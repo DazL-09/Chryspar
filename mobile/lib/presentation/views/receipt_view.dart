@@ -8,8 +8,8 @@ import '../../services/receipt_service.dart';
 import '../providers/app_providers.dart';
 import '../widgets/app_ui.dart';
 
-class ReceiptScreen extends ConsumerWidget {
-  const ReceiptScreen({super.key, required this.receipt});
+class ReceiptView extends ConsumerWidget {
+  const ReceiptView({super.key, required this.receipt});
 
   final ReceiptData receipt;
 

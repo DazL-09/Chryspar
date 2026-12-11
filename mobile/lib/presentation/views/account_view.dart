@@ -1,21 +1,19 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
-import '../../core/constants/api_constants.dart';
 import '../../core/l10n/l10n_ext.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/responsive.dart';
 import '../../data/local/database.dart';
 import '../providers/app_providers.dart';
+import '../viewmodels/profile_viewmodel.dart';
 import '../widgets/app_ui.dart';
 import '../widgets/auth_ui.dart';
-import 'edit_profile_screen.dart';
-import 'setup_mode_screen.dart';
+import 'setup_mode_view.dart';
 
 /// Account & terminal status screen matching Figma node 472:933.
-class AccountScreen extends ConsumerWidget {
-  const AccountScreen({super.key});
+class AccountView extends ConsumerWidget {
+  const AccountView({super.key});
 
   Future<void> _resetToSetupMode(
     BuildContext context,
@@ -48,7 +46,7 @@ class AccountScreen extends ConsumerWidget {
     await ref.read(terminalIdentityProvider.notifier).refresh();
     if (!context.mounted) return;
     Navigator.of(context).pushAndRemoveUntil(
-      smoothRoute(const SetupModeScreen()),
+      smoothRoute(const SetupModeView()),
       (route) => false,
     );
   }
@@ -62,38 +60,27 @@ class AccountScreen extends ConsumerWidget {
     final db = ref.watch(databaseProvider);
     final security = ref.watch(pinSecurityProvider);
     final profileUserId = cashier.id ?? (identity.isSolo ? 'solo' : '');
+    final profile = ref.watch(userProfileStreamProvider(profileUserId)).value;
+    final displayName = (profile?.name ?? '').isNotEmpty
+        ? profile!.name
+        : (cashier.name ?? 'Kasir');
+    final avatarUrl = profile?.avatarUrl;
+    final queued = ref.watch(pendingOutboxProvider).value?.length ?? 0;
+    final orders = ref.watch(allOrdersProvider).value ?? [];
+    final synced = orders.where((o) => o.isSynced).toList();
+    final lastSync = synced.isEmpty
+        ? '-'
+        : DateFormat('dd MMM HH:mm').format(synced.first.createdAt);
+    final deviceId = ref.watch(deviceFingerprintProvider).value;
+    final shortDeviceId = deviceId == null || deviceId.length < 8
+        ? '-'
+        : deviceId.substring(0, 8).toUpperCase();
 
     return Scaffold(
       backgroundColor: AppTheme.ink,
       body: SafeArea(
         bottom: false,
-        child: StreamBuilder<LocalUserProfile?>(
-          stream: profileUserId.isEmpty
-              ? Stream.value(null)
-              : db.watchUserProfile(profileUserId),
-          builder: (context, profileSnapshot) {
-            final profile = profileSnapshot.data;
-            final displayName = (profile?.name ?? '').isNotEmpty
-                ? profile!.name
-                : (cashier.name ?? 'Kasir');
-            final avatarUrl = profile?.avatarUrl;
-
-            return StreamBuilder<List<SyncOutboxData>>(
-              stream: (db.select(db.syncOutbox)
-                    ..where((tbl) => tbl.status.equals('PENDING')))
-                  .watch(),
-              builder: (context, outboxSnapshot) {
-                final queued = outboxSnapshot.data?.length ?? 0;
-                return StreamBuilder<List<LocalOrder>>(
-                  stream: db.watchOrders(),
-                  builder: (context, orderSnapshot) {
-                    final orders = orderSnapshot.data ?? [];
-                    final synced = orders.where((o) => o.isSynced).toList();
-                    final lastSync = synced.isEmpty
-                        ? '-'
-                        : DateFormat('dd MMM HH:mm').format(synced.first.createdAt);
-
-                    return SingleChildScrollView(
+        child: SingleChildScrollView(
                       child: Stack(
                         children: [
                           Column(
@@ -164,16 +151,7 @@ class AccountScreen extends ConsumerWidget {
                                       children: [
                                         _kv(l10n.accountOutlet, identity.outletLabel),
                                         _kv(l10n.accountCompany, identity.companyLabel),
-                                        FutureBuilder<String>(
-                                          future: security.getOrCreateDeviceFingerprint(),
-                                          builder: (context, snapshot) {
-                                            final id = snapshot.data;
-                                            final short = id == null || id.length < 8
-                                                ? '-'
-                                                : id.substring(0, 8).toUpperCase();
-                                            return _kv(l10n.accountDeviceId, short);
-                                          },
-                                        ),
+                                        _kv(l10n.accountDeviceId, shortDeviceId),
                                         if (!identity.isSolo) ...[
                                           _kv(
                                             l10n.moreOfflineQueue,
@@ -196,13 +174,6 @@ class AccountScreen extends ConsumerWidget {
                                     const SizedBox(height: 16),
                                     ListCard(
                                       children: [
-                                        _actionRow(
-                                          icon: Icons.edit_outlined,
-                                          label: l10n.accountEditProfile,
-                                          onTap: () => Navigator.of(context).push(
-                                            smoothRoute(const EditProfileScreen()),
-                                          ),
-                                        ),
                                         _actionRow(
                                           icon: Icons.language_outlined,
                                           label: '${l10n.languageLabel} (${locale.languageCode.toUpperCase()})',
@@ -239,7 +210,7 @@ class AccountScreen extends ConsumerWidget {
                                                   .refresh();
                                               if (!context.mounted) return;
                                               Navigator.of(context).pushAndRemoveUntil(
-                                                smoothRoute(const SetupModeScreen()),
+                                                smoothRoute(const SetupModeView()),
                                                 (route) => false,
                                               );
                                             },
@@ -285,56 +256,18 @@ class AccountScreen extends ConsumerWidget {
                                   ),
                                 ),
                                 child: ClipOval(
-                                  child: _buildAvatarContent(avatarUrl),
+                                  child: ProfileAvatarImage(
+                                    avatarUrl: avatarUrl,
+                                    serverUrlFuture: ref.watch(serverUrlFutureProvider.future),
+                                  ),
                                 ),
                               ),
                             ),
                           ),
                         ],
                       ),
-                    );
-                  },
-                );
-              },
-            );
-          },
-        ),
+                    ),
       ),
-    );
-  }
-
-  Widget _buildAvatarContent(String? avatarUrl) {
-    final trimmed = (avatarUrl ?? '').trim();
-    const fallback = Icon(
-      Icons.person_outline,
-      size: 48,
-      color: AppTheme.inkSubtle,
-    );
-    if (trimmed.isEmpty) return fallback;
-
-    if (trimmed.startsWith('http://') ||
-        trimmed.startsWith('https://') ||
-        trimmed.startsWith('/uploads/')) {
-      final url = trimmed.startsWith('/uploads/')
-          ? '${ApiConstants.defaultBaseUrl}$trimmed'
-          : trimmed;
-      return Image.network(
-        url,
-        width: 160,
-        height: 160,
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => fallback,
-      );
-    }
-
-    final file = File(trimmed);
-    if (!file.existsSync()) return fallback;
-    return Image.file(
-      file,
-      width: 160,
-      height: 160,
-      fit: BoxFit.cover,
-      errorBuilder: (_, _, _) => fallback,
     );
   }
 

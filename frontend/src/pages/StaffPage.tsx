@@ -44,14 +44,17 @@ import {
   Unlock,
   QrCode,
   Loader2,
+  Camera,
 } from 'lucide-react';
 import { PairingCodeModal, PairingStoreTarget } from '../components/PairingCodeModal';
+import { resolveMediaUrl } from '../lib/media';
 
 interface StaffUser {
   id: string;
   name: string;
   email: string | null;
   role: 'OWNER' | 'MANAGER' | 'CASHIER';
+  avatar_url?: string | null;
   is_active: boolean;
   store_id: string | null;
   store_name: string | null;
@@ -86,6 +89,7 @@ export const StaffPage: React.FC = () => {
     store_id: '',
     email: '',
     password: '',
+    avatar_url: '',
   });
 
   const [editForm, setEditForm] = useState({
@@ -93,7 +97,9 @@ export const StaffPage: React.FC = () => {
     store_id: '',
     pin: '',
     is_active: true,
+    avatar_url: '',
   });
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
 
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [pairingStore, setPairingStore] = useState<PairingStoreTarget | null>(null);
@@ -135,6 +141,7 @@ export const StaffPage: React.FC = () => {
       pin?: string;
       email?: string;
       password?: string;
+      avatar_url?: string;
     }) => {
       const res = await api.post('/users', payload);
       if (!res.data?.success) {
@@ -221,6 +228,7 @@ export const StaffPage: React.FC = () => {
       store_id: stores[0]?.id || '',
       email: '',
       password: '',
+      avatar_url: '',
     });
     setShowAddModal(true);
   };
@@ -232,8 +240,46 @@ export const StaffPage: React.FC = () => {
       store_id: staff.store_id || '',
       pin: '',
       is_active: staff.is_active,
+      avatar_url: staff.avatar_url || '',
     });
     setShowEditModal(true);
+  };
+
+  const handleUploadStaffPhoto = async (file: File, target: 'add' | 'edit') => {
+    if (file.size > 5 * 1024 * 1024) {
+      setMessage({ type: 'error', text: 'Ukuran foto staf maksimal 5 MB.' });
+      return;
+    }
+    setUploadingAvatar(true);
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('Gagal membaca file gambar'));
+        reader.readAsDataURL(file);
+      });
+      const uploadRes = await api.post('/media/upload', {
+        folder: 'avatars',
+        file_name: file.name,
+        content_type: file.type || 'image/png',
+        data_base64: dataUrl,
+      });
+      const uploadedUrl = uploadRes.data?.data?.image_url;
+      if (uploadRes.data?.success && uploadedUrl) {
+        if (target === 'add') {
+          setForm((prev) => ({ ...prev, avatar_url: uploadedUrl }));
+        } else {
+          setEditForm((prev) => ({ ...prev, avatar_url: uploadedUrl }));
+        }
+      }
+    } catch (err: any) {
+      setMessage({
+        type: 'error',
+        text: err.response?.data?.message || 'Gagal mengunggah foto staf.',
+      });
+    } finally {
+      setUploadingAvatar(false);
+    }
   };
 
   const handleCreateStaff = async (e: React.FormEvent) => {
@@ -243,7 +289,7 @@ export const StaffPage: React.FC = () => {
       setMessage({ type: 'error', text: 'PIN Kasir harus terdiri dari tepat 6 angka numerik.' });
       return;
     }
-    if (creatingStaff) return;
+    if (creatingStaff || uploadingAvatar) return;
 
     createStaffMutation.mutate({
       name: form.name.trim(),
@@ -252,6 +298,7 @@ export const StaffPage: React.FC = () => {
       pin: form.pin.trim() || undefined,
       email: form.email.trim() || undefined,
       password: form.password || undefined,
+      avatar_url: form.avatar_url.trim() || undefined,
     });
   };
 
@@ -263,12 +310,13 @@ export const StaffPage: React.FC = () => {
       setMessage({ type: 'error', text: 'PIN baru harus tepat 6 digit angka numerik.' });
       return;
     }
-    if (updatingStaff) return;
+    if (updatingStaff || uploadingAvatar) return;
 
     const payload: any = {
       name: editForm.name,
       store_id: editForm.store_id || null,
       is_active: editForm.is_active,
+      avatar_url: editForm.avatar_url.trim() || null,
     };
     if (editForm.pin) {
       payload.pin = editForm.pin;
@@ -307,10 +355,24 @@ export const StaffPage: React.FC = () => {
         ),
         cell: ({ row }) => {
           const st = row.original;
+          const initial = st.name?.trim() ? st.name.trim()[0].toUpperCase() : 'S';
           return (
-            <div>
-              <div className="font-semibold text-[#18181B]">{st.name}</div>
-              {st.email && <div className="text-xs text-[#71717A]">{st.email}</div>}
+            <div className="flex items-center gap-3">
+              {st.avatar_url ? (
+                <img
+                  src={resolveMediaUrl(st.avatar_url)}
+                  alt={st.name}
+                  className="w-9 h-9 rounded-full object-cover border border-[#E5E7EB] flex-shrink-0"
+                />
+              ) : (
+                <div className="w-9 h-9 rounded-full bg-[#F4F4F5] text-[#18181B] text-xs font-bold flex items-center justify-center border border-[#E5E7EB] flex-shrink-0">
+                  {initial}
+                </div>
+              )}
+              <div className="min-w-0">
+                <div className="font-semibold text-[#18181B] truncate">{st.name}</div>
+                {st.email && <div className="text-xs text-[#71717A] truncate">{st.email}</div>}
+              </div>
             </div>
           );
         },
@@ -544,12 +606,25 @@ export const StaffPage: React.FC = () => {
         renderMobileCard={(st) => (
           <div className="bg-white rounded-xl border border-[#E5E7EB] p-4 space-y-3">
             <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <div className="font-semibold text-sm text-[#18181B] truncate">{st.name}</div>
-                {st.email && <div className="text-xs text-[#71717A] truncate">{st.email}</div>}
-                <div className="text-xs text-[#71717A] flex items-center gap-1 mt-1">
-                  <Store className="w-3.5 h-3.5 flex-shrink-0" />
-                  <span className="truncate">{st.store_name || 'Semua Cabang'}</span>
+              <div className="flex items-center gap-3 min-w-0">
+                {st.avatar_url ? (
+                  <img
+                    src={resolveMediaUrl(st.avatar_url)}
+                    alt={st.name}
+                    className="w-10 h-10 rounded-full object-cover border border-[#E5E7EB] flex-shrink-0"
+                  />
+                ) : (
+                  <div className="w-10 h-10 rounded-full bg-[#F4F4F5] text-[#18181B] text-xs font-bold flex items-center justify-center border border-[#E5E7EB] flex-shrink-0">
+                    {st.name?.trim() ? st.name.trim()[0].toUpperCase() : 'S'}
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <div className="font-semibold text-sm text-[#18181B] truncate">{st.name}</div>
+                  {st.email && <div className="text-xs text-[#71717A] truncate">{st.email}</div>}
+                  <div className="text-xs text-[#71717A] flex items-center gap-1 mt-1">
+                    <Store className="w-3.5 h-3.5 flex-shrink-0" />
+                    <span className="truncate">{st.store_name || 'Semua Cabang'}</span>
+                  </div>
                 </div>
               </div>
               <span
@@ -642,6 +717,46 @@ export const StaffPage: React.FC = () => {
               </button>
             </div>
             <form onSubmit={handleCreateStaff} className="space-y-4">
+              <div className="flex items-center gap-4">
+                {form.avatar_url ? (
+                  <img
+                    src={resolveMediaUrl(form.avatar_url)}
+                    alt="Foto Staf"
+                    className="w-14 h-14 rounded-full object-cover border border-[#E5E7EB] flex-shrink-0"
+                  />
+                ) : (
+                  <div className="w-14 h-14 rounded-full bg-[#F4F4F5] text-[#71717A] flex items-center justify-center border border-[#E5E7EB] flex-shrink-0">
+                    <Camera className="w-5 h-5" />
+                  </div>
+                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[#E5E7EB] rounded-lg text-xs font-semibold text-[#18181B] bg-white hover:bg-[#F9FAFB] cursor-pointer">
+                    {uploadingAvatar ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Camera className="w-3.5 h-3.5" />}
+                    <span>{uploadingAvatar ? 'Mengunggah...' : 'Pilih Foto'}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      disabled={uploadingAvatar}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) handleUploadStaffPhoto(file, 'add');
+                        e.target.value = '';
+                      }}
+                      className="hidden"
+                    />
+                  </label>
+                  {form.avatar_url && (
+                    <button
+                      type="button"
+                      onClick={() => setForm((prev) => ({ ...prev, avatar_url: '' }))}
+                      className="text-xs font-medium text-[#B91C1C] hover:underline"
+                    >
+                      Hapus
+                    </button>
+                  )}
+                </div>
+              </div>
+
               <div>
                 <label className="block text-xs font-semibold uppercase text-[#18181B]">Nama Lengkap Staf *</label>
                 <input
@@ -765,6 +880,46 @@ export const StaffPage: React.FC = () => {
               </button>
             </div>
             <form onSubmit={handleUpdateStaff} className="space-y-4">
+              <div className="flex items-center gap-4">
+                {editForm.avatar_url ? (
+                  <img
+                    src={resolveMediaUrl(editForm.avatar_url)}
+                    alt="Foto Staf"
+                    className="w-14 h-14 rounded-full object-cover border border-[#E5E7EB] flex-shrink-0"
+                  />
+                ) : (
+                  <div className="w-14 h-14 rounded-full bg-[#F4F4F5] text-[#71717A] flex items-center justify-center border border-[#E5E7EB] flex-shrink-0">
+                    <Camera className="w-5 h-5" />
+                  </div>
+                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[#E5E7EB] rounded-lg text-xs font-semibold text-[#18181B] bg-white hover:bg-[#F9FAFB] cursor-pointer">
+                    {uploadingAvatar ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Camera className="w-3.5 h-3.5" />}
+                    <span>{uploadingAvatar ? 'Mengunggah...' : 'Ganti Foto'}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      disabled={uploadingAvatar}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) handleUploadStaffPhoto(file, 'edit');
+                        e.target.value = '';
+                      }}
+                      className="hidden"
+                    />
+                  </label>
+                  {editForm.avatar_url && (
+                    <button
+                      type="button"
+                      onClick={() => setEditForm((prev) => ({ ...prev, avatar_url: '' }))}
+                      className="text-xs font-medium text-[#B91C1C] hover:underline"
+                    >
+                      Hapus
+                    </button>
+                  )}
+                </div>
+              </div>
+
               <div>
                 <label className="block text-xs font-semibold uppercase text-[#18181B]">Nama Staf</label>
                 <input

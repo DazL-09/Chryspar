@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,9 +6,9 @@ import '../../core/l10n/l10n_ext.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/responsive.dart';
-import '../../services/receipt_service.dart';
 import '../providers/app_providers.dart';
-import 'receipt_screen.dart';
+import '../viewmodels/checkout_viewmodel.dart';
+import 'receipt_view.dart';
 
 class CheckoutDialog extends ConsumerStatefulWidget {
   const CheckoutDialog({
@@ -30,10 +29,7 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
   int _receivedAmount = 0;
   final TextEditingController _cashController = TextEditingController();
   final TextEditingController _qrisProofController = TextEditingController();
-  String? _uploadedQrisProofUrl;
   String? _localQrisPhotoPath;
-  bool _uploadingQrisProof = false;
-  bool _submitting = false;
 
   Future<void> _captureQrisPhoto() async {
     try {
@@ -73,18 +69,14 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
   }
 
   Future<void> _uploadQrisProofFromPath() async {
-    final rawPath = _qrisProofController.text.trim();
+    final rawPath = (_localQrisPhotoPath ?? _qrisProofController.text).trim();
     if (rawPath.isEmpty) return;
 
-    if (rawPath.startsWith('http://') ||
+    final isRemote = rawPath.startsWith('http://') ||
         rawPath.startsWith('https://') ||
-        rawPath.startsWith('/uploads/')) {
-      setState(() => _uploadedQrisProofUrl = rawPath);
-      return;
-    }
+        rawPath.startsWith('/uploads/');
 
-    final file = File(rawPath);
-    if (!await file.exists()) {
+    if (!isRemote && !await File(rawPath).exists()) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('File bukti QRIS tidak ditemukan.')),
@@ -92,45 +84,21 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
       return;
     }
 
-    setState(() => _uploadingQrisProof = true);
-    try {
-      final bytes = await file.readAsBytes();
-      final lower = rawPath.toLowerCase();
-      final contentType = lower.endsWith('.jpg') || lower.endsWith('.jpeg')
-          ? 'image/jpeg'
-          : lower.endsWith('.webp')
-              ? 'image/webp'
-              : 'image/png';
-      final fileName = rawPath.split(Platform.pathSeparator).last;
-      final pinSecurity = ref.read(pinSecurityProvider);
-      final token = await pinSecurity.getDeviceToken() ?? '';
-      final fp = await pinSecurity.getOrCreateDeviceFingerprint();
-
-      final url = await ref.read(syncRepositoryProvider).uploadQrisProof(
-            token: token,
-            deviceFingerprint: fp,
-            fileName: fileName,
-            contentType: contentType,
-            dataBase64: base64Encode(bytes),
-          );
-      if (!mounted) return;
-      if (url != null) {
-        setState(() {
-          _uploadedQrisProofUrl = url;
-          _qrisProofController.text = url;
-        });
+    final url = await ref
+        .read(checkoutViewModelProvider.notifier)
+        .uploadQrisProof(rawPath);
+    if (!mounted) return;
+    if (url != null) {
+      _qrisProofController.text = url;
+      if (!isRemote) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Bukti QRIS berhasil diunggah.')),
         );
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Gagal mengunggah bukti QRIS.')),
-        );
       }
-    } finally {
-      if (mounted) {
-        setState(() => _uploadingQrisProof = false);
-      }
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Gagal mengunggah bukti QRIS.')),
+      );
     }
   }
 
@@ -142,131 +110,50 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
   }
 
   Future<void> _completeCheckout() async {
-    if (_submitting) return;
+    final checkoutState = ref.read(checkoutViewModelProvider);
+    if (checkoutState.submitting) return;
 
-    final cart = ref.read(cartProvider);
-    final totalBigInt = ref.read(cartProvider.notifier).totalAmount;
-    final total = totalBigInt.toInt();
-    final activeShift = ref.read(activeShiftProvider);
-    final cashier = ref.read(cashierProvider);
-    final syncRepo = ref.read(syncRepositoryProvider);
-    final navigator = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+    final qrisProof = _paymentMethod == 'QRIS'
+        ? (checkoutState.uploadedQrisProofUrl ??
+            (_localQrisPhotoPath?.trim().isNotEmpty == true
+                ? _localQrisPhotoPath!.trim()
+                : _qrisProofController.text.trim().isNotEmpty
+                    ? _qrisProofController.text.trim()
+                    : null))
+        : null;
 
-    if (activeShift == null) {
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Shift kasir belum dibuka! Silakan buka shift terlebih dahulu.')),
-      );
+    final outcome = await ref
+        .read(checkoutViewModelProvider.notifier)
+        .submitOrder(
+          paymentMethod: _paymentMethod,
+          receivedAmount: _receivedAmount,
+          customerName: widget.customerName,
+          qrisProof: qrisProof,
+        );
+
+    if (!mounted) return;
+    if (outcome.errorMessage != null) {
+      messenger.showSnackBar(SnackBar(content: Text(outcome.errorMessage!)));
       return;
     }
 
-    if (cashier.id != null &&
-        cashier.id!.isNotEmpty &&
-        activeShift.userId != cashier.id) {
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            'Shift aktif masih dibuka oleh ${activeShift.cashierName}. Tutup shift tersebut terlebih dahulu.',
-          ),
-        ),
-      );
-      return;
-    }
-
-    if (_paymentMethod == 'CASH' && _receivedAmount < total) {
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Uang tunai yang diterima kurang dari total belanja!')),
-      );
-      return;
-    }
-
-    setState(() => _submitting = true);
-    try {
-      final change = _paymentMethod == 'CASH' ? (_receivedAmount - total) : 0;
-      final orderId = syncRepo.generateUUID();
-      final now = DateTime.now();
-      final invoiceNumber = 'INV/${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}/${orderId.substring(0, 8).toUpperCase()}';
-
-      final itemsPayload = cart.values.map((c) {
-        return {
-          'id': syncRepo.generateUUID(),
-          'product_id': c.product.id,
-          'product_name': c.product.name,
-          'quantity': c.quantity,
-          'unit_price': c.product.sellingPrice.toInt(),
-          'subtotal': c.subtotal.toInt(),
-        };
-      }).toList();
-
-      final paymentAmount = _paymentMethod == 'CASH' ? _receivedAmount : total;
-      final receiptData = ReceiptData(
-        storeName: ref.read(terminalIdentityProvider).outletLabel,
-        cashierName: cashier.name ?? 'Kasir',
-        customerName: widget.customerName,
-        invoiceNumber: invoiceNumber,
-        createdAt: now,
-        paymentMethod: _paymentMethod,
-        totalAmount: total,
-        paymentAmount: paymentAmount,
-        changeAmount: change,
-        items: cart.values
-            .map(
-              (c) => ReceiptLineItem(
-                name: c.product.name,
-                quantity: c.quantity,
-                unitPrice: c.product.sellingPrice.toInt(),
-                subtotal: c.subtotal.toInt(),
-              ),
-            )
-            .toList(),
-      );
-
-      final qrisProof = _paymentMethod == 'QRIS'
-          ? (_uploadedQrisProofUrl ??
-              (_qrisProofController.text.trim().isNotEmpty
-                  ? _qrisProofController.text.trim()
-                  : null))
-          : null;
-
-      final isSolo = ref.read(terminalIdentityProvider).isSolo;
-      await syncRepo.saveAndEnqueueOrder(
-        orderId: orderId,
-        shiftId: activeShift.id,
-        invoiceNumber: invoiceNumber,
-        totalAmount: totalBigInt,
-        paymentMethod: _paymentMethod,
-        paymentAmount: BigInt.from(paymentAmount),
-        changeAmount: BigInt.from(change),
-        cashierId: cashier.id,
-        qrisProofUrl: qrisProof,
-        customerName: widget.customerName,
-        createdAt: now,
-        items: itemsPayload,
-        enqueueSync: !isSolo,
-      );
-
-      if (!isSolo) {
-        ref.read(syncWorkerProvider).flushOutbox();
-      }
-
-      ref.read(cartProvider.notifier).clear();
-
-      if (!mounted) return;
-      navigator.pop();
-      navigator.pushReplacement(
-        MaterialPageRoute(builder: (_) => ReceiptScreen(receipt: receiptData)),
-      );
-    } finally {
-      if (mounted) {
-        setState(() => _submitting = false);
-      }
-    }
+    final receipt = outcome.receipt;
+    if (receipt == null) return;
+    navigator.pop();
+    navigator.pushReplacement(
+      MaterialPageRoute(builder: (_) => ReceiptView(receipt: receipt)),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final total = ref.watch(cartProvider.notifier).totalAmount.toInt();
+    final checkoutState = ref.watch(checkoutViewModelProvider);
+    final uploadingQrisProof = checkoutState.uploadingQrisProof;
+    final submitting = checkoutState.submitting;
     final change = _receivedAmount >= total ? (_receivedAmount - total) : 0;
 
     return SafeArea(
@@ -415,11 +302,15 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
                           child: IconButton(
                             padding: EdgeInsets.zero,
                             icon: const Icon(Icons.close, size: 16, color: Colors.white),
-                            onPressed: () => setState(() {
-                              _localQrisPhotoPath = null;
-                              _uploadedQrisProofUrl = null;
-                              _qrisProofController.clear();
-                            }),
+                            onPressed: () {
+                              ref
+                                  .read(checkoutViewModelProvider.notifier)
+                                  .clearQrisProof();
+                              setState(() {
+                                _localQrisPhotoPath = null;
+                                _qrisProofController.clear();
+                              });
+                            },
                           ),
                         ),
                       ),
@@ -428,10 +319,10 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
                   const SizedBox(height: 8),
                 ],
                 OutlinedButton.icon(
-                  onPressed: _uploadingQrisProof ? null : _captureQrisPhoto,
+                  onPressed: uploadingQrisProof ? null : _captureQrisPhoto,
                   icon: const Icon(Icons.camera_alt_outlined, size: 18),
                   label: Text(
-                    _uploadingQrisProof
+                    uploadingQrisProof
                         ? 'Mengunggah Foto...'
                         : (_localQrisPhotoPath == null ? 'Foto Bukti Pembayaran (Kamera)' : 'Ambil Ulang Foto'),
                   ),
@@ -450,17 +341,17 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
                     ),
                     const SizedBox(width: 8),
                     OutlinedButton(
-                      onPressed: _uploadingQrisProof ? null : _uploadQrisProofFromPath,
+                      onPressed: uploadingQrisProof ? null : _uploadQrisProofFromPath,
                       style: OutlinedButton.styleFrom(minimumSize: const Size(84, 52)),
-                      child: Text(_uploadingQrisProof ? '...' : 'Unggah'),
+                      child: Text(uploadingQrisProof ? '...' : 'Unggah'),
                     ),
                   ],
                 ),
               ],
               const SizedBox(height: 16),
               ElevatedButton(
-                onPressed: _submitting ? null : _completeCheckout,
-                child: const Text('Selesaikan Transaksi'),
+                onPressed: (submitting || uploadingQrisProof) ? null : _completeCheckout,
+                child: Text(uploadingQrisProof ? 'Mengunggah Bukti QRIS...' : 'Selesaikan Transaksi'),
               ),
               const SizedBox(height: 8),
               TextButton(

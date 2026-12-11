@@ -7,12 +7,12 @@ import '../../core/theme/app_theme.dart';
 import '../../core/utils/responsive.dart';
 import '../../data/local/database.dart';
 import '../providers/app_providers.dart';
-import 'basket_screen.dart';
-import 'history_screen.dart';
-import 'home_dashboard_screen.dart';
-import 'inventory_screen.dart';
-import 'more_screen.dart';
-import 'pos_catalog_screen.dart';
+import 'basket_view.dart';
+import 'history_view.dart';
+import 'home_dashboard_view.dart';
+import 'inventory_view.dart';
+import 'more_view.dart';
+import 'pos_catalog_view.dart';
 
 class PosShell extends ConsumerStatefulWidget {
   const PosShell({super.key});
@@ -57,9 +57,9 @@ class _PosShellState extends ConsumerState<PosShell> with WidgetsBindingObserver
           ? cashier.token!
           : ((await pinSecurity.getDeviceToken()) ?? '');
       if (token.isNotEmpty && storeId.isNotEmpty) {
-        final syncRepo = ref.read(syncRepositoryProvider);
-        await syncRepo.refreshCatalogFromServer(token: token, storeId: storeId);
-        await syncRepo.refreshInventoryStockFromServer(token: token, storeId: storeId);
+        final catalogRepo = ref.read(catalogRepositoryProvider);
+        await catalogRepo.refreshCatalogFromServer(token: token, storeId: storeId);
+        await catalogRepo.refreshInventoryStockFromServer(token: token, storeId: storeId);
       }
       await ref.read(activeShiftProvider.notifier).refreshActiveShift();
     } catch (_) {}
@@ -110,7 +110,7 @@ class _PosShellState extends ConsumerState<PosShell> with WidgetsBindingObserver
       return;
     }
     Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const BasketScreen()),
+      MaterialPageRoute(builder: (_) => const BasketView()),
     );
   }
 
@@ -122,14 +122,14 @@ class _PosShellState extends ConsumerState<PosShell> with WidgetsBindingObserver
     const catalogIndex = 4;
     const moreIndex = 3;
     final pages = [
-      HomeDashboardScreen(
+      HomeDashboardView(
         onOpenInventory: () => setState(() => _index = 2),
         onOpenHistory: () => setState(() => _index = 1),
       ),
-      const HistoryScreen(),
-      const InventoryScreen(),
-      const MoreScreen(),
-      const PosCatalogScreen(),
+      const HistoryView(),
+      const InventoryView(),
+      const MoreView(),
+      const PosCatalogView(),
     ];
 
     final isTablet = Responsive.isTablet(context);
@@ -254,9 +254,9 @@ class _PosShellState extends ConsumerState<PosShell> with WidgetsBindingObserver
                           child: isWideTablet && _index == catalogIndex
                               ? const Row(
                                   children: [
-                                    Expanded(flex: 3, child: PosCatalogScreen()),
+                                    Expanded(flex: 3, child: PosCatalogView()),
                                     VerticalDivider(width: 1, thickness: 1, color: AppTheme.border),
-                                    SizedBox(width: 370, child: BasketScreen(embedded: true)),
+                                    SizedBox(width: 370, child: BasketView(embedded: true)),
                                   ],
                                 )
                               : IndexedStack(index: _index, children: pages),
@@ -310,16 +310,16 @@ class _PosShellState extends ConsumerState<PosShell> with WidgetsBindingObserver
                         label: cartCount > 0
                             ? context.l10n.a11yOpenBasket(cartCount)
                             : context.l10n.a11yOpenCatalog,
-                        child: Material(
-                          color: Colors.transparent,
-                          shape: const CircleBorder(),
-                          clipBehavior: Clip.antiAlias,
-                          child: InkWell(
-                            onTap: () => _openBasket(catalogIndex),
-                            child: Stack(
-                              clipBehavior: Clip.none,
-                              children: [
-                                Container(
+                        child: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            Material(
+                              color: Colors.transparent,
+                              shape: const CircleBorder(),
+                              clipBehavior: Clip.antiAlias,
+                              child: InkWell(
+                                onTap: () => _openBasket(catalogIndex),
+                                child: Container(
                                   width: 60,
                                   height: 60,
                                   decoration: BoxDecoration(
@@ -332,28 +332,30 @@ class _PosShellState extends ConsumerState<PosShell> with WidgetsBindingObserver
                                     color: Colors.white,
                                   ),
                                 ),
-                                if (cartCount > 0)
-                                  Positioned(
-                                    top: 0,
-                                    right: 0,
-                                    child: Container(
-                                      width: 22,
-                                      height: 22,
-                                      alignment: Alignment.center,
-                                      decoration: BoxDecoration(
-                                        color: AppTheme.success,
-                                        shape: BoxShape.circle,
-                                        border: Border.all(color: AppTheme.canvas, width: 2),
-                                      ),
-                                      child: Text(
-                                        '$cartCount',
-                                        style: AppTheme.label.copyWith(color: Colors.white, fontSize: 10),
-                                      ),
+                              ),
+                            ),
+                            if (cartCount > 0)
+                              Positioned(
+                                top: -2,
+                                right: -2,
+                                child: IgnorePointer(
+                                  child: Container(
+                                    width: 22,
+                                    height: 22,
+                                    alignment: Alignment.center,
+                                    decoration: BoxDecoration(
+                                      color: AppTheme.success,
+                                      shape: BoxShape.circle,
+                                      border: Border.all(color: AppTheme.canvas, width: 2),
+                                    ),
+                                    child: Text(
+                                      cartCount > 99 ? '99+' : '$cartCount',
+                                      style: AppTheme.label.copyWith(color: Colors.white, fontSize: 10),
                                     ),
                                   ),
-                              ],
-                            ),
-                          ),
+                                ),
+                              ),
+                          ],
                         ),
                       ),
                     ),

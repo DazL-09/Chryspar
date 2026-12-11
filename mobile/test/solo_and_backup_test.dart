@@ -5,12 +5,12 @@ import 'package:chryspar_mobile/data/local/database.dart';
 import 'package:chryspar_mobile/data/repositories/sync_repository.dart';
 import 'package:chryspar_mobile/l10n/app_localizations.dart';
 import 'package:chryspar_mobile/presentation/providers/app_providers.dart';
-import 'package:chryspar_mobile/presentation/screens/account_screen.dart';
-import 'package:chryspar_mobile/presentation/screens/inventory_screen.dart';
-import 'package:chryspar_mobile/presentation/screens/pin_lock_screen.dart';
-import 'package:chryspar_mobile/presentation/screens/pos_shell.dart';
-import 'package:chryspar_mobile/presentation/screens/setup_mode_screen.dart';
-import 'package:chryspar_mobile/presentation/screens/solo_setup_screen.dart';
+import 'package:chryspar_mobile/presentation/views/account_view.dart';
+import 'package:chryspar_mobile/presentation/views/inventory_view.dart';
+import 'package:chryspar_mobile/presentation/views/pin_lock_view.dart';
+import 'package:chryspar_mobile/presentation/views/pos_shell.dart';
+import 'package:chryspar_mobile/presentation/views/setup_mode_view.dart';
+import 'package:chryspar_mobile/presentation/views/solo_setup_view.dart';
 import 'package:chryspar_mobile/services/json_backup_service.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
@@ -105,7 +105,7 @@ void main() {
     );
   });
 
-  testWidgets('SetupModeScreen navigates to SoloSetupScreen and configures local store', (tester) async {
+  testWidgets('SetupModeView navigates to SoloSetupView and configures local store', (tester) async {
     final db = AppDatabase(NativeDatabase.memory());
     final security = PinSecurityService(inMemory: <String, String>{});
 
@@ -121,7 +121,7 @@ void main() {
           locale: Locale('id'),
           supportedLocales: AppLocalizations.supportedLocales,
           localizationsDelegates: AppLocalizations.localizationsDelegates,
-          home: SetupModeScreen(),
+          home: SetupModeView(),
         ),
       ),
     );
@@ -132,7 +132,7 @@ void main() {
     await tester.tap(find.text('Solo UMKM'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(SoloSetupScreen), findsOneWidget);
+    expect(find.byType(SoloSetupView), findsOneWidget);
 
     await tester.enterText(find.widgetWithText(TextField, 'Nama Toko / Usaha'), 'Toko Berkah');
     await tester.enterText(find.widgetWithText(TextField, 'Nama Pemilik / Kasir'), 'Sari');
@@ -185,7 +185,7 @@ void main() {
     expect(outbox, isEmpty);
   });
 
-  testWidgets('AccountScreen in Solo Mode hides Log Out and confirms Hapus Seluruh Data', (tester) async {
+  testWidgets('AccountView in Solo Mode hides Log Out and confirms Hapus Seluruh Data', (tester) async {
     final db = AppDatabase(NativeDatabase.memory());
     final security = PinSecurityService(inMemory: <String, String>{});
     await security.setupSoloStore(
@@ -207,7 +207,7 @@ void main() {
           locale: Locale('id'),
           supportedLocales: AppLocalizations.supportedLocales,
           localizationsDelegates: AppLocalizations.localizationsDelegates,
-          home: AccountScreen(),
+          home: AccountView(),
         ),
       ),
     );
@@ -251,7 +251,7 @@ void main() {
     expect(await security.isLockedOut(cashierId: 'solo-owner'), isTrue);
   });
 
-  testWidgets('PinLockScreen Solo Mode resets PIN via biometric without wiping store', (tester) async {
+  testWidgets('PinLockView Solo Mode resets PIN via biometric without wiping store', (tester) async {
     final security = PinSecurityService(inMemory: <String, String>{});
     await security.setupSoloStore(
       storeName: 'Warung Maju',
@@ -274,7 +274,7 @@ void main() {
           locale: Locale('id'),
           supportedLocales: AppLocalizations.supportedLocales,
           localizationsDelegates: AppLocalizations.localizationsDelegates,
-          home: PinLockScreen(),
+          home: PinLockView(),
         ),
       ),
     );
@@ -297,7 +297,7 @@ void main() {
     expect(matched, isNotNull);
   });
 
-  testWidgets('PinLockScreen Solo Mode falls back to wipe dialog when biometric unavailable', (tester) async {
+  testWidgets('PinLockView Solo Mode falls back to wipe dialog when biometric unavailable', (tester) async {
     final security = PinSecurityService(inMemory: <String, String>{});
     await security.setupSoloStore(
       storeName: 'Warung Maju',
@@ -320,7 +320,7 @@ void main() {
           locale: Locale('id'),
           supportedLocales: AppLocalizations.supportedLocales,
           localizationsDelegates: AppLocalizations.localizationsDelegates,
-          home: PinLockScreen(),
+          home: PinLockView(),
         ),
       ),
     );
@@ -336,7 +336,7 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('AccountScreen switches language ID <-> EN and persists preference', (tester) async {
+  testWidgets('AccountView switches language ID <-> EN and persists preference', (tester) async {
     final db = AppDatabase(NativeDatabase.memory());
     final security = PinSecurityService(inMemory: <String, String>{});
     await security.setupSoloStore(
@@ -361,7 +361,7 @@ void main() {
               locale: locale,
               supportedLocales: AppLocalizations.supportedLocales,
               localizationsDelegates: AppLocalizations.localizationsDelegates,
-              home: const AccountScreen(),
+              home: const AccountView(),
             );
           },
         ),
@@ -388,7 +388,7 @@ void main() {
     await db.close();
   });
 
-  testWidgets('InventoryScreen renders localized ID and EN strings cleanly', (tester) async {
+  testWidgets('InventoryView renders localized ID and EN strings cleanly', (tester) async {
     final db = AppDatabase(NativeDatabase.memory());
     await db.upsertLocalProduct(
       id: 'prod-1',
@@ -409,7 +409,7 @@ void main() {
             locale: Locale(code),
             supportedLocales: AppLocalizations.supportedLocales,
             localizationsDelegates: AppLocalizations.localizationsDelegates,
-            home: const Scaffold(body: InventoryScreen()),
+            home: const Scaffold(body: InventoryView()),
           ),
         ),
       );
@@ -431,7 +431,7 @@ void main() {
     await db.close();
   });
 
-  testWidgets('PinLockScreen exposes Semantics labels for PIN dots and action keys', (tester) async {
+  testWidgets('PinLockView exposes Semantics labels for PIN dots and action keys', (tester) async {
     final semantics = tester.ensureSemantics();
     final security = PinSecurityService(inMemory: <String, String>{});
     await security.setupSoloStore(
@@ -452,7 +452,7 @@ void main() {
           locale: Locale('id'),
           supportedLocales: AppLocalizations.supportedLocales,
           localizationsDelegates: AppLocalizations.localizationsDelegates,
-          home: PinLockScreen(),
+          home: PinLockView(),
         ),
       ),
     );
@@ -464,7 +464,7 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('InventoryScreen and PosShell render without overflow at TextScaler 1.8x', (tester) async {
+  testWidgets('InventoryView and PosShell render without overflow at TextScaler 1.8x', (tester) async {
     tester.view.physicalSize = const Size(390, 884);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -504,7 +504,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     expect(tester.takeException(), isNull);
-    expect(find.byType(InventoryScreen), findsOneWidget);
+    expect(find.byType(InventoryView), findsOneWidget);
 
     await tester.pumpWidget(
       ProviderScope(
@@ -521,7 +521,7 @@ void main() {
             data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.8)),
             child: child!,
           ),
-          home: const Scaffold(body: InventoryScreen()),
+          home: const Scaffold(body: InventoryView()),
         ),
       ),
     );
