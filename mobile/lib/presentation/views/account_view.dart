@@ -40,6 +40,24 @@ class AccountView extends ConsumerWidget {
     );
     if (confirmed != true) return;
 
+    if (!ref.read(terminalIdentityProvider).isSolo) {
+      final pending = await db.getPendingOutbox();
+      if (pending.isNotEmpty) {
+        if (!context.mounted) return;
+        final syncFirst = await showUnsyncedSyncDialog(context, pending.length);
+        if (!syncFirst || !context.mounted) return;
+        await ref.read(syncWorkerProvider).flushOutbox();
+        final stillPending = await db.getPendingOutbox();
+        if (stillPending.isNotEmpty) {
+          if (!context.mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Masih ada data yang belum tersinkronisasi. Logout dibatalkan.')),
+          );
+          return;
+        }
+      }
+    }
+
     await ref.read(pinSecurityProvider).clearTerminalData();
     await db.clearLocalSessionData();
     ref.read(cashierProvider.notifier).logout();
@@ -202,6 +220,25 @@ class AccountView extends ConsumerWidget {
                                       onPressed: identity.isSolo
                                           ? () => _resetToSetupMode(context, ref, db)
                                           : () async {
+                                              final pending = await db.getPendingOutbox();
+                                              if (pending.isNotEmpty) {
+                                                if (!context.mounted) return;
+                                                final syncFirst =
+                                                    await showUnsyncedSyncDialog(context, pending.length);
+                                                if (!syncFirst || !context.mounted) return;
+                                                await ref.read(syncWorkerProvider).flushOutbox();
+                                                final stillPending = await db.getPendingOutbox();
+                                                if (stillPending.isNotEmpty) {
+                                                  if (!context.mounted) return;
+                                                  ScaffoldMessenger.of(context).showSnackBar(
+                                                    const SnackBar(
+                                                      content: Text(
+                                                          'Masih ada data yang belum tersinkronisasi. Logout dibatalkan.'),
+                                                    ),
+                                                  );
+                                                  return;
+                                                }
+                                              }
                                               await security.clearTerminalData();
                                               await db.clearLocalSessionData();
                                               ref.read(cashierProvider.notifier).logout();

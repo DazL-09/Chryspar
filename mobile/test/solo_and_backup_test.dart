@@ -39,7 +39,7 @@ void main() {
     expect(verifyArgon2idPhc('654321', phc), isFalse);
   });
 
-  test('PinSecurityService caches verifier after first verify and invalidates on pin_hash change', () async {
+  test('PinSecurityService verifies PIN repeatedly and respects pin_hash changes', () async {
     final security = PinSecurityService(inMemory: <String, String>{});
     await security.saveAppMode(PinSecurityService.modeTeam);
     await security.saveCashiers([

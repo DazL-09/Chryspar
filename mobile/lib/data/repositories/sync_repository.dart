@@ -249,6 +249,7 @@ class SyncRepository {
   Future<void> _resolvePendingQrisProofs(
     List<Map<String, dynamic>> orders,
     String token,
+    List<SyncOutboxData> chunk,
   ) async {
     for (final order in orders) {
       final raw = order['qris_proof_url'];
@@ -281,6 +282,22 @@ class SyncRepository {
       );
       if (uploaded != null && uploaded.isNotEmpty) {
         order['qris_proof_url'] = uploaded;
+        final orderId = order['id'] as String?;
+        if (orderId != null) {
+          for (final item in chunk) {
+            if (item.recordType == 'ORDER' && item.recordId == orderId) {
+              try {
+                final decoded = jsonDecode(item.payloadJson) as Map<String, dynamic>;
+                decoded['qris_proof_url'] = uploaded;
+                await (database.update(database.syncOutbox)..where((t) => t.id.equals(item.id)))
+                    .write(SyncOutboxCompanion(payloadJson: Value(jsonEncode(decoded))));
+              } catch (_) {}
+              break;
+            }
+          }
+          await (database.update(database.localOrders)..where((t) => t.id.equals(orderId)))
+              .write(LocalOrdersCompanion(qrisProofUrl: Value(uploaded)));
+        }
       } else {
         order.remove('qris_proof_url');
       }
@@ -294,7 +311,7 @@ class SyncRepository {
     final idToType = <String, String>{};
     final body = buildOrderedBatchEnvelope(chunk, idToType);
     final ordersList = (body['orders'] as List).cast<Map<String, dynamic>>();
-    await _resolvePendingQrisProofs(ordersList, token);
+    await _resolvePendingQrisProofs(ordersList, token, chunk);
 
     final response = await dio.post(
       '$baseUrl${ApiConstants.syncBatch}',

@@ -839,3 +839,26 @@ class SyncStatusDot extends StatelessWidget {
     return Tooltip(message: tooltip!, child: dot);
   }
 }
+
+Future<bool> showUnsyncedSyncDialog(BuildContext context, int pendingCount) async {
+  final choice = await showDialog<String>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: const Text('Data Belum Tersinkronisasi'),
+      content: Text(
+        'Masih ada $pendingCount data transaksi/shift yang belum tersinkronisasi ke server.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop('cancel'),
+          child: const Text('Batal'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(dialogContext).pop('sync'),
+          child: const Text('Sync & Keluar'),
+        ),
+      ],
+    ),
+  );
+  return choice == 'sync';
+}

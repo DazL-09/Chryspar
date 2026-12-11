@@ -40,13 +40,6 @@ class CheckoutViewModel extends Notifier<CheckoutState> {
   CheckoutState build() => const CheckoutState();
 
   Future<String?> uploadQrisProof(String rawPath) async {
-    if (rawPath.startsWith('http://') ||
-        rawPath.startsWith('https://') ||
-        rawPath.startsWith('/uploads/')) {
-      state = state.copyWith(uploadedQrisProofUrl: rawPath);
-      return rawPath;
-    }
-
     final file = File(rawPath);
     if (!await file.exists()) return null;
 

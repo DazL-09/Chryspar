@@ -13,7 +13,7 @@ import '../../core/theme/app_theme.dart';
 import '../providers/app_providers.dart';
 import '../widgets/app_ui.dart';
 import '../widgets/auth_ui.dart';
-import 'pin_lock_view.dart';
+import 'pos_shell.dart';
 import 'setup_pin_view.dart';
 
 Future<void> completePairingSession(
@@ -135,7 +135,7 @@ Future<void> completePairingSession(
     );
   } else {
     Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute(builder: (_) => const PinLockView()),
+      MaterialPageRoute(builder: (_) => const PosShell()),
       (route) => false,
     );
   }
@@ -257,6 +257,23 @@ class _PairDeviceViewState extends ConsumerState<PairDeviceView> {
     required String endpoint,
     required Map<String, dynamic> Function(String fingerprint) payloadBuilder,
   }) async {
+    final identity = ref.read(terminalIdentityProvider);
+    if (identity.isPaired && !identity.isSolo) {
+      final pending = await ref.read(databaseProvider).getPendingOutbox();
+      if (pending.isNotEmpty) {
+        if (!mounted) return;
+        final syncFirst = await showUnsyncedSyncDialog(context, pending.length);
+        if (!syncFirst || !mounted) return;
+        await ref.read(syncWorkerProvider).flushOutbox();
+        final stillPending = await ref.read(databaseProvider).getPendingOutbox();
+        if (stillPending.isNotEmpty) {
+          if (!mounted) return;
+          setState(() => _error = 'Masih ada data yang belum tersinkronisasi. Selesaikan sync terlebih dahulu.');
+          return;
+        }
+      }
+    }
+
     setState(() {
       _loading = true;
       _error = null;

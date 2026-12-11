@@ -6,6 +6,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../providers/app_providers.dart';
 import '../widgets/app_ui.dart';
+import '../widgets/cashier_pin_dialog.dart';
 
 class ShiftModal extends ConsumerStatefulWidget {
   final bool isOpening;
@@ -29,11 +30,17 @@ class _ShiftModalState extends ConsumerState<ShiftModal> {
 
   Future<void> _handleShiftAction() async {
     if (_submitting) return;
-    final cashier = ref.read(cashierProvider);
+    var cashier = ref.read(cashierProvider);
     final activeShift = ref.read(activeShiftProvider);
     final shiftRepo = ref.read(shiftRepositoryProvider);
 
     if (!widget.isOpening && activeShift == null) return;
+
+    if (widget.isOpening && ref.read(terminalIdentityProvider).isTeam && !cashier.isAuthenticated) {
+      final verified = await showCashierPinSelection(context);
+      if (verified == null || !mounted) return;
+      cashier = ref.read(cashierProvider);
+    }
 
     if (widget.isOpening && _amount == 0) {
       final confirmed = await showDialog<bool>(

@@ -2,12 +2,14 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
 import '../../core/l10n/l10n_ext.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/responsive.dart';
 import '../providers/app_providers.dart';
 import '../viewmodels/checkout_viewmodel.dart';
+import '../widgets/cashier_pin_dialog.dart';
 import 'receipt_view.dart';
 
 class CheckoutDialog extends ConsumerStatefulWidget {
@@ -28,8 +30,20 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
   late String _paymentMethod = widget.paymentMethod;
   int _receivedAmount = 0;
   final TextEditingController _cashController = TextEditingController();
-  final TextEditingController _qrisProofController = TextEditingController();
   String? _localQrisPhotoPath;
+
+  Future<String> _copyProofToPermanentStorage(String sourcePath) async {
+    final docs = await getApplicationDocumentsDirectory();
+    final dir = Directory('${docs.path}/qris-proofs');
+    if (!await dir.exists()) {
+      await dir.create(recursive: true);
+    }
+    final ext = sourcePath.split('.').last.toLowerCase();
+    final safeExt = (ext == 'jpg' || ext == 'jpeg' || ext == 'webp' || ext == 'png') ? ext : 'jpg';
+    final dest = File('${dir.path}/${DateTime.now().millisecondsSinceEpoch}.$safeExt');
+    await File(sourcePath).copy(dest.path);
+    return dest.path;
+  }
 
   Future<void> _captureQrisPhoto() async {
     try {
@@ -38,9 +52,10 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
         imageQuality: 80,
       );
       if (picked == null || !mounted) return;
+      final permanentPath = await _copyProofToPermanentStorage(picked.path);
+      if (!mounted) return;
       setState(() {
-        _localQrisPhotoPath = picked.path;
-        _qrisProofController.text = picked.path;
+        _localQrisPhotoPath = permanentPath;
       });
       if (!ref.read(terminalIdentityProvider).isSolo) {
         await _uploadQrisProofFromPath();
@@ -64,19 +79,14 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
   @override
   void dispose() {
     _cashController.dispose();
-    _qrisProofController.dispose();
     super.dispose();
   }
 
   Future<void> _uploadQrisProofFromPath() async {
-    final rawPath = (_localQrisPhotoPath ?? _qrisProofController.text).trim();
+    final rawPath = (_localQrisPhotoPath ?? '').trim();
     if (rawPath.isEmpty) return;
 
-    final isRemote = rawPath.startsWith('http://') ||
-        rawPath.startsWith('https://') ||
-        rawPath.startsWith('/uploads/');
-
-    if (!isRemote && !await File(rawPath).exists()) {
+    if (!await File(rawPath).exists()) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('File bukti QRIS tidak ditemukan.')),
@@ -89,12 +99,9 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
         .uploadQrisProof(rawPath);
     if (!mounted) return;
     if (url != null) {
-      _qrisProofController.text = url;
-      if (!isRemote) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Bukti QRIS berhasil diunggah.')),
-        );
-      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Bukti QRIS berhasil diunggah.')),
+      );
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Gagal mengunggah bukti QRIS.')),
@@ -113,16 +120,33 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
     final checkoutState = ref.read(checkoutViewModelProvider);
     if (checkoutState.submitting) return;
 
+    if (ref.read(terminalIdentityProvider).isTeam) {
+      final verified = await showCashierPinSelection(context);
+      if (verified == null || !mounted) return;
+    }
+
     final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
-    final qrisProof = _paymentMethod == 'QRIS'
-        ? (checkoutState.uploadedQrisProofUrl ??
-            (_localQrisPhotoPath?.trim().isNotEmpty == true
-                ? _localQrisPhotoPath!.trim()
-                : _qrisProofController.text.trim().isNotEmpty
-                    ? _qrisProofController.text.trim()
-                    : null))
-        : null;
+    String? qrisProof;
+    if (_paymentMethod == 'QRIS') {
+      if (ref.read(terminalIdentityProvider).isSolo) {
+        qrisProof = _localQrisPhotoPath?.trim().isNotEmpty == true ? _localQrisPhotoPath!.trim() : null;
+      } else {
+        var uploadedUrl = checkoutState.uploadedQrisProofUrl;
+        if (uploadedUrl == null && _localQrisPhotoPath != null) {
+          await _uploadQrisProofFromPath();
+          if (!mounted) return;
+          uploadedUrl = ref.read(checkoutViewModelProvider).uploadedQrisProofUrl;
+        }
+        if (uploadedUrl == null) {
+          messenger.showSnackBar(
+            const SnackBar(content: Text('Bukti QRIS wajib diunggah dari foto pembayaran.')),
+          );
+          return;
+        }
+        qrisProof = uploadedUrl;
+      }
+    }
 
     final outcome = await ref
         .read(checkoutViewModelProvider.notifier)
@@ -308,7 +332,6 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
                                   .clearQrisProof();
                               setState(() {
                                 _localQrisPhotoPath = null;
-                                _qrisProofController.clear();
                               });
                             },
                           ),
@@ -326,26 +349,6 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
                         ? 'Mengunggah Foto...'
                         : (_localQrisPhotoPath == null ? 'Foto Bukti Pembayaran (Kamera)' : 'Ambil Ulang Foto'),
                   ),
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _qrisProofController,
-                        decoration: const InputDecoration(
-                          labelText: 'Bukti QRIS (Opsional)',
-                          hintText: 'Path file foto atau URL bukti',
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    OutlinedButton(
-                      onPressed: uploadingQrisProof ? null : _uploadQrisProofFromPath,
-                      style: OutlinedButton.styleFrom(minimumSize: const Size(84, 52)),
-                      child: Text(uploadingQrisProof ? '...' : 'Unggah'),
-                    ),
-                  ],
                 ),
               ],
               const SizedBox(height: 16),

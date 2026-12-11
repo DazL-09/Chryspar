@@ -10,7 +10,6 @@ import '../../core/l10n/l10n_ext.dart';
 import '../../core/theme/app_theme.dart';
 import '../providers/app_providers.dart';
 import '../widgets/auth_ui.dart';
-import 'pin_lock_view.dart';
 import 'pos_shell.dart';
 
 class SetupPinView extends ConsumerStatefulWidget {
@@ -157,7 +156,7 @@ class _SetupPinViewState extends ConsumerState<SetupPinView> {
       await ref.read(terminalIdentityProvider.notifier).refresh();
       if (!mounted) return;
       Navigator.of(context).pushAndRemoveUntil(
-        smoothRoute(isStaffSetup ? const PinLockView() : const PosShell()),
+        smoothRoute(const PosShell()),
         (route) => false,
       );
     } on DioException catch (e) {

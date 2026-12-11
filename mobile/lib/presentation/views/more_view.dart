@@ -231,6 +231,24 @@ class MoreView extends ConsumerWidget {
       if (confirmed != true || !context.mounted) return;
     }
 
+    if (!identity.isSolo) {
+      final pending = await db.getPendingOutbox();
+      if (pending.isNotEmpty) {
+        if (!context.mounted) return;
+        final syncFirst = await showUnsyncedSyncDialog(context, pending.length);
+        if (!syncFirst || !context.mounted) return;
+        await ref.read(syncWorkerProvider).flushOutbox();
+        final stillPending = await db.getPendingOutbox();
+        if (stillPending.isNotEmpty) {
+          if (!context.mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Masih ada data yang belum tersinkronisasi. Logout dibatalkan.')),
+          );
+          return;
+        }
+      }
+    }
+
     await ref.read(pinSecurityProvider).clearTerminalData();
     await db.clearLocalSessionData();
     ref.read(cashierProvider.notifier).logout();

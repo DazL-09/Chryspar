@@ -10,6 +10,7 @@ import 'presentation/providers/app_providers.dart';
 import 'presentation/views/onboarding_view.dart';
 import 'presentation/views/pair_device_view.dart';
 import 'presentation/views/pin_lock_view.dart';
+import 'presentation/views/pos_shell.dart';
 import 'presentation/widgets/auth_ui.dart';
 
 Future<void> main() async {
@@ -104,7 +105,8 @@ class _ChrysparMobileAppState extends ConsumerState<ChrysparMobileApp> {
   Widget build(BuildContext context) {
     ref.watch(syncWorkerProvider);
     final locale = ref.watch(localeProvider);
-    final isPaired = ref.watch(terminalIdentityProvider).isPaired;
+    final identity = ref.watch(terminalIdentityProvider);
+    final isPaired = identity.isPaired;
     if (_pendingPairingLink != null) {
       final queued = _pendingPairingLink!;
       _pendingPairingLink = null;
@@ -120,7 +122,11 @@ class _ChrysparMobileAppState extends ConsumerState<ChrysparMobileApp> {
       supportedLocales: AppLocalizations.supportedLocales,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       theme: AppTheme.lightTheme,
-      home: isPaired ? const PinLockView() : const OnboardingView(),
+      home: identity.isTeam
+          ? const PosShell()
+          : isPaired
+              ? const PinLockView()
+              : const OnboardingView(),
     );
   }
 }
