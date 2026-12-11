@@ -39,9 +39,6 @@ export async function seedDemoData() {
       DELETE FROM categories WHERE company_id IN (
         SELECT id FROM companies WHERE name IN ('Kopi Kenangan Senja', 'Minimarket Berkah Jaya')
       );
-      DELETE FROM refresh_tokens WHERE user_id IN (
-        SELECT id FROM users WHERE email IN ('owner@kopisenja.com', 'manager@kopisenja.com', 'owner@berkahjaya.com')
-      );
       DELETE FROM users WHERE company_id IN (
         SELECT id FROM companies WHERE name IN ('Kopi Kenangan Senja', 'Minimarket Berkah Jaya')
       );
@@ -77,14 +74,14 @@ export async function seedDemoData() {
     const storeDago = store1Res.rows.find((s: any) => !s.is_default);
 
     const userOwner1 = await client.query(`
-      INSERT INTO users (company_id, store_id, firebase_uid, name, email, password_hash, auth_provider, role, mfa_enabled, is_active)
-      VALUES ($1, $2, 'seed-firebase-owner-kopisenja', 'Pak Arya (Owner Kopi)', 'owner@kopisenja.com', $3, 'FIREBASE', 'OWNER', true, true)
+      INSERT INTO users (company_id, store_id, firebase_uid, name, email, password_hash, auth_provider, role, is_active)
+      VALUES ($1, $2, 'seed-firebase-owner-kopisenja', 'Pak Arya (Owner Kopi)', 'owner@kopisenja.com', $3, 'FIREBASE', 'OWNER', true)
       RETURNING id, name, role
     `, [comp1.id, storeSenopati.id, standardPasswordHash]);
 
     const userManager1 = await client.query(`
-      INSERT INTO users (company_id, store_id, firebase_uid, name, email, password_hash, pin_hash, pin_updated_at, auth_provider, role, mfa_enabled, is_active)
-      VALUES ($1, $2, 'seed-firebase-manager-kopisenja', 'Diana Manager', 'manager@kopisenja.com', $3, $4, NOW(), 'FIREBASE', 'MANAGER', true, true)
+      INSERT INTO users (company_id, store_id, firebase_uid, name, email, password_hash, pin_hash, pin_updated_at, auth_provider, role, is_active)
+      VALUES ($1, $2, 'seed-firebase-manager-kopisenja', 'Diana Manager', 'manager@kopisenja.com', $3, $4, NOW(), 'FIREBASE', 'MANAGER', true)
       RETURNING id, name, role
     `, [comp1.id, storeSenopati.id, standardPasswordHash, pin888999Hash]);
 
@@ -248,8 +245,8 @@ export async function seedDemoData() {
     const storeBerkah = store2Res.rows[0];
 
     const userOwner2 = await client.query(`
-      INSERT INTO users (company_id, store_id, firebase_uid, name, email, password_hash, auth_provider, role, mfa_enabled, is_active)
-      VALUES ($1, $2, 'seed-firebase-owner-berkahjaya', 'Haji Mahmud (Owner Berkah)', 'owner@berkahjaya.com', $3, 'FIREBASE', 'OWNER', true, true)
+      INSERT INTO users (company_id, store_id, firebase_uid, name, email, password_hash, auth_provider, role, is_active)
+      VALUES ($1, $2, 'seed-firebase-owner-berkahjaya', 'Haji Mahmud (Owner Berkah)', 'owner@berkahjaya.com', $3, 'FIREBASE', 'OWNER', true)
       RETURNING id
     `, [comp2.id, storeBerkah.id, standardPasswordHash]);
 

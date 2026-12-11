@@ -1,7 +1,5 @@
 import { initializeApp, getApps, cert, App } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
-import jwt from 'jsonwebtoken';
-import crypto from 'crypto';
 import { config } from '../config/env';
 
 export interface FirebaseCustomClaims {
@@ -25,9 +23,7 @@ export interface VerifiedFirebaseToken {
 export interface FirebaseAuthService {
   verifyIdToken(idToken: string): Promise<VerifiedFirebaseToken>;
   setCustomUserClaims(uid: string, claims: FirebaseCustomClaims): Promise<void>;
-  createUser(input: { email: string; password: string; displayName: string }): Promise<{ uid: string; email: string }>;
   revokeRefreshTokens(uid: string): Promise<void>;
-  issueTestToken?(payload: VerifiedFirebaseToken): string;
 }
 
 class ProductionFirebaseAuthService implements FirebaseAuthService {
@@ -71,80 +67,8 @@ class ProductionFirebaseAuthService implements FirebaseAuthService {
     await getAuth(this.app).setCustomUserClaims(uid, claims);
   }
 
-  async createUser(input: { email: string; password: string; displayName: string }): Promise<{ uid: string; email: string }> {
-    const record = await getAuth(this.app).createUser({
-      email: input.email,
-      password: input.password,
-      displayName: input.displayName,
-    });
-    return { uid: record.uid, email: record.email || input.email };
-  }
-
   async revokeRefreshTokens(uid: string): Promise<void> {
     await getAuth(this.app).revokeRefreshTokens(uid);
-  }
-}
-
-export class MockFirebaseAuthService implements FirebaseAuthService {
-  private claimsStore = new Map<string, FirebaseCustomClaims>();
-  private usersByEmail = new Map<string, { uid: string; email: string; displayName: string }>();
-
-  async verifyIdToken(idToken: string): Promise<VerifiedFirebaseToken> {
-    const decoded = jwt.verify(idToken, config.jwtSecret) as any;
-    const uid = decoded.uid || decoded.sub || decoded.userId;
-    if (!uid) {
-      throw new Error('Invalid Firebase ID token');
-    }
-
-    const storedClaims = this.claimsStore.get(uid) || {};
-
-    return {
-      uid,
-      email: decoded.email,
-      name: decoded.name,
-      companyId: storedClaims.companyId ?? decoded.companyId,
-      storeId: storedClaims.storeId ?? decoded.storeId ?? null,
-      role: storedClaims.role ?? decoded.role,
-      userId: storedClaims.userId ?? decoded.userId,
-      authTime: typeof decoded.auth_time === 'number' ? decoded.auth_time : undefined,
-    };
-  }
-
-  async setCustomUserClaims(uid: string, claims: FirebaseCustomClaims): Promise<void> {
-    const prev = this.claimsStore.get(uid) || {};
-    this.claimsStore.set(uid, { ...prev, ...claims });
-  }
-
-  async createUser(input: { email: string; password: string; displayName: string }): Promise<{ uid: string; email: string }> {
-    const normalized = input.email.trim().toLowerCase();
-    const existing = this.usersByEmail.get(normalized);
-    if (existing) {
-      return { uid: existing.uid, email: existing.email };
-    }
-    const uid = `mock-fb-${crypto.randomUUID()}`;
-    this.usersByEmail.set(normalized, { uid, email: normalized, displayName: input.displayName });
-    return { uid, email: normalized };
-  }
-
-  async revokeRefreshTokens(_uid: string): Promise<void> {
-    // No-op in mock mode; DB refresh_tokens revocation still executes in controller.
-  }
-
-  issueTestToken(payload: VerifiedFirebaseToken): string {
-    return jwt.sign(
-      {
-        sub: payload.uid,
-        uid: payload.uid,
-        email: payload.email,
-        name: payload.name,
-        companyId: payload.companyId,
-        storeId: payload.storeId ?? null,
-        role: payload.role,
-        userId: payload.userId,
-      },
-      config.jwtSecret,
-      { expiresIn: config.jwtExpiresIn as any }
-    );
   }
 }
 
@@ -175,6 +99,7 @@ export function getFirebaseAuthService(): FirebaseAuthService {
     if (config.nodeEnv === 'production') {
       throw new Error('MockFirebaseAuthService cannot be used in production');
     }
+    const { MockFirebaseAuthService } = require('./mockFirebaseAuthService') as typeof import('./mockFirebaseAuthService');
     activeFirebaseAuthService = new MockFirebaseAuthService();
   }
 

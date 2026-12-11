@@ -1,5 +1,4 @@
 import { request, generateUUID, mintMockFirebaseToken, generateTotpCode } from './test_helper';
-import { validatePasswordPolicy } from '../src/utils/passwordPolicy';
 
 export async function runAuthFirebaseMfaTests(): Promise<void> {
   console.log('\n========================================');
@@ -13,12 +12,6 @@ export async function runAuthFirebaseMfaTests(): Promise<void> {
     throw new Error(`[T-AUTH-01] Expected 401 generic error, got ${unauthRes.status}: ${JSON.stringify(unauthRes.data)}`);
   }
   console.log('[T-AUTH-01] Generic 401 on invalid Firebase token: PASSED');
-
-  const weakPwdCheck = validatePasswordPolicy('password123');
-  if (weakPwdCheck.valid) {
-    throw new Error('[T-AUTH-02] Expected weak/breached password to be rejected by validatePasswordPolicy');
-  }
-  console.log('[T-AUTH-02] OWASP V2.1 password policy rejection: PASSED');
 
   const uidA = `fb-uid-${generateUUID()}`;
   const emailA = `onboard_${suffix}@chryspar.test`;

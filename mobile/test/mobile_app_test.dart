@@ -8,6 +8,7 @@ import 'package:chryspar_mobile/core/security/pin_security_service.dart';
 import 'package:chryspar_mobile/core/utils/currency_formatter.dart';
 import 'package:chryspar_mobile/data/local/database.dart';
 import 'package:chryspar_mobile/data/repositories/sync_repository.dart';
+import 'package:chryspar_mobile/services/sync_worker.dart';
 
 class _AllowAllHttpOverrides extends HttpOverrides {
 }
@@ -292,7 +293,11 @@ void main() {
       expect(outboxBefore.length, 2);
 
       // Perform sync to backend
-      final syncResult = await syncRepository.syncPendingBatch(token: token);
+      final syncResult = await SyncWorker(
+        database: database,
+        syncRepository: syncRepository,
+        tokenProvider: () async => token,
+      ).flushOutbox();
       expect(syncResult.success, isTrue);
       expect(syncResult.accepted, contains(shiftId));
       expect(syncResult.accepted, contains(orderId));

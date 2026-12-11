@@ -1,6 +1,5 @@
 import { Request, Response } from 'express';
 import crypto from 'crypto';
-import bcrypt from 'bcryptjs';
 import { pool, withTransaction } from '../config/db';
 import { recordAuditLog } from '../services/auditService';
 import { HttpError } from '../utils/httpError';
@@ -40,7 +39,7 @@ export async function getUsers(req: Request, res: Response): Promise<void> {
 
 export async function createUser(req: Request, res: Response): Promise<void> {
   const companyId = req.user!.companyId;
-  const { name, role = 'CASHIER', pin, store_id, email, password, avatar_url } = req.body;
+  const { name, role = 'CASHIER', pin, store_id, email, avatar_url } = req.body;
 
   if (!name || name.trim() === '') {
     res.status(400).json({ success: false, message: 'Nama staf wajib diisi' });
@@ -66,7 +65,6 @@ export async function createUser(req: Request, res: Response): Promise<void> {
       pinUpdatedAt = new Date();
     }
 
-    let passwordHash: string | null = null;
     let normalizedEmail: string | null = null;
     if (typeof email === 'string' && email.trim() !== '') {
       normalizedEmail = email.trim().toLowerCase();
@@ -74,9 +72,6 @@ export async function createUser(req: Request, res: Response): Promise<void> {
       if (existing.rows.length > 0) {
         res.status(409).json({ success: false, message: 'Email sudah digunakan oleh user lain' });
         return;
-      }
-      if (password) {
-        passwordHash = await bcrypt.hash(password, 10);
       }
     }
 
@@ -111,7 +106,7 @@ export async function createUser(req: Request, res: Response): Promise<void> {
       `INSERT INTO users (company_id, store_id, firebase_uid, name, email, password_hash, pin_hash, pin_updated_at, auth_provider, role, avatar_url, is_active)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, true)
        RETURNING id, name, email, role, store_id, avatar_url, pin_updated_at, failed_attempts, locked_until, is_active, created_at`,
-      [companyId, targetStoreId, firebaseUid, name.trim(), normalizedEmail, passwordHash, pinHash, pinUpdatedAt, authProvider, role, normalizedAvatarUrl]
+      [companyId, targetStoreId, firebaseUid, name.trim(), normalizedEmail, null, pinHash, pinUpdatedAt, authProvider, role, normalizedAvatarUrl]
     );
 
     await recordAuditLog({

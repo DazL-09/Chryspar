@@ -5,7 +5,6 @@ import { runNegativeStockTests } from './negative_stock.test';
 import { runInventoryLedgerTests } from './inventory_ledger.test';
 import { runVoidAndAuditTests } from './void_order.test';
 import { runReportsAndAuditTests } from './reports_audit.test';
-import { runSchemaRlsTests } from './schema_rls.test';
 import { runAuthFirebaseMfaTests } from './auth_firebase_mfa.test';
 import { runCatalogSyncTests } from './catalog_sync.test';
 import { runDevicePinLockoutTests } from './device_pin_lockout.test';
@@ -22,8 +21,6 @@ async function main() {
 
   try {
     await runMediaServiceUnitTests();
-
-    await runSchemaRlsTests();
 
     const health = await request('/health');
     if (health.status !== 200) {

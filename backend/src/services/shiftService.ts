@@ -3,21 +3,6 @@ import { pool, withTransaction } from '../config/db';
 import { HttpError } from '../utils/httpError';
 import { recordAuditLog } from './auditService';
 
-export interface ShiftInput {
-  id?: string;
-  company_id?: string;
-  store_id?: string;
-  user_id?: string;
-  start_cash?: number;
-  initial_cash?: number;
-  actual_cash?: number | null;
-  expected_cash?: number | null;
-  variance?: number | null;
-  opened_at?: string;
-  closed_at?: string | null;
-  status?: 'OPEN' | 'CLOSED';
-}
-
 export interface ShiftReconciliationResult {
   id: string;
   start_cash: number;

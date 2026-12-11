@@ -37,6 +37,9 @@ test('Ticket #46: loginCashier rejects requests missing cashier_id with 400', as
 
 test('Ticket #46: createRateLimiter blocks requests over max with 429', async () => {
   const { createRateLimiter } = await import('../../src/middleware/rateLimit.ts');
+  const { config } = await import('../../src/config/env.ts');
+  const prevNodeEnv = config.nodeEnv;
+  config.nodeEnv = 'development';
   const limiter = createRateLimiter({
     windowMs: 60_000,
     max: 3,
@@ -44,23 +47,27 @@ test('Ticket #46: createRateLimiter blocks requests over max with 429', async ()
     message: 'Too many attempts',
   });
 
-  let nextCalls = 0;
-  for (let i = 0; i < 3; i++) {
-    const res = mockRes();
-    limiter({ ip: '1.2.3.4' } as Request, res, () => {
+  try {
+    let nextCalls = 0;
+    for (let i = 0; i < 3; i++) {
+      const res = mockRes();
+      limiter({ ip: '1.2.3.4' } as Request, res, () => {
+        nextCalls++;
+      });
+      assert.equal(res.statusCode, 200);
+    }
+    assert.equal(nextCalls, 3);
+
+    const blockedRes = mockRes();
+    limiter({ ip: '1.2.3.4' } as Request, blockedRes, () => {
       nextCalls++;
     });
-    assert.equal(res.statusCode, 200);
+    assert.equal(blockedRes.statusCode, 429);
+    assert.equal(blockedRes.body?.success, false);
+    assert.equal(nextCalls, 3);
+  } finally {
+    config.nodeEnv = prevNodeEnv;
   }
-  assert.equal(nextCalls, 3);
-
-  const blockedRes = mockRes();
-  limiter({ ip: '1.2.3.4' } as Request, blockedRes, () => {
-    nextCalls++;
-  });
-  assert.equal(blockedRes.statusCode, 429);
-  assert.equal(blockedRes.body?.success, false);
-  assert.equal(nextCalls, 3);
 });
 
 test('ADR-0006: deviceRoutes registers POST /pair and OWNER/MANAGER POST /pairing-codes', async () => {
@@ -688,7 +695,7 @@ test('Issue #63: getFirebaseAuthService throws in production when mock or non-pr
 test('Issue #63: MockFirebaseAuthService.verifyIdToken returns authTime from numeric auth_time claim', async () => {
   const jwt = (await import('jsonwebtoken')).default;
   const { config } = await import('../../src/config/env.ts');
-  const { MockFirebaseAuthService } = await import('../../src/services/firebaseAuthService.ts');
+  const { MockFirebaseAuthService } = await import('../../src/services/mockFirebaseAuthService.ts');
 
   const svc = new MockFirebaseAuthService();
   const withAuthTime = jwt.sign({ uid: 'u-1', auth_time: 1733788800 }, config.jwtSecret);
@@ -1842,6 +1849,63 @@ test('Issue #107: getProducts unpaginated path reports truncation meta instead o
     assert.equal(res.body?.meta?.total, 501);
     assert.equal(res.body?.meta?.page_size, 500);
     assert.equal(res.body?.meta?.truncated, true);
+  } finally {
+    (pool as any).query = origQuery;
+  }
+});
+
+test('Issue #109: getDashboardSummary forces MANAGER into own store and rejects unassigned managers', async () => {
+  const { getDashboardSummary } = await import('../../src/controllers/dashboardController.ts');
+  const { pool } = await import('../../src/config/db.ts');
+  const managerStoreId = '11111111-1111-4111-8111-111111111111';
+  const otherStoreId = '22222222-2222-4222-8222-222222222222';
+
+  const queries: Array<{ sql: string; params: any[] }> = [];
+  const origQuery = pool.query.bind(pool);
+  (pool as any).query = async (sql: string, params: any[] = []) => {
+    queries.push({ sql, params });
+    return {
+      rows: [
+        {
+          count: '0',
+          total_sales: '0',
+          total_cogs: '0',
+          order_count: '0',
+          total_qty: '0',
+          last_sync_at: null,
+        },
+      ],
+    };
+  };
+
+  try {
+    const managerRes = mockRes();
+    await getDashboardSummary(
+      {
+        user: { companyId: 'comp-1', userId: 'mgr-1', role: 'MANAGER', storeId: managerStoreId },
+        query: { store_id: otherStoreId },
+      } as any,
+      managerRes
+    );
+    assert.equal(managerRes.statusCode, 200);
+    assert.ok(queries.length > 0);
+    for (const q of queries) {
+      if (q.params.length > 1) {
+        assert.ok(q.params.includes(managerStoreId), `Expected manager store in params of: ${q.sql}`);
+      }
+    }
+
+    queries.length = 0;
+    const unassignedRes = mockRes();
+    await getDashboardSummary(
+      {
+        user: { companyId: 'comp-1', userId: 'mgr-2', role: 'MANAGER', storeId: null },
+        query: {},
+      } as any,
+      unassignedRes
+    );
+    assert.equal(unassignedRes.statusCode, 403);
+    assert.equal(queries.length, 0);
   } finally {
     (pool as any).query = origQuery;
   }

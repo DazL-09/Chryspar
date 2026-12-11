@@ -471,48 +471,6 @@ class SyncRepository {
     });
   }
 
-  Future<SyncResult> syncPendingBatch({required String token}) async {
-    await requeueOrphanedUnsyncedRecords();
-    final pendingList = await database.getPendingOutbox();
-    if (pendingList.isEmpty) {
-      return SyncResult(success: true, processed: 0);
-    }
-
-    const int maxBatchSize = 50;
-    final allAccepted = <String>[];
-    final allDuplicate = <String>[];
-    final allRejected = <Map<String, dynamic>>[];
-    int totalProcessed = 0;
-
-    try {
-      for (var i = 0; i < pendingList.length; i += maxBatchSize) {
-        final end = (i + maxBatchSize < pendingList.length) ? i + maxBatchSize : pendingList.length;
-        final chunk = pendingList.sublist(i, end);
-        final res = await syncChunk(chunk: chunk, token: token);
-        if (!res.success) {
-          return res;
-        }
-        totalProcessed += res.processed;
-        allAccepted.addAll(res.accepted);
-        allDuplicate.addAll(res.duplicate);
-        allRejected.addAll(res.rejected);
-      }
-
-      return SyncResult(
-        success: true,
-        processed: totalProcessed,
-        accepted: allAccepted,
-        duplicate: allDuplicate,
-        rejected: allRejected,
-      );
-    } catch (e) {
-      return SyncResult(
-        success: false,
-        errorMessage: 'Gagal menghubungi server: $e',
-      );
-    }
-  }
-
   Future<int> refreshCategoriesFromServer({
     required String token,
     DateTime? updatedSince,

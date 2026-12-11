@@ -18,6 +18,7 @@ function createMockClient(options: {
   failReconcileUpdate?: boolean;
   validShiftIds?: Set<string>;
   closedShiftIds?: Set<string>;
+  bulkStock?: string;
 }) {
   const queries: QueryLog[] = [];
   const insertedShifts: Array<{ id: string; userId: string }> = [];
@@ -142,7 +143,7 @@ function createMockClient(options: {
             rows: bulkProductIds.map((pid, i) => ({
               store_id: bulkStoreIds[i],
               product_id: pid,
-              stock: '10',
+              stock: options.bulkStock ?? '10',
             })),
           };
         }
@@ -508,6 +509,61 @@ export async function runSyncServiceUnitTests(): Promise<void> {
       /terlalu besar/
     );
     console.log('[T-SYNC-U6] batch size cap rejects oversized batches: PASSED');
+
+    const openShiftId5 = '60000000-0000-0000-0000-000000000005';
+    const mock5 = createMockClient({
+      companyId,
+      storeId,
+      registeredBy: registeredByUserId,
+      validUserIds: new Set([registeredByUserId, cashierUserId]),
+      catalogPrices,
+      validShiftIds: new Set([openShiftId5]),
+      bulkStock: '1',
+    });
+    (pool as any).connect = async () => mock5.client;
+
+    const firstStockOrderId = '70000000-0000-0000-0000-000000000007';
+    const secondStockOrderId = '70000000-0000-0000-0000-000000000008';
+    const res5 = await processBatchSync(
+      deviceAuthUser,
+      {
+        shifts: [],
+        orders: [
+          {
+            id: firstStockOrderId,
+            store_id: storeId,
+            shift_id: openShiftId5,
+            cashier_id: cashierUserId,
+            total_amount: 15000,
+            payment_amount: 15000,
+            payment_method: 'CASH',
+            items: [{ product_id: paidProductId, quantity: 1, unit_price: 15000 }],
+          },
+          {
+            id: secondStockOrderId,
+            store_id: storeId,
+            shift_id: openShiftId5,
+            cashier_id: cashierUserId,
+            total_amount: 15000,
+            payment_amount: 15000,
+            payment_method: 'CASH',
+            items: [{ product_id: paidProductId, quantity: 1, unit_price: 15000 }],
+          },
+        ],
+      },
+      deviceId
+    );
+
+    assert.deepStrictEqual(res5.accepted, [firstStockOrderId, secondStockOrderId]);
+    const firstUpdate = mock5.queries.find(
+      (q) => q.sql.startsWith('UPDATE orders SET total_cogs') && q.params?.[2] === firstStockOrderId
+    );
+    const secondUpdate = mock5.queries.find(
+      (q) => q.sql.startsWith('UPDATE orders SET total_cogs') && q.params?.[2] === secondStockOrderId
+    );
+    assert.strictEqual(firstUpdate?.params?.[1], false);
+    assert.strictEqual(secondUpdate?.params?.[1], true);
+    console.log('[T-SYNC-U7] batch running stock flags only the overselling order: PASSED');
   } finally {
     (pool as any).connect = originalConnect;
   }

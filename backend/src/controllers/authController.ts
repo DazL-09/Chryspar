@@ -269,7 +269,6 @@ export async function deleteMe(req: Request, res: Response): Promise<void> {
       }
 
       const user = userRes.rows[0];
-      await client.query('UPDATE refresh_tokens SET revoked = true WHERE user_id = $1', [authUser.userId]);
       await recordAuditLog(
         {
           companyId: authUser.companyId,
@@ -312,7 +311,6 @@ export async function logout(req: Request, res: Response): Promise<void> {
     } catch {
       // Ignore if mock/legacy uid is not registered in Firebase
     }
-    await pool.query('UPDATE refresh_tokens SET revoked = true WHERE user_id = $1', [req.user.userId]);
   }
   res.json({ success: true, message: 'Logout berhasil' });
 }

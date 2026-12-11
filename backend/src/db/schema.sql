@@ -38,9 +38,6 @@ CREATE TABLE IF NOT EXISTS users (
     pin_updated_at TIMESTAMPTZ,
     auth_provider VARCHAR(50) NOT NULL DEFAULT 'FIREBASE' CHECK (auth_provider IN ('FIREBASE', 'LOCAL_PIN')),
     role VARCHAR(50) NOT NULL CHECK (role IN ('OWNER', 'MANAGER', 'CASHIER')),
-    mfa_enabled BOOLEAN NOT NULL DEFAULT false,
-    mfa_verified_at TIMESTAMPTZ,
-    totp_secret VARCHAR(255),
     avatar_url TEXT,
     is_active BOOLEAN NOT NULL DEFAULT true,
     failed_attempts INT NOT NULL DEFAULT 0,
@@ -63,10 +60,6 @@ CREATE TABLE IF NOT EXISTS users (
 ALTER TABLE users ADD COLUMN IF NOT EXISTS firebase_uid VARCHAR(128) UNIQUE;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS pin_updated_at TIMESTAMPTZ;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS auth_provider VARCHAR(50) NOT NULL DEFAULT 'FIREBASE';
-ALTER TABLE users ADD COLUMN IF NOT EXISTS mfa_enabled BOOLEAN NOT NULL DEFAULT false;
-ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_secret VARCHAR(255);
-
-ALTER TABLE users ADD COLUMN IF NOT EXISTS mfa_verified_at TIMESTAMPTZ;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS cooldown_count INT NOT NULL DEFAULT 0;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS is_banned BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_url TEXT;
@@ -101,18 +94,6 @@ END $$;
 
 CREATE INDEX IF NOT EXISTS idx_users_company_id ON users(company_id);
 CREATE INDEX IF NOT EXISTS idx_users_store_id ON users(store_id);
-
--- Refresh Tokens (ADR-008: 30-day validity, server revocation)
-CREATE TABLE IF NOT EXISTS refresh_tokens (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    token_hash VARCHAR(255) NOT NULL,
-    expires_at TIMESTAMPTZ NOT NULL,
-    revoked BOOLEAN NOT NULL DEFAULT false,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
-CREATE INDEX IF NOT EXISTS idx_refresh_tokens_user_id ON refresh_tokens(user_id);
 
 -- Devices (POS Terminal Binding, ADR-0001)
 CREATE TABLE IF NOT EXISTS devices (
@@ -387,131 +368,6 @@ BEGIN
         $fn$;
     END IF;
 END $$;
-
--- Enable RLS on all 13 core tables
-ALTER TABLE companies ENABLE ROW LEVEL SECURITY;
-ALTER TABLE stores ENABLE ROW LEVEL SECURITY;
-ALTER TABLE users ENABLE ROW LEVEL SECURITY;
-ALTER TABLE refresh_tokens ENABLE ROW LEVEL SECURITY;
-ALTER TABLE devices ENABLE ROW LEVEL SECURITY;
-ALTER TABLE categories ENABLE ROW LEVEL SECURITY;
-ALTER TABLE products ENABLE ROW LEVEL SECURITY;
-ALTER TABLE cash_shifts ENABLE ROW LEVEL SECURITY;
-ALTER TABLE orders ENABLE ROW LEVEL SECURITY;
-ALTER TABLE order_items ENABLE ROW LEVEL SECURITY;
-ALTER TABLE inventory_ledger ENABLE ROW LEVEL SECURITY;
-ALTER TABLE product_store_costs ENABLE ROW LEVEL SECURITY;
-ALTER TABLE audit_logs ENABLE ROW LEVEL SECURITY;
-
--- Tenant isolation policies (idempotent)
-DROP POLICY IF EXISTS tenant_isolation_companies ON companies;
-CREATE POLICY tenant_isolation_companies ON companies
-    FOR ALL
-    USING (id = public.current_company_id())
-    WITH CHECK (id = public.current_company_id());
-
-DROP POLICY IF EXISTS tenant_isolation_stores ON stores;
-CREATE POLICY tenant_isolation_stores ON stores
-    FOR ALL
-    USING (company_id = public.current_company_id())
-    WITH CHECK (company_id = public.current_company_id());
-
-DROP POLICY IF EXISTS tenant_isolation_users ON users;
-CREATE POLICY tenant_isolation_users ON users
-    FOR ALL
-    USING (company_id = public.current_company_id())
-    WITH CHECK (company_id = public.current_company_id());
-
-DROP POLICY IF EXISTS tenant_isolation_refresh_tokens ON refresh_tokens;
-CREATE POLICY tenant_isolation_refresh_tokens ON refresh_tokens
-    FOR ALL
-    USING (
-        EXISTS (
-            SELECT 1 FROM users u
-            WHERE u.id = refresh_tokens.user_id
-              AND u.company_id = public.current_company_id()
-        )
-    )
-    WITH CHECK (
-        EXISTS (
-            SELECT 1 FROM users u
-            WHERE u.id = refresh_tokens.user_id
-              AND u.company_id = public.current_company_id()
-        )
-    );
-
-DROP POLICY IF EXISTS tenant_isolation_devices ON devices;
-CREATE POLICY tenant_isolation_devices ON devices
-    FOR ALL
-    USING (company_id = public.current_company_id())
-    WITH CHECK (company_id = public.current_company_id());
-
-ALTER TABLE device_pairing_codes ENABLE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS tenant_isolation_device_pairing_codes ON device_pairing_codes;
-CREATE POLICY tenant_isolation_device_pairing_codes ON device_pairing_codes
-    FOR ALL
-    USING (company_id = public.current_company_id())
-    WITH CHECK (company_id = public.current_company_id());
-
-DROP POLICY IF EXISTS tenant_isolation_categories ON categories;
-CREATE POLICY tenant_isolation_categories ON categories
-    FOR ALL
-    USING (company_id = public.current_company_id())
-    WITH CHECK (company_id = public.current_company_id());
-
-DROP POLICY IF EXISTS tenant_isolation_products ON products;
-CREATE POLICY tenant_isolation_products ON products
-    FOR ALL
-    USING (company_id = public.current_company_id())
-    WITH CHECK (company_id = public.current_company_id());
-
-DROP POLICY IF EXISTS tenant_isolation_cash_shifts ON cash_shifts;
-CREATE POLICY tenant_isolation_cash_shifts ON cash_shifts
-    FOR ALL
-    USING (company_id = public.current_company_id())
-    WITH CHECK (company_id = public.current_company_id());
-
-DROP POLICY IF EXISTS tenant_isolation_orders ON orders;
-CREATE POLICY tenant_isolation_orders ON orders
-    FOR ALL
-    USING (company_id = public.current_company_id())
-    WITH CHECK (company_id = public.current_company_id());
-
-DROP POLICY IF EXISTS tenant_isolation_order_items ON order_items;
-CREATE POLICY tenant_isolation_order_items ON order_items
-    FOR ALL
-    USING (
-        EXISTS (
-            SELECT 1 FROM orders o
-            WHERE o.id = order_items.order_id
-              AND o.company_id = public.current_company_id()
-        )
-    )
-    WITH CHECK (
-        EXISTS (
-            SELECT 1 FROM orders o
-            WHERE o.id = order_items.order_id
-              AND o.company_id = public.current_company_id()
-        )
-    );
-
-DROP POLICY IF EXISTS tenant_isolation_inventory_ledger ON inventory_ledger;
-CREATE POLICY tenant_isolation_inventory_ledger ON inventory_ledger
-    FOR ALL
-    USING (company_id = public.current_company_id())
-    WITH CHECK (company_id = public.current_company_id());
-
-DROP POLICY IF EXISTS tenant_isolation_product_store_costs ON product_store_costs;
-CREATE POLICY tenant_isolation_product_store_costs ON product_store_costs
-    FOR ALL
-    USING (company_id = public.current_company_id())
-    WITH CHECK (company_id = public.current_company_id());
-
-DROP POLICY IF EXISTS tenant_isolation_audit_logs ON audit_logs;
-CREATE POLICY tenant_isolation_audit_logs ON audit_logs
-    FOR ALL
-    USING (company_id = public.current_company_id())
-    WITH CHECK (company_id = public.current_company_id());
 
 -- ============================================================================
 -- Supabase Storage Buckets & Policies (SPEC Section 7.3)

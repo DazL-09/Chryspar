@@ -5,6 +5,7 @@ import 'package:chryspar_mobile/core/security/pin_security_service.dart';
 import 'package:chryspar_mobile/data/local/database.dart';
 import 'package:chryspar_mobile/l10n/app_localizations.dart';
 import 'package:chryspar_mobile/data/repositories/sync_repository.dart';
+import 'package:chryspar_mobile/services/sync_worker.dart';
 import 'package:chryspar_mobile/presentation/providers/app_providers.dart';
 import 'package:chryspar_mobile/presentation/views/inventory_view.dart';
 import 'package:chryspar_mobile/presentation/views/sync_status_sheet.dart';
@@ -388,7 +389,11 @@ void main() {
 
     expect(await db.getPendingOutbox(), isEmpty);
 
-    final result = await repo.syncPendingBatch(token: 'chrdev_test');
+    final result = await SyncWorker(
+      database: db,
+      syncRepository: repo,
+      tokenProvider: () async => 'chrdev_test',
+    ).flushOutbox();
     expect(result.success, isTrue);
     expect(result.duplicate, containsAll(['shift-orphan', 'order-orphan']));
 
