@@ -435,58 +435,7 @@ export async function pairReviewerDevice(req: Request, res: Response): Promise<v
       return;
     }
 
-    let enrolledUser: { id: string; name: string; role: 'OWNER' | 'MANAGER' | 'CASHIER'; pin_hash: string | null } | null = null;
-    if (bound.device.registered_by) {
-      const existingUserRes = await pool.query(
-        `SELECT id, name, role, pin_hash
-         FROM users
-         WHERE id = $1 AND company_id = $2 AND is_active = true
-         LIMIT 1`,
-        [bound.device.registered_by, bound.info.company_id]
-      );
-      enrolledUser = existingUserRes.rows[0] || null;
-    }
-
-    if (!enrolledUser) {
-      const countRes = await pool.query(
-        `SELECT COUNT(*)::int AS cnt
-         FROM users
-         WHERE company_id = $1 AND store_id = $2 AND name LIKE 'Reviewer %'`,
-        [bound.info.company_id, bound.info.id]
-      );
-      const nextNum = (countRes.rows[0]?.cnt ?? 0) + 1;
-      const reviewerName = `Reviewer ${nextNum}`;
-      const insertedUser = await pool.query(
-        `INSERT INTO users (company_id, store_id, firebase_uid, name, role, auth_provider, is_active)
-         VALUES ($1, $2, $3, $4, 'CASHIER', 'FIREBASE', true)
-         RETURNING id, name, role, pin_hash`,
-        [bound.info.company_id, bound.info.id, `pending-${crypto.randomUUID()}`, reviewerName]
-      );
-      enrolledUser = insertedUser.rows[0];
-      await pool.query(
-        'UPDATE devices SET registered_by = $1 WHERE id = $2',
-        [enrolledUser!.id, bound.device.id]
-      );
-    }
-
-    if (enrolledUser && !enrolledUser.pin_hash) {
-      const existingCode = await pool.query(
-        `SELECT id FROM device_pairing_codes
-         WHERE used_by_device_id = $1 AND target_user_id = $2 AND pin_setup_at IS NULL AND expires_at > NOW()
-         LIMIT 1`,
-        [bound.device.id, enrolledUser.id]
-      );
-      if (existingCode.rows.length === 0) {
-        const activationRaw = crypto.randomBytes(24).toString('base64url');
-        await pool.query(
-          `INSERT INTO device_pairing_codes (company_id, store_id, code, created_by, target_user_id, used_by_device_id, used_at, expires_at)
-           VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW() + INTERVAL '30 minutes')`,
-          [bound.info.company_id, bound.info.id, hashDeviceToken(activationRaw), enrolledUser.id, enrolledUser.id, bound.device.id]
-        );
-      }
-    }
-
-    const responseData = buildPairResponseData(bound.deviceToken, bound.device, bound.info, enrolledUser);
+    const responseData = buildPairResponseData(bound.deviceToken, bound.device, bound.info, null);
     res.status(200).json({
       success: true,
       message: 'Perangkat POS reviewer berhasil dipasangkan ke toko demo.',
