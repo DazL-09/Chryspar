@@ -403,6 +403,10 @@ export async function resolveNeedsReviewOrder(req: Request, res: Response): Prom
         }
       }
 
+      if ((resolutionType === 'RESTOCK' || resolutionType === 'ADJUSTMENT') && mutations.length === 0) {
+        throw new HttpError(400, 'Tidak ada mutasi stok yang diterapkan untuk resolusi ini');
+      }
+
       await client.query(
         `UPDATE orders SET needs_review = false WHERE id = $1 AND company_id = $2`,
         [orderId, companyId]

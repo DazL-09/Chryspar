@@ -195,6 +195,11 @@ export async function reconcileShiftEndpoint(req: Request, res: Response): Promi
     return;
   }
 
+  if (!Number.isFinite(Number(actual_cash)) || Number(actual_cash) < 0) {
+    res.status(400).json({ success: false, message: 'actual_cash harus bilangan non-negatif' });
+    return;
+  }
+
   try {
     const checkRes = await pool.query(
       'SELECT id FROM cash_shifts WHERE id = $1 AND company_id = $2',
@@ -214,6 +219,10 @@ export async function reconcileShiftEndpoint(req: Request, res: Response): Promi
       data: result,
     });
   } catch (error: any) {
+    if (error instanceof HttpError) {
+      res.status(error.statusCode).json({ success: false, message: error.message });
+      return;
+    }
     console.error('[ShiftController.reconcileShiftEndpoint] Error:', error);
     res.status(500).json({ success: false, message: 'Terjadi kesalahan internal server.' });
   }

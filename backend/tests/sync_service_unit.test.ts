@@ -326,6 +326,10 @@ export async function runSyncServiceUnitTests(): Promise<void> {
     assert.ok(mock2.queries.some((q) => q.sql === 'SAVEPOINT sp_reconcile_0'));
     assert.ok(mock2.queries.some((q) => q.sql === 'ROLLBACK TO SAVEPOINT sp_reconcile_0'));
     assert.ok(mock2.queries.some((q) => q.sql === 'COMMIT'));
+    assert.ok(
+      res2.rejected.some((r) => r.id === closedShiftId && /Rekonsiliasi shift gagal/.test(r.reason)),
+      'Expected reconcile failure surfaced in rejected'
+    );
     console.log('[T-SYNC-U3] reconcileShift SAVEPOINT isolation prevents outer COMMIT abort: PASSED');
 
     const mock3 = createMockClient({

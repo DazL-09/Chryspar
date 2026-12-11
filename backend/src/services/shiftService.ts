@@ -77,6 +77,18 @@ export async function reconcileShift(
       ? parseInt(shiftRow.actual_cash, 10)
       : null;
 
+  if (shiftRow.status === 'VOIDED') {
+    throw new HttpError(409, 'Shift sudah di-void dan tidak dapat direkonsiliasi');
+  }
+  if (
+    shiftRow.status === 'CLOSED' &&
+    shiftRow.actual_cash !== null &&
+    actualCash !== null &&
+    actualCash !== parseInt(shiftRow.actual_cash, 10)
+  ) {
+    throw new HttpError(409, 'Shift sudah ditutup dengan kas aktual yang berbeda');
+  }
+
   const totalCashSales = await calculateShiftCashSales(shiftId, client);
   const expectedCash = startCash + totalCashSales;
   const variance = actualCash !== null ? actualCash - expectedCash : null;

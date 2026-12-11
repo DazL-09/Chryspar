@@ -639,9 +639,10 @@ export async function processBatchSync(
           }
         }
         await client.query(`RELEASE SAVEPOINT ${savepoint}`);
-      } catch (e) {
+      } catch (e: any) {
         await client.query(`ROLLBACK TO SAVEPOINT ${savepoint}`);
         console.warn(`[SyncService] Warning reconciling shift ${shiftId}:`, e);
+        rejected.push({ id: shiftId, reason: `Rekonsiliasi shift gagal: ${e?.message || 'error tidak diketahui'}` });
       }
     }
 

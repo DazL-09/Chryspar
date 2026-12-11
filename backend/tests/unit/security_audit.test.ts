@@ -1671,6 +1671,135 @@ test('Issue #103: authRoutes POST /login-cashier requires authenticateToken and 
   );
 });
 
+test('Issue #106: recordStockAdjustment rejects adjustments that drive stock below zero', async () => {
+  const { recordStockAdjustment } = await import('../../src/services/inventoryService.ts');
+  const queries: string[] = [];
+  const fakeClient = {
+    query: async (sql: string) => {
+      queries.push(sql);
+      if (sql.includes('FROM inventory_ledger')) {
+        return { rows: [{ stock: '5' }] };
+      }
+      if (sql.includes('FROM products')) {
+        return { rows: [{ id: 'prod-1' }] };
+      }
+      return { rows: [] };
+    },
+    release: () => {},
+  };
+
+  await assert.rejects(
+    recordStockAdjustment(
+      {
+        companyId: 'comp-1',
+        storeId: 'store-1',
+        productId: 'prod-1',
+        quantityChange: -10,
+        userId: 'user-1',
+      },
+      fakeClient as any
+    ),
+    /tidak boleh negatif/
+  );
+  assert.ok(!queries.some((q) => q.includes('INSERT INTO inventory_ledger')));
+});
+
+test('Issue #106: reconcileShift rejects re-close with a different amount and VOIDED shifts', async () => {
+  const { reconcileShift } = await import('../../src/services/shiftService.ts');
+  let shiftRow: any = { id: 'shift-1', start_cash: '50000', actual_cash: '70000', status: 'CLOSED' };
+  const fakeClient = {
+    query: async (sql: string) => {
+      if (sql.includes('FROM cash_shifts')) {
+        return { rows: [shiftRow] };
+      }
+      if (sql.includes('FROM orders')) {
+        return { rows: [{ total_cash: '25000' }] };
+      }
+      return { rows: [] };
+    },
+    release: () => {},
+  };
+
+  await assert.rejects(reconcileShift('shift-1', 60000, null, fakeClient as any), /sudah ditutup/);
+
+  const sameAmount = await reconcileShift('shift-1', 70000, null, fakeClient as any);
+  assert.equal(sameAmount.variance, -5000);
+  assert.equal(sameAmount.status, 'CLOSED');
+
+  shiftRow = { id: 'shift-1', start_cash: '50000', actual_cash: null, status: 'VOIDED' };
+  await assert.rejects(reconcileShift('shift-1', 70000, null, fakeClient as any), /di-void/);
+});
+
+test('Issue #106: resolveNeedsReviewOrder requires at least one applied mutation for RESTOCK/ADJUSTMENT', async () => {
+  const { resolveNeedsReviewOrder } = await import('../../src/controllers/reportController.ts');
+  const { pool } = await import('../../src/config/db.ts');
+  const productId = '11111111-1111-4111-8111-111111111111';
+  const orderId = '22222222-2222-4222-8222-222222222222';
+
+  const queries: string[] = [];
+  const fakeClient = {
+    query: async (sql: string) => {
+      queries.push(sql);
+      const t = sql.trim();
+      if (t === 'BEGIN' || t === 'COMMIT' || t === 'ROLLBACK') return { rows: [] };
+      if (sql.includes('FROM orders')) {
+        return {
+          rows: [
+            {
+              id: orderId,
+              store_id: 'store-1',
+              invoice_number: 'INV-1',
+              needs_review: true,
+            },
+          ],
+        };
+      }
+      if (sql.includes('FROM order_items')) {
+        return { rows: [{ product_id: productId }] };
+      }
+      if (sql.includes('FROM products')) {
+        return { rows: [{ id: productId }] };
+      }
+      return { rows: [] };
+    },
+    release: () => {},
+  };
+
+  const origConnect = pool.connect.bind(pool);
+  (pool as any).connect = async () => fakeClient;
+
+  try {
+    queries.length = 0;
+    const restockZeroRes = mockRes();
+    await resolveNeedsReviewOrder(
+      {
+        user: { companyId: 'comp-1', userId: 'user-1', role: 'OWNER' },
+        params: { orderId },
+        body: { action: 'RESTOCK', items: [{ product_id: productId, quantity: 0 }] },
+      } as any,
+      restockZeroRes
+    );
+    assert.equal(restockZeroRes.statusCode, 400);
+    assert.match(restockZeroRes.body?.message || '', /Tidak ada mutasi/);
+    assert.ok(!queries.some((q) => q.includes('UPDATE orders SET needs_review = false')));
+
+    queries.length = 0;
+    const ackRes = mockRes();
+    await resolveNeedsReviewOrder(
+      {
+        user: { companyId: 'comp-1', userId: 'user-1', role: 'OWNER' },
+        params: { orderId },
+        body: { action: 'ACKNOWLEDGE' },
+      } as any,
+      ackRes
+    );
+    assert.equal(ackRes.statusCode, 200);
+    assert.ok(queries.some((q) => q.includes('UPDATE orders SET needs_review = false')));
+  } finally {
+    (pool as any).connect = origConnect;
+  }
+});
+
 test('Audit: authenticateToken rejects Firebase user missing from users table', async () => {
   const { authenticateToken } = await import('../../src/middleware/auth.ts');
   const { getFirebaseAuthService } = await import('../../src/services/firebaseAuthService.ts');

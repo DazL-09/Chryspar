@@ -158,6 +158,9 @@ export async function recordStockAdjustment(
     params.actualQuantity !== undefined
       ? params.actualQuantity
       : currentStock + (params.quantityChange ?? 0);
+  if (targetStock < 0) {
+    throw new HttpError(400, `Stok akhir tidak boleh negatif (stok saat ini ${currentStock}, target ${targetStock})`);
+  }
   const delta = targetStock - currentStock;
   const reasonText = (params.reason || params.notes || '').trim() || `Penyesuaian stok fisik: ${currentStock} -> ${targetStock}`;
 
