@@ -17,6 +17,7 @@ export interface PairingCodeResponse {
   id?: string;
   code: string;
   store_id?: string;
+  target_user_id?: string | null;
   expires_at: string;
   qr_payload?: string;
   reused?: boolean;
@@ -27,16 +28,23 @@ export interface PairingStoreTarget {
   name: string;
 }
 
+export interface PairingTargetUser {
+  id: string;
+  name: string;
+}
+
 interface PairingCodeModalProps {
   store: PairingStoreTarget | null;
+  targetUser?: PairingTargetUser | null;
   onClose: () => void;
 }
 
 const pairingCache = new Map<string, PairingCodeResponse>();
 
-export const PairingCodeModal: React.FC<PairingCodeModalProps> = ({ store, onClose }) => {
+export const PairingCodeModal: React.FC<PairingCodeModalProps> = ({ store, targetUser, onClose }) => {
   const { user } = useAuth();
-  const cacheKey = user?.id || 'current';
+  const targetUserId = targetUser?.id ?? null;
+  const cacheKey = `${user?.id || 'current'}:${targetUserId || 'generic'}`;
   const [data, setData] = useState<PairingCodeResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -57,7 +65,7 @@ export const PairingCodeModal: React.FC<PairingCodeModalProps> = ({ store, onClo
     try {
       const res = await api.post<{ success: boolean; data: PairingCodeResponse; message?: string }>(
         '/devices/pairing-codes',
-        { store_id: storeId }
+        targetUserId ? { store_id: storeId, target_user_id: targetUserId } : { store_id: storeId }
       );
       if (!res.data?.success || !res.data?.data?.code) {
         throw new Error(res.data?.message || 'Gagal membuat pairing link.');
@@ -70,7 +78,7 @@ export const PairingCodeModal: React.FC<PairingCodeModalProps> = ({ store, onClo
     } finally {
       setLoading(false);
     }
-  }, [cacheKey]);
+  }, [cacheKey, targetUserId]);
 
   useEffect(() => {
     if (!store) {
@@ -104,10 +112,11 @@ export const PairingCodeModal: React.FC<PairingCodeModalProps> = ({ store, onClo
     let cancelled = false;
     const checkStatus = async () => {
       try {
-        const res = await api.get<{ success: boolean; data?: { used_at: string | null } }>(
+        const res = await api.get<{ success: boolean; data?: { used_at: string | null; pin_setup_at?: string | null } }>(
           `/devices/pairing-codes/${data.id}`
         );
-        if (!cancelled && res.data?.success && res.data?.data?.used_at) {
+        const done = targetUserId ? Boolean(res.data?.data?.pin_setup_at) : Boolean(res.data?.data?.used_at);
+        if (!cancelled && res.data?.success && done) {
           pairingCache.delete(cacheKey);
           onClose();
         }
@@ -121,11 +130,13 @@ export const PairingCodeModal: React.FC<PairingCodeModalProps> = ({ store, onClo
       cancelled = true;
       clearInterval(timer);
     };
-  }, [store, data?.id, data?.expires_at, cacheKey, onClose]);
+  }, [store, data?.id, data?.expires_at, cacheKey, targetUserId, onClose]);
 
   const pairingLink = data ? `${window.location.origin}/p/${encodeURIComponent(data.code)}` : '';
   const whatsappText = data
-    ? `Halo, buka link berikut di perangkat kasir ${store?.name ?? ''} untuk menghubungkan ke Chryspar:\n${pairingLink}`
+    ? targetUser
+      ? `Halo ${targetUser.name}, buka link berikut di perangkat kasir ${store?.name ?? ''} untuk membuat PIN 6-digit Anda sendiri (berlaku 5 menit, satu kali pakai):\n${pairingLink}`
+      : `Halo, buka link berikut di perangkat kasir ${store?.name ?? ''} untuk menghubungkan ke Chryspar:\n${pairingLink}`
     : '';
   const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(whatsappText)}`;
 
@@ -140,8 +151,8 @@ export const PairingCodeModal: React.FC<PairingCodeModalProps> = ({ store, onClo
     <Dialog open={Boolean(store)} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-md overflow-hidden">
         <DialogHeader className="border-b border-[#E5E7EB] pb-3">
-          <DialogTitle>Pairing Link Kasir</DialogTitle>
-          <DialogDescription>{store?.name}</DialogDescription>
+          <DialogTitle>{targetUser ? 'Link Aktivasi PIN Kasir' : 'Pairing Link Kasir'}</DialogTitle>
+          <DialogDescription>{targetUser ? `${targetUser.name} — ${store?.name ?? ''}` : store?.name}</DialogDescription>
         </DialogHeader>
 
         {loading && (
@@ -231,7 +242,9 @@ export const PairingCodeModal: React.FC<PairingCodeModalProps> = ({ store, onClo
             )}
 
             <p className="text-xs text-center text-[#71717A]">
-              Berlaku satu kali. Pindai QR atau buka Pairing Link di perangkat kasir.
+              {targetUser
+                ? 'Berlaku 5 menit, satu kali pakai, khusus staf ini. Staf akan langsung diminta membuat PIN 6-digit miliknya sendiri setelah membuka link.'
+                : 'Berlaku satu kali. Pindai QR atau buka Pairing Link di perangkat kasir.'}
             </p>
           </div>
         )}

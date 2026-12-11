@@ -663,10 +663,43 @@ test('Issue #90: deviceRoutes POST /setup-staff-pin registers authenticateToken 
   );
 });
 
-test('Issue #90: setupStaffPin returns 403 without req.device, 409 when pin_hash set, and 200 when pin_hash is null', async () => {
+function stubSetupStaffPinPool(pool: any, state: any) {
+  const queries: Array<{ sql: string; params: any[] }> = [];
+  const clientQuery = async (sql: string, params: any[] = []) => {
+    queries.push({ sql, params });
+    const trimmed = sql.trim();
+    if (trimmed === 'BEGIN' || trimmed === 'COMMIT' || trimmed === 'ROLLBACK') {
+      return { rows: [], rowCount: 1 };
+    }
+    if (sql.includes('FROM device_pairing_codes') && sql.includes('code = $1')) {
+      return { rows: state.activationCode ? [state.activationCode] : [] };
+    }
+    if (sql.includes('FROM device_pairing_codes') && sql.includes('used_by_device_id = $1')) {
+      return { rows: state.boundCode ? [state.boundCode] : [] };
+    }
+    if (sql.includes('UPDATE device_pairing_codes')) {
+      return { rows: [], rowCount: 1 };
+    }
+    if (sql.includes('FROM devices')) {
+      return { rows: state.deviceRegisteredBy ? [{ registered_by: state.deviceRegisteredBy }] : [] };
+    }
+    if (sql.includes('FROM users')) {
+      return { rows: state.user && params[0] === state.user.id ? [state.user] : [] };
+    }
+    if (trimmed.startsWith('UPDATE users')) {
+      return { rows: [], rowCount: 1 };
+    }
+    return { rows: [] };
+  };
+  (pool as any).connect = async () => ({ query: clientQuery, release: () => {} });
+  return queries;
+}
+
+test('Issue #90: setupStaffPin rejects arbitrary user_id, accepts only device-bound/legacy registered_by user', async () => {
   const { setupStaffPin } = await import('../../src/controllers/deviceController.ts');
   const { pool } = await import('../../src/config/db.ts');
   const validUserId = '11111111-1111-4111-8111-111111111111';
+  const otherUserId = '22222222-2222-4222-8222-222222222222';
   const device = {
     id: 'dev-1',
     companyId: 'comp-1',
@@ -680,51 +713,314 @@ test('Issue #90: setupStaffPin returns 403 without req.device, 409 when pin_hash
   assert.equal(noDeviceRes.statusCode, 403);
   assert.equal(noDeviceRes.body?.success, false);
 
-  const origQuery = pool.query.bind(pool);
-  const executedQueries: Array<{ sql: string; params: any[] }> = [];
-  let mockPinHash: string | null = '$argon2id$v=19$m=19456,t=2,p=1$salt$hash';
-
-  (pool as any).query = async (sql: string, params: any[] = []) => {
-    executedQueries.push({ sql, params });
-    if (sql.includes('FROM users') && sql.includes('store_id')) {
-      return {
-        rows: [{ id: validUserId, company_id: 'comp-1', store_id: 'store-1', pin_hash: mockPinHash }],
-      };
-    }
-    if (sql.trim().startsWith('UPDATE users')) {
-      return { rows: [] };
-    }
-    return { rows: [] };
+  const state: any = {
+    user: { id: validUserId, company_id: 'comp-1', store_id: 'store-1', pin_hash: null },
+    boundCode: null,
+    activationCode: null,
+    deviceRegisteredBy: otherUserId,
   };
+  const origConnect = pool.connect.bind(pool);
+  const queries = stubSetupStaffPinPool(pool, state);
+  const userUpdates = () => queries.filter((q) => q.sql.trim().startsWith('UPDATE users'));
 
   try {
-    const conflictRes = mockRes();
-    await setupStaffPin(
-      { device, body: { user_id: validUserId, pin: '123456' } } as any,
-      conflictRes
-    );
-    assert.equal(conflictRes.statusCode, 409);
-    assert.equal(conflictRes.body?.success, false);
-    assert.equal(conflictRes.body?.message, 'PIN kasir sudah diatur. Hubungi Manager untuk reset PIN.');
-    assert.equal(executedQueries.filter((q) => q.sql.trim().startsWith('UPDATE users')).length, 0);
+    const arbitraryRes = mockRes();
+    await setupStaffPin({ device, body: { user_id: validUserId, pin: '123456' } } as any, arbitraryRes);
+    assert.equal(arbitraryRes.statusCode, 403);
+    assert.equal(arbitraryRes.body?.code, 'ACTIVATION_REQUIRED');
+    assert.equal(userUpdates().length, 0);
 
-    mockPinHash = null;
-    const okRes = mockRes();
-    await setupStaffPin(
-      { device, body: { user_id: validUserId, pin: '654321' } } as any,
-      okRes
-    );
-    assert.equal(okRes.statusCode, 200);
-    assert.equal(okRes.body?.success, true);
-    assert.equal(okRes.body?.message, 'PIN kasir berhasil diatur.');
+    state.deviceRegisteredBy = validUserId;
+    queries.length = 0;
+    const legacyRes = mockRes();
+    await setupStaffPin({ device, body: { user_id: validUserId, pin: '654321' } } as any, legacyRes);
+    assert.equal(legacyRes.statusCode, 200);
+    assert.equal(legacyRes.body?.success, true);
+    assert.equal(legacyRes.body?.message, 'PIN kasir berhasil diatur.');
 
-    const updateQuery = executedQueries.find((q) => q.sql.trim().startsWith('UPDATE users'));
+    const updateQuery = userUpdates()[0];
     assert.ok(updateQuery, 'Expected UPDATE users query');
+    assert.ok(updateQuery!.sql.includes('pin_updated_at = NOW()'), 'Expected pin_updated_at set on PIN setup');
     assert.ok(updateQuery!.params[0].startsWith('$argon2id$'), 'Expected argon2id hashed PIN');
     assert.equal(updateQuery!.params[1], validUserId);
     assert.equal(updateQuery!.params[2], 'comp-1');
   } finally {
+    (pool as any).connect = origConnect;
+  }
+});
+
+test('Targeted activation: setupStaffPin resolves user from token bound to device, burns token on PIN set', async () => {
+  const { setupStaffPin } = await import('../../src/controllers/deviceController.ts');
+  const { pool } = await import('../../src/config/db.ts');
+  const validUserId = '11111111-1111-4111-8111-111111111111';
+  const otherUserId = '22222222-2222-4222-8222-222222222222';
+  const device = {
+    id: 'dev-1',
+    companyId: 'comp-1',
+    storeId: 'store-1',
+    deviceFingerprint: 'fp-1',
+    deviceName: 'POS 1',
+  };
+  const future = new Date(Date.now() + 300_000).toISOString();
+  const past = new Date(Date.now() - 1000).toISOString();
+
+  const state: any = {
+    user: { id: validUserId, company_id: 'comp-1', store_id: 'store-1', pin_hash: null },
+    boundCode: { id: 'pair-1', target_user_id: validUserId, expires_at: future },
+    activationCode: null,
+    deviceRegisteredBy: null,
+  };
+  const origConnect = pool.connect.bind(pool);
+  const queries = stubSetupStaffPinPool(pool, state);
+  const userUpdates = () => queries.filter((q) => q.sql.trim().startsWith('UPDATE users'));
+  const burnUpdates = () => queries.filter((q) => q.sql.includes('UPDATE device_pairing_codes') && q.sql.includes('pin_setup_at'));
+
+  const reset = (overrides: any = {}) => {
+    state.user = { id: validUserId, company_id: 'comp-1', store_id: 'store-1', pin_hash: null };
+    state.boundCode = { id: 'pair-1', target_user_id: validUserId, expires_at: future };
+    state.activationCode = null;
+    state.deviceRegisteredBy = null;
+    Object.assign(state, overrides);
+    queries.length = 0;
+  };
+
+  try {
+    reset({ user: { id: validUserId, company_id: 'comp-1', store_id: 'store-1', pin_hash: '$argon2id$existing' } });
+    const conflictRes = mockRes();
+    await setupStaffPin({ device, body: { pin: '123456' } } as any, conflictRes);
+    assert.equal(conflictRes.statusCode, 409);
+    assert.equal(conflictRes.body?.message, 'PIN kasir sudah diatur. Hubungi Manager untuk reset PIN.');
+    assert.equal(userUpdates().length, 0);
+
+    reset();
+    const mismatchRes = mockRes();
+    await setupStaffPin({ device, body: { user_id: otherUserId, pin: '123456' } } as any, mismatchRes);
+    assert.equal(mismatchRes.statusCode, 403);
+    assert.equal(mismatchRes.body?.code, 'ACTIVATION_USER_MISMATCH');
+    assert.equal(userUpdates().length, 0);
+
+    reset();
+    const boundOkRes = mockRes();
+    await setupStaffPin({ device, body: { pin: '123456' } } as any, boundOkRes);
+    assert.equal(boundOkRes.statusCode, 200);
+    assert.equal(userUpdates()[0]?.params[1], validUserId);
+    assert.equal(burnUpdates().length, 1);
+    assert.ok(!burnUpdates()[0].sql.includes('used_at = NOW()'), 'Device-bound token burn must only set pin_setup_at');
+
+    reset({ boundCode: { id: 'pair-1', target_user_id: validUserId, expires_at: past } });
+    const boundExpiredRes = mockRes();
+    await setupStaffPin({ device, body: { pin: '123456' } } as any, boundExpiredRes);
+    assert.equal(boundExpiredRes.statusCode, 400);
+    assert.equal(boundExpiredRes.body?.code, 'INVALID_ACTIVATION_TOKEN');
+    assert.equal(userUpdates().length, 0);
+
+    reset({
+      boundCode: null,
+      activationCode: {
+        id: 'pair-2',
+        target_user_id: validUserId,
+        company_id: 'comp-1',
+        store_id: 'store-1',
+        used_at: null,
+        used_by_device_id: null,
+        expires_at: future,
+        pin_setup_at: null,
+      },
+    });
+    const activationOkRes = mockRes();
+    await setupStaffPin({ device, body: { activation_token: 'activation-token-123456', pin: '123456' } } as any, activationOkRes);
+    assert.equal(activationOkRes.statusCode, 200);
+    assert.equal(userUpdates()[0]?.params[1], validUserId);
+    assert.equal(burnUpdates().length, 1);
+    assert.ok(burnUpdates()[0].sql.includes('used_at = NOW()'), 'Activation token burn must set used_at');
+    assert.ok(burnUpdates()[0].sql.includes('used_by_device_id = $1'), 'Activation token burn must bind device');
+    assert.equal(burnUpdates()[0].params[0], 'dev-1');
+
+    reset({
+      boundCode: null,
+      activationCode: {
+        id: 'pair-2',
+        target_user_id: validUserId,
+        company_id: 'comp-1',
+        store_id: 'store-1',
+        used_at: null,
+        used_by_device_id: null,
+        expires_at: past,
+        pin_setup_at: null,
+      },
+    });
+    const activationExpiredRes = mockRes();
+    await setupStaffPin({ device, body: { activation_token: 'activation-token-123456', pin: '123456' } } as any, activationExpiredRes);
+    assert.equal(activationExpiredRes.statusCode, 400);
+    assert.equal(activationExpiredRes.body?.code, 'INVALID_ACTIVATION_TOKEN');
+    assert.equal(userUpdates().length, 0);
+
+    reset({
+      boundCode: null,
+      activationCode: {
+        id: 'pair-2',
+        target_user_id: validUserId,
+        company_id: 'comp-1',
+        store_id: 'store-1',
+        used_at: new Date().toISOString(),
+        used_by_device_id: 'dev-other',
+        expires_at: future,
+        pin_setup_at: null,
+      },
+    });
+    const activationForeignRes = mockRes();
+    await setupStaffPin({ device, body: { activation_token: 'activation-token-123456', pin: '123456' } } as any, activationForeignRes);
+    assert.equal(activationForeignRes.statusCode, 400);
+    assert.equal(activationForeignRes.body?.code, 'INVALID_ACTIVATION_TOKEN');
+    assert.equal(userUpdates().length, 0);
+  } finally {
+    (pool as any).connect = origConnect;
+  }
+});
+
+test('Targeted pairing code: createPairingCode invalidates previous link for same target and rejects PIN-ready/other-store staff', async () => {
+  const { createPairingCode } = await import('../../src/controllers/deviceController.ts');
+  const { pool } = await import('../../src/config/db.ts');
+  const targetUserId = '22222222-2222-4222-8222-222222222222';
+  const storeId = '11111111-1111-4111-8111-111111111111';
+  const otherStoreId = '33333333-3333-4333-8333-333333333333';
+
+  let targetRow: any = { id: targetUserId, store_id: storeId, role: 'CASHIER', is_active: true, pin_hash: null };
+  const events: string[] = [];
+  let insertParams: any[] = [];
+
+  const origQuery = pool.query.bind(pool);
+  (pool as any).query = async (sql: string, params: any[] = []) => {
+    if (sql.includes('FROM users')) {
+      return { rows: targetRow ? [targetRow] : [] };
+    }
+    if (sql.includes('FROM stores')) {
+      return { rows: [{ id: params[0] || storeId }] };
+    }
+    if (sql.includes('UPDATE device_pairing_codes') && sql.includes('target_user_id')) {
+      events.push(`invalidate:${params[1]}`);
+      return { rows: [] };
+    }
+    if (sql.includes('INSERT INTO device_pairing_codes')) {
+      events.push('insert');
+      insertParams = params;
+      return {
+        rows: [
+          {
+            id: 'pair-1',
+            company_id: 'comp-1',
+            store_id: params[1],
+            target_user_id: params[4] ?? null,
+            expires_at: new Date(Date.now() + 300_000).toISOString(),
+            created_at: new Date().toISOString(),
+          },
+        ],
+      };
+    }
+    return { rows: [] };
+  };
+
+  const req = (body: any) =>
+    ({ user: { companyId: 'comp-1', userId: '11111111-1111-4111-8111-111111111111', role: 'OWNER', storeId }, body } as any);
+
+  try {
+    const okRes = mockRes();
+    await createPairingCode(req({ store_id: storeId, target_user_id: targetUserId }), okRes);
+    assert.equal(okRes.statusCode, 201);
+    assert.equal(okRes.body?.data?.target_user_id, targetUserId);
+    assert.equal(insertParams[4], targetUserId);
+    assert.deepEqual(events, [`invalidate:${targetUserId}`, 'insert']);
+
+    events.length = 0;
+    insertParams = [];
+    targetRow = { id: targetUserId, store_id: storeId, role: 'CASHIER', is_active: true, pin_hash: '$argon2id$existing' };
+    const pinReadyRes = mockRes();
+    await createPairingCode(req({ store_id: storeId, target_user_id: targetUserId }), pinReadyRes);
+    assert.equal(pinReadyRes.statusCode, 409);
+    assert.equal(insertParams.length, 0);
+
+    events.length = 0;
+    insertParams = [];
+    targetRow = { id: targetUserId, store_id: storeId, role: 'CASHIER', is_active: true, pin_hash: null };
+    const wrongStoreRes = mockRes();
+    await createPairingCode(req({ store_id: otherStoreId, target_user_id: targetUserId }), wrongStoreRes);
+    assert.equal(wrongStoreRes.statusCode, 400);
+    assert.equal(insertParams.length, 0);
+
+    const unknownRes = mockRes();
+    targetRow = null;
+    await createPairingCode(req({ store_id: storeId, target_user_id: targetUserId }), unknownRes);
+    assert.equal(unknownRes.statusCode, 404);
+  } finally {
     (pool as any).query = origQuery;
+  }
+});
+
+test('Targeted pairing: pairDevice returns needs_pin_setup for target staff without PIN', async () => {
+  const { pairDevice } = await import('../../src/controllers/deviceController.ts');
+  const { pool } = await import('../../src/config/db.ts');
+  const targetUserId = '22222222-2222-4222-8222-222222222222';
+  const storeId = '11111111-1111-4111-8111-111111111111';
+
+  const origConnect = pool.connect.bind(pool);
+  (pool as any).connect = async () => ({
+    query: async (sql: string, params: any[] = []) => {
+      if (sql.includes('UPDATE device_pairing_codes') && sql.includes('FOR UPDATE SKIP LOCKED')) {
+        return {
+          rows: [
+            {
+              id: 'pair-1',
+              company_id: 'comp-1',
+              store_id: storeId,
+              created_by: '11111111-1111-4111-8111-111111111111',
+              target_user_id: targetUserId,
+            },
+          ],
+        };
+      }
+      if (sql.includes('INSERT INTO devices')) {
+        return {
+          rows: [
+            {
+              id: 'dev-1',
+              company_id: 'comp-1',
+              store_id: storeId,
+              device_fingerprint: params[2],
+              device_name: params[3],
+              is_active: true,
+              last_sync_at: new Date().toISOString(),
+              created_at: new Date().toISOString(),
+              updated_at: new Date().toISOString(),
+            },
+          ],
+        };
+      }
+      if (sql.includes('FROM stores s')) {
+        return { rows: [{ id: storeId, name: 'Outlet Utama', company_id: 'comp-1', company_name: 'Chryspar Co' }] };
+      }
+      if (sql.includes('FROM users')) {
+        return { rows: [{ id: targetUserId, name: 'Rian', role: 'CASHIER', pin_hash: null }] };
+      }
+      return { rows: [] };
+    },
+    release: () => {},
+  });
+
+  try {
+    const pairRes = mockRes();
+    await pairDevice(
+      {
+        headers: { 'x-device-fingerprint': 'device-fp-123456' },
+        body: { code: 'targeted-token-1234567890' },
+      } as any,
+      pairRes
+    );
+    assert.equal(pairRes.statusCode, 200);
+    assert.equal(pairRes.body?.data?.needs_pin_setup, true);
+    assert.equal(pairRes.body?.data?.current_user?.id, targetUserId);
+    assert.equal(pairRes.body?.data?.current_user?.pin_set, false);
+  } finally {
+    (pool as any).connect = origConnect;
   }
 });
 

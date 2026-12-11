@@ -45,6 +45,7 @@ import {
   QrCode,
   Loader2,
   Camera,
+  Link2,
 } from 'lucide-react';
 import { PairingCodeModal, PairingStoreTarget } from '../components/PairingCodeModal';
 import { resolveMediaUrl } from '../lib/media';
@@ -103,6 +104,7 @@ export const StaffPage: React.FC = () => {
 
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [pairingStore, setPairingStore] = useState<PairingStoreTarget | null>(null);
+  const [activationStaff, setActivationStaff] = useState<StaffUser | null>(null);
 
   const staffQuery = useQuery({
     queryKey: ['staff', company?.id ?? null],
@@ -129,6 +131,16 @@ export const StaffPage: React.FC = () => {
   const staffList = staffQuery.data ?? [];
   const stores = storesQuery.data ?? [];
   const loading = staffQuery.isLoading;
+
+  const canActivatePin = (st: StaffUser) =>
+    st.role === 'CASHIER' && st.is_active && !st.pin_updated_at && stores.length > 0;
+
+  const activationStoreTarget: PairingStoreTarget | null = activationStaff
+    ? (() => {
+        const match = stores.find((s) => s.id === activationStaff.store_id) ?? stores[0];
+        return match ? { id: match.id, name: match.name } : null;
+      })()
+    : null;
 
   const invalidateStaff = () =>
     queryClient.invalidateQueries({ queryKey: ['staff', company?.id ?? null] });
@@ -496,6 +508,17 @@ export const StaffPage: React.FC = () => {
                   {unlockingId === st.id ? null : <Unlock className="w-4 h-4" />}
                 </LoadingButton>
               )}
+              {canActivatePin(st) && (
+                <button
+                  type="button"
+                  onClick={() => setActivationStaff(st)}
+                  title="Buat Link Aktivasi PIN"
+                  disabled={unlockingId !== null || deletingStaff}
+                  className="p-1.5 text-[#15803D] hover:bg-[#F0FDF4] rounded-xl transition-colors disabled:opacity-50"
+                >
+                  <Link2 className="w-4 h-4" />
+                </button>
+              )}
               <Button
                 type="button"
                 variant="ghost"
@@ -537,7 +560,7 @@ export const StaffPage: React.FC = () => {
         },
       },
     ],
-    [unlockingId, deletingStaff, currentUser]
+    [unlockingId, deletingStaff, currentUser, stores]
   );
 
   return (
@@ -677,6 +700,17 @@ export const StaffPage: React.FC = () => {
                   >
                     {unlockingId === st.id ? null : <Unlock className="w-4 h-4" />}
                   </LoadingButton>
+                )}
+                {canActivatePin(st) && (
+                  <button
+                    type="button"
+                    onClick={() => setActivationStaff(st)}
+                    title="Buat Link Aktivasi PIN"
+                    disabled={unlockingId !== null || deletingStaff}
+                    className="p-2 text-[#15803D] hover:bg-[#F0FDF4] border border-[#BBF7D0] rounded-lg"
+                  >
+                    <Link2 className="w-4 h-4" />
+                  </button>
                 )}
                 <button
                   type="button"
@@ -819,7 +853,7 @@ export const StaffPage: React.FC = () => {
                   className="mt-1.5 block w-full px-3 py-2 text-base font-mono tracking-widest text-center text-[#18181B] border border-[#FDE68A] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#B45309] bg-white tabular-nums"
                 />
                 <p className="mt-1.5 text-[11px] text-[#B45309]">
-                  Kosongkan jika kasir akan membuat PIN sendiri di aplikasi POS setelah pairing.
+                  Kosongkan jika kasir akan membuat PIN sendiri lewat Link Aktivasi khusus staf ini (ikon link pada daftar staf setelah staf dibuat).
                 </p>
               </div>
 
@@ -1000,7 +1034,16 @@ export const StaffPage: React.FC = () => {
         </div>
       )}
 
-      <PairingCodeModal store={pairingStore} onClose={() => setPairingStore(null)} />
+      <PairingCodeModal
+        store={activationStaff ? activationStoreTarget : pairingStore}
+        targetUser={activationStaff ? { id: activationStaff.id, name: activationStaff.name } : null}
+        onClose={() => {
+          const hadActivation = Boolean(activationStaff);
+          setPairingStore(null);
+          setActivationStaff(null);
+          if (hadActivation) void invalidateStaff();
+        }}
+      />
 
       <Dialog open={Boolean(deleteTarget)} onOpenChange={(open) => !open && setDeleteTarget(null)}>
         <DialogContent>

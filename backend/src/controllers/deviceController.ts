@@ -21,15 +21,47 @@ export async function createPairingCode(req: Request, res: Response): Promise<vo
   const companyId = req.user.companyId;
   const userId = UUID_REGEX.test(req.user.userId) ? req.user.userId : null;
   const rawStoreId = typeof req.body?.store_id === 'string' ? req.body.store_id.trim() : '';
+  const rawTargetUserId = typeof req.body?.target_user_id === 'string' ? req.body.target_user_id.trim() : '';
 
   if (rawStoreId && !UUID_REGEX.test(rawStoreId)) {
     res.status(400).json({ success: false, message: 'store_id harus berupa UUID yang valid' });
     return;
   }
 
-  const candidateStoreId = rawStoreId || req.user.storeId || null;
+  if (rawTargetUserId && !UUID_REGEX.test(rawTargetUserId)) {
+    res.status(400).json({ success: false, message: 'target_user_id harus berupa UUID yang valid' });
+    return;
+  }
+
+  const targetUserId = rawTargetUserId || null;
 
   try {
+    let targetUser: { id: string; store_id: string | null; role: string; is_active: boolean; pin_hash: string | null } | null = null;
+
+    if (targetUserId) {
+      const targetRes = await pool.query(
+        `SELECT id, store_id, role, is_active, pin_hash
+         FROM users
+         WHERE id = $1 AND company_id = $2
+         LIMIT 1`,
+        [targetUserId, companyId]
+      );
+
+      if (targetRes.rows.length === 0) {
+        res.status(404).json({ success: false, message: 'Staf target tidak ditemukan pada company ini' });
+        return;
+      }
+
+      targetUser = targetRes.rows[0];
+
+      if (!targetUser!.is_active) {
+        res.status(400).json({ success: false, message: 'Staf target tidak aktif' });
+        return;
+      }
+    }
+
+    const candidateStoreId = rawStoreId || targetUser?.store_id || req.user.storeId || null;
+
     const { storeId: targetStoreId, forbidden } = await resolveStoreForCompany(companyId, candidateStoreId);
 
     if (forbidden || !targetStoreId) {
@@ -42,11 +74,30 @@ export async function createPairingCode(req: Request, res: Response): Promise<vo
       return;
     }
 
-    if (userId) {
+    if (targetUser) {
+      if (targetUser.store_id && targetUser.store_id !== targetStoreId) {
+        res.status(400).json({ success: false, message: 'Staf target tidak bertugas di gerai ini' });
+        return;
+      }
+
+      if (typeof targetUser.pin_hash === 'string' ? targetUser.pin_hash.trim() !== '' : Boolean(targetUser.pin_hash)) {
+        res.status(409).json({ success: false, message: 'PIN staf sudah diatur. Link aktivasi hanya untuk staf yang PIN-nya belum diatur.' });
+        return;
+      }
+    }
+
+    if (targetUserId) {
       await pool.query(
         `UPDATE device_pairing_codes
          SET expires_at = NOW()
-         WHERE company_id = $1 AND created_by = $2 AND used_by_device_id IS NULL AND expires_at > NOW()`,
+         WHERE company_id = $1 AND target_user_id = $2 AND pin_setup_at IS NULL AND expires_at > NOW()`,
+        [companyId, targetUserId]
+      );
+    } else if (userId) {
+      await pool.query(
+        `UPDATE device_pairing_codes
+         SET expires_at = NOW()
+         WHERE company_id = $1 AND created_by = $2 AND used_by_device_id IS NULL AND expires_at > NOW() AND target_user_id IS NULL`,
         [companyId, userId]
       );
     }
@@ -54,10 +105,10 @@ export async function createPairingCode(req: Request, res: Response): Promise<vo
     const rawToken = crypto.randomBytes(24).toString('base64url');
     const tokenHash = hashDeviceToken(rawToken);
     const insertRes = await pool.query(
-      `INSERT INTO device_pairing_codes (company_id, store_id, code, created_by, expires_at)
-       VALUES ($1, $2, $3, $4, NOW() + INTERVAL '5 minutes')
-       RETURNING id, company_id, store_id, expires_at, created_at`,
-      [companyId, targetStoreId, tokenHash, userId]
+      `INSERT INTO device_pairing_codes (company_id, store_id, code, created_by, target_user_id, expires_at)
+       VALUES ($1, $2, $3, $4, $5, NOW() + INTERVAL '5 minutes')
+       RETURNING id, company_id, store_id, target_user_id, expires_at, created_at`,
+      [companyId, targetStoreId, tokenHash, userId, targetUserId]
     );
 
     const row = insertRes.rows[0];
@@ -69,6 +120,7 @@ export async function createPairingCode(req: Request, res: Response): Promise<vo
         id: row.id,
         code: rawToken,
         store_id: row.store_id,
+        target_user_id: row.target_user_id ?? targetUserId,
         expires_at: row.expires_at,
       },
     });
@@ -92,7 +144,7 @@ export async function getPairingCodeStatus(req: Request, res: Response): Promise
 
   try {
     const result = await pool.query(
-      `SELECT id, store_id, expires_at, used_at, used_by_device_id
+      `SELECT id, store_id, target_user_id, expires_at, used_at, used_by_device_id, pin_setup_at
        FROM device_pairing_codes
        WHERE id = $1 AND company_id = $2`,
       [id, req.user.companyId]
@@ -169,7 +221,7 @@ export async function pairDevice(req: Request, res: Response): Promise<void> {
          LIMIT 1
          FOR UPDATE SKIP LOCKED
        )
-       RETURNING id, company_id, store_id, created_by`,
+       RETURNING id, company_id, store_id, created_by, target_user_id`,
       claimParams
     );
 
@@ -218,6 +270,18 @@ export async function pairDevice(req: Request, res: Response): Promise<void> {
       [pairing.store_id, pairing.company_id]
     );
 
+    let enrolledUser: { id: string; name: string; role: 'OWNER' | 'MANAGER' | 'CASHIER'; pin_hash: string | null } | null = null;
+    if (pairing.target_user_id) {
+      const targetRes = await client.query(
+        `SELECT id, name, role, pin_hash
+         FROM users
+         WHERE id = $1 AND company_id = $2 AND is_active = true
+         LIMIT 1`,
+        [pairing.target_user_id, pairing.company_id]
+      );
+      enrolledUser = targetRes.rows[0] || null;
+    }
+
     await client.query('COMMIT');
 
     const info = storeRes.rows[0] || {
@@ -228,7 +292,7 @@ export async function pairDevice(req: Request, res: Response): Promise<void> {
       company_id: pairing.company_id,
       company_name: '',
     };
-    const responseData = buildPairResponseData(deviceToken, device, info, null);
+    const responseData = buildPairResponseData(deviceToken, device, info, enrolledUser);
     res.status(200).json({
       success: true,
       message: 'Perangkat POS berhasil dipasangkan ke toko.',
@@ -595,58 +659,195 @@ export async function setupStaffPin(req: Request, res: Response): Promise<void> 
     return;
   }
 
-  const userId = typeof req.body?.user_id === 'string' ? req.body.user_id.trim() : '';
+  const clientUserId = typeof req.body?.user_id === 'string' ? req.body.user_id.trim() : '';
+  const rawActivationToken = [req.body?.activation_token, req.body?.pairing_token, req.body?.token].find(
+    (value) => typeof value === 'string' && value.trim() !== ''
+  );
+  const activationToken = typeof rawActivationToken === 'string' ? rawActivationToken.trim() : '';
   const pin = req.body?.pin !== undefined && req.body?.pin !== null ? String(req.body.pin).trim() : '';
-
-  if (!UUID_REGEX.test(userId)) {
-    res.status(400).json({ success: false, message: 'user_id harus berupa UUID yang valid.' });
-    return;
-  }
 
   if (!/^\d{6}$/.test(pin)) {
     res.status(400).json({ success: false, message: 'PIN harus berupa 6 digit angka numerik.' });
     return;
   }
 
+  if (activationToken && (activationToken.length < 16 || activationToken.length > 128 || !/^[A-Za-z0-9_-]+$/.test(activationToken))) {
+    res.status(400).json({ success: false, code: 'INVALID_ACTIVATION_TOKEN', message: 'Token aktivasi tidak valid.' });
+    return;
+  }
+
+  const device = req.device;
+
   try {
-    const userRes = await pool.query(
-      `SELECT id, company_id, store_id, pin_hash
-       FROM users
-       WHERE id = $1 AND company_id = $2 AND (store_id = $3 OR store_id IS NULL)`,
-      [userId, req.device.companyId, req.device.storeId]
-    );
-
-    if (userRes.rows.length === 0) {
-      res.status(404).json({ success: false, message: 'Staf tidak ditemukan.' });
-      return;
-    }
-
-    const user = userRes.rows[0];
-    if (typeof user.pin_hash === 'string' ? user.pin_hash.trim() !== '' : Boolean(user.pin_hash)) {
-      res.status(409).json({
-        success: false,
-        message: 'PIN kasir sudah diatur. Hubungi Manager untuk reset PIN.',
-      });
-      return;
-    }
-
     const pinHash = await hashPinArgon2id(pin);
-    await pool.query(
-      `UPDATE users
-       SET pin_hash = $1,
-           failed_attempts = 0,
-           cooldown_count = 0,
-           is_banned = false,
-           locked_until = NULL,
-           updated_at = NOW()
-       WHERE id = $2 AND company_id = $3`,
-      [pinHash, userId, req.device.companyId]
-    );
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
 
-    res.status(200).json({
-      success: true,
-      message: 'PIN kasir berhasil diatur.',
-    });
+      let resolvedUserId: string | null = null;
+      let bindingCodeId: string | null = null;
+      let bindingViaActivationToken = false;
+
+      if (activationToken) {
+        const codeRes = await client.query(
+          `SELECT id, target_user_id, company_id, store_id, used_at, used_by_device_id, expires_at, pin_setup_at
+           FROM device_pairing_codes
+           WHERE code = $1 AND target_user_id IS NOT NULL
+           FOR UPDATE`,
+          [hashDeviceToken(activationToken)]
+        );
+
+        const code = codeRes.rows[0];
+        const expired = code ? new Date(code.expires_at).getTime() <= Date.now() : false;
+        const claimedByOtherDevice = code ? Boolean(code.used_at) && code.used_by_device_id !== device.id : false;
+
+        if (!code || code.company_id !== device.companyId || code.store_id !== device.storeId || expired || claimedByOtherDevice || code.pin_setup_at) {
+          await client.query('ROLLBACK');
+          res.status(400).json({
+            success: false,
+            code: 'INVALID_ACTIVATION_TOKEN',
+            message: 'Token aktivasi tidak valid, sudah digunakan, atau telah kedaluwarsa.',
+          });
+          return;
+        }
+
+        resolvedUserId = code.target_user_id;
+        bindingCodeId = code.id;
+        bindingViaActivationToken = true;
+      } else {
+        const boundRes = await client.query(
+          `SELECT id, target_user_id, expires_at
+           FROM device_pairing_codes
+           WHERE used_by_device_id = $1 AND company_id = $2 AND store_id = $3 AND target_user_id IS NOT NULL AND pin_setup_at IS NULL
+           ORDER BY used_at DESC
+           LIMIT 1
+           FOR UPDATE`,
+          [device.id, device.companyId, device.storeId]
+        );
+
+        const bound = boundRes.rows[0];
+
+        if (bound) {
+          if (new Date(bound.expires_at).getTime() <= Date.now()) {
+            await client.query('ROLLBACK');
+            res.status(400).json({
+              success: false,
+              code: 'INVALID_ACTIVATION_TOKEN',
+              message: 'Token aktivasi telah kedaluwarsa. Minta Owner/Manager membuat link aktivasi baru.',
+            });
+            return;
+          }
+
+          resolvedUserId = bound.target_user_id;
+          bindingCodeId = bound.id;
+        } else if (clientUserId && UUID_REGEX.test(clientUserId)) {
+          const devRes = await client.query(
+            `SELECT registered_by FROM devices WHERE id = $1 AND company_id = $2 LIMIT 1`,
+            [device.id, device.companyId]
+          );
+
+          if (devRes.rows[0]?.registered_by === clientUserId) {
+            resolvedUserId = clientUserId;
+          }
+        }
+      }
+
+      if (!resolvedUserId) {
+        await client.query('ROLLBACK');
+        res.status(403).json({
+          success: false,
+          code: 'ACTIVATION_REQUIRED',
+          message: 'Perangkat ini tidak memiliki token aktivasi staf tersebut. Minta Owner/Manager membuat Link Aktivasi khusus staf ini di CMS, lalu buka link itu di perangkat ini.',
+        });
+        return;
+      }
+
+      if (clientUserId && clientUserId !== resolvedUserId) {
+        await client.query('ROLLBACK');
+        res.status(403).json({
+          success: false,
+          code: 'ACTIVATION_USER_MISMATCH',
+          message: 'user_id tidak sesuai dengan token aktivasi.',
+        });
+        return;
+      }
+
+      const userRes = await client.query(
+        `SELECT id, company_id, store_id, pin_hash
+         FROM users
+         WHERE id = $1 AND company_id = $2 AND (store_id = $3 OR store_id IS NULL)
+         FOR UPDATE`,
+        [resolvedUserId, device.companyId, device.storeId]
+      );
+
+      if (userRes.rows.length === 0) {
+        await client.query('ROLLBACK');
+        res.status(404).json({ success: false, message: 'Staf tidak ditemukan.' });
+        return;
+      }
+
+      const user = userRes.rows[0];
+      if (typeof user.pin_hash === 'string' ? user.pin_hash.trim() !== '' : Boolean(user.pin_hash)) {
+        await client.query('ROLLBACK');
+        res.status(409).json({
+          success: false,
+          message: 'PIN kasir sudah diatur. Hubungi Manager untuk reset PIN.',
+        });
+        return;
+      }
+
+      const updateRes = await client.query(
+        `UPDATE users
+         SET pin_hash = $1,
+             pin_updated_at = NOW(),
+             failed_attempts = 0,
+             cooldown_count = 0,
+             is_banned = false,
+             locked_until = NULL,
+             updated_at = NOW()
+         WHERE id = $2 AND company_id = $3 AND pin_hash IS NULL`,
+        [pinHash, resolvedUserId, device.companyId]
+      );
+
+      if (typeof updateRes.rowCount === 'number' && updateRes.rowCount === 0) {
+        await client.query('ROLLBACK');
+        res.status(409).json({
+          success: false,
+          message: 'PIN kasir sudah diatur. Hubungi Manager untuk reset PIN.',
+        });
+        return;
+      }
+
+      if (bindingCodeId) {
+        if (bindingViaActivationToken) {
+          await client.query(
+            `UPDATE device_pairing_codes
+             SET used_at = NOW(), used_by_device_id = $1, pin_setup_at = NOW()
+             WHERE id = $2`,
+            [device.id, bindingCodeId]
+          );
+        } else {
+          await client.query(
+            `UPDATE device_pairing_codes
+             SET pin_setup_at = NOW()
+             WHERE id = $1`,
+            [bindingCodeId]
+          );
+        }
+      }
+
+      await client.query('COMMIT');
+
+      res.status(200).json({
+        success: true,
+        message: 'PIN kasir berhasil diatur.',
+      });
+    } catch (error: any) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
   } catch (error: any) {
     console.error('[DeviceController.setupStaffPin] Error:', error);
     res.status(500).json({ success: false, message: 'Gagal mengatur PIN kasir.' });

@@ -143,16 +143,22 @@ CREATE TABLE IF NOT EXISTS device_pairing_codes (
     store_id UUID NOT NULL REFERENCES stores(id) ON DELETE CASCADE,
     code VARCHAR(128) NOT NULL,
     created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    target_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
     expires_at TIMESTAMPTZ NOT NULL,
     used_at TIMESTAMPTZ,
     used_by_device_id UUID REFERENCES devices(id) ON DELETE SET NULL,
+    pin_setup_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 ALTER TABLE device_pairing_codes ALTER COLUMN code TYPE VARCHAR(128);
+ALTER TABLE device_pairing_codes ADD COLUMN IF NOT EXISTS target_user_id UUID REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE device_pairing_codes ADD COLUMN IF NOT EXISTS pin_setup_at TIMESTAMPTZ;
 
 CREATE INDEX IF NOT EXISTS idx_device_pairing_codes_code ON device_pairing_codes(code);
 CREATE INDEX IF NOT EXISTS idx_device_pairing_codes_company_id ON device_pairing_codes(company_id);
+CREATE INDEX IF NOT EXISTS idx_device_pairing_codes_target_user_id ON device_pairing_codes(target_user_id) WHERE target_user_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_device_pairing_codes_used_by_device_id ON device_pairing_codes(used_by_device_id) WHERE used_by_device_id IS NOT NULL;
 
 -- Categories
 CREATE TABLE IF NOT EXISTS categories (
