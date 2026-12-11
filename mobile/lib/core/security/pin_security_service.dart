@@ -174,35 +174,46 @@ class PinSecurityService {
     await resetFailedAttempts();
   }
 
-  Future<void> saveCashiers(List<Map<String, dynamic>> cashiers) async {
+  Future<void> saveCashiers(
+    List<Map<String, dynamic>> cashiers, {
+    bool seedFromServer = false,
+  }) async {
     final encoded = jsonEncode(cashiers);
     await _write(_keyCashiers, encoded);
+    if (!seedFromServer) return;
     for (final c in cashiers) {
       final id = c['id'] as String?;
       if (id == null || id.isEmpty) continue;
       final failed = c['failed_attempts'];
       if (failed is num) {
-        await _write(_scopedKey(_keyFailedAttempts, id), failed.toInt().toString());
+        final localFailed = await getFailedAttempts(cashierId: id);
+        final mergedFailed = failed.toInt() > localFailed ? failed.toInt() : localFailed;
+        if (mergedFailed > 0) {
+          await _write(_scopedKey(_keyFailedAttempts, id), mergedFailed.toString());
+        }
       }
       final cooldowns = c['cooldown_count'];
       if (cooldowns is num) {
-        await _write(_scopedKey(_keyCooldownCount, id), cooldowns.toInt().toString());
+        final localCooldowns = await getCooldownCount(cashierId: id);
+        final mergedCooldowns =
+            cooldowns.toInt() > localCooldowns ? cooldowns.toInt() : localCooldowns;
+        if (mergedCooldowns > 0) {
+          await _write(_scopedKey(_keyCooldownCount, id), mergedCooldowns.toString());
+        }
       }
       if (c.containsKey('locked_until')) {
         final lockedUntil = c['locked_until'];
         if (lockedUntil is String && lockedUntil.isNotEmpty) {
-          await _write(_scopedKey(_keyLockoutUntil, id), lockedUntil);
-        } else {
-          await _delete(_scopedKey(_keyLockoutUntil, id));
+          final serverLock = DateTime.tryParse(lockedUntil);
+          final localLock = await getLockoutUntil(cashierId: id);
+          if (serverLock != null && (localLock == null || serverLock.isAfter(localLock))) {
+            await _write(_scopedKey(_keyLockoutUntil, id), lockedUntil);
+          }
         }
       }
       final banned = c['is_banned'];
-      if (banned is bool) {
-        if (banned) {
-          await _write(_scopedKey(_keyIsBanned, id), 'true');
-        } else {
-          await _delete(_scopedKey(_keyIsBanned, id));
-        }
+      if (banned == true) {
+        await _write(_scopedKey(_keyIsBanned, id), 'true');
       }
     }
   }
@@ -254,6 +265,12 @@ class PinSecurityService {
       await _delete(_scopedKey(_keyLockoutUntil, cashierId));
       return false;
     }
+  }
+
+  Future<DateTime?> getLockoutUntil({String? cashierId}) async {
+    final lockoutStr = await _read(_scopedKey(_keyLockoutUntil, cashierId));
+    if (lockoutStr == null) return null;
+    return DateTime.tryParse(lockoutStr);
   }
 
   Future<Duration> getRemainingLockout({String? cashierId}) async {

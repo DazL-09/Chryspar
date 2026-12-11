@@ -318,22 +318,25 @@ class ProductThumb extends StatelessWidget {
     this.size = 64,
     this.lowStock = false,
     this.imageUrl,
+    this.name = '',
   });
 
   final double size;
   final bool lowStock;
   final String? imageUrl;
+  final String name;
 
   @override
   Widget build(BuildContext context) {
     final trimmed = (imageUrl ?? '').trim();
+    final tint = _skuTint(name);
     final iconSize = size.isFinite ? size * 0.32 : 28.0;
     final imgWidth = size.isFinite ? size : double.infinity;
     final imgHeight = size.isFinite ? size : double.infinity;
     Widget child = Icon(
       Icons.local_cafe_outlined,
       size: iconSize,
-      color: AppTheme.inkSubtle,
+      color: tint.$2.withValues(alpha: 0.75),
     );
 
     if (trimmed.isNotEmpty) {
@@ -346,7 +349,7 @@ class ProductThumb extends StatelessWidget {
           errorBuilder: (_, _, _) => Icon(
             Icons.local_cafe_outlined,
             size: iconSize,
-            color: AppTheme.inkSubtle,
+            color: tint.$2.withValues(alpha: 0.75),
           ),
         );
       } else {
@@ -360,7 +363,7 @@ class ProductThumb extends StatelessWidget {
             errorBuilder: (_, _, _) => Icon(
               Icons.local_cafe_outlined,
               size: iconSize,
-              color: AppTheme.inkSubtle,
+              color: tint.$2.withValues(alpha: 0.75),
             ),
           );
         }
@@ -372,7 +375,10 @@ class ProductThumb extends StatelessWidget {
       height: size.isFinite ? size : null,
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: AppTheme.fill,
+        color: tint.$1,
+        borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+      ),
+      foregroundDecoration: BoxDecoration(
         borderRadius: BorderRadius.circular(AppTheme.radiusSm),
         border: Border.all(
           color: lowStock
@@ -383,6 +389,23 @@ class ProductThumb extends StatelessWidget {
       child: child,
     );
   }
+}
+
+(Color, Color) _skuTint(String name) {
+  if (name.trim().isEmpty) return (AppTheme.fill, AppTheme.inkSubtle);
+  const palette = [
+    (Color(0xFFDCFCE7), AppTheme.success),
+    (Color(0xFFFEF3C7), AppTheme.warn),
+    (Color(0xFFE0F2FE), Color(0xFF0369A1)),
+    (Color(0xFFFFE4E6), Color(0xFF9F1239)),
+    (Color(0xFFEDE9FE), Color(0xFF5B21B6)),
+    (Color(0xFFCCFBF1), Color(0xFF115E59)),
+  ];
+  var hash = 0;
+  for (final unit in name.codeUnits) {
+    hash = (hash * 31 + unit) & 0x7FFFFFFF;
+  }
+  return palette[hash % palette.length];
 }
 
 String _productInitials(String name) {
@@ -414,15 +437,20 @@ class ProductVisual extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final trimmed = (imageUrl ?? '').trim();
+    final tint = _skuTint(name);
     if (trimmed.isNotEmpty) {
-      return ProductThumb(size: size, lowStock: lowStock, imageUrl: trimmed);
+      return ProductThumb(
+          size: size, lowStock: lowStock, imageUrl: trimmed, name: name);
     }
     return Container(
       width: size.isFinite ? size : null,
       height: size.isFinite ? size : null,
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: AppTheme.fill,
+        color: tint.$1,
+        borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+      ),
+      foregroundDecoration: BoxDecoration(
         borderRadius: BorderRadius.circular(AppTheme.radiusSm),
         border: Border.all(
           color: lowStock
@@ -434,7 +462,7 @@ class ProductVisual extends StatelessWidget {
       child: Text(
         _productInitials(name),
         style: AppTheme.pageTitle.copyWith(
-          color: AppTheme.inkMuted,
+          color: tint.$2,
           fontSize: 22,
           fontWeight: FontWeight.w700,
         ),

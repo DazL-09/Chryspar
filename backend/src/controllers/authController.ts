@@ -480,7 +480,7 @@ export async function getStoreSyncProfile(req: Request, res: Response): Promise<
 
   try {
     const storeRes = await pool.query(
-      `SELECT s.id, s.name, s.address, s.phone, s.company_id, c.name AS company_name
+      `SELECT s.id, s.name, s.address, s.phone, s.tax_rate_bps, s.tax_mode, s.company_id, c.name AS company_name
        FROM stores s
        JOIN companies c ON c.id = s.company_id
        WHERE s.id = $1 AND s.company_id = $2`,
@@ -509,6 +509,8 @@ export async function getStoreSyncProfile(req: Request, res: Response): Promise<
           name: store.name,
           address: store.address,
           phone: store.phone,
+          tax_rate_bps: Number(store.tax_rate_bps ?? 0),
+          tax_mode: store.tax_mode === 'INCLUSIVE' ? 'INCLUSIVE' : 'EXCLUSIVE',
         },
         company: {
           id: store.company_id,

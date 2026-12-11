@@ -1,11 +1,11 @@
 import { Request, Response } from 'express';
 import { pool } from '../config/db';
 import { voidOrder as voidOrderInService } from '../services/orderService';
+import { assertStoreScope } from '../services/storeService';
 import { HttpError } from '../utils/httpError';
 
 export async function getOrders(req: Request, res: Response): Promise<void> {
   const companyId = req.user!.companyId;
-  const storeId = req.query.store_id as string || req.user!.storeId;
   const shiftId = req.query.shift_id as string;
   const status = req.query.status as string;
   const needsReview = req.query.needs_review as string;
@@ -17,6 +17,7 @@ export async function getOrders(req: Request, res: Response): Promise<void> {
   const offset = (page - 1) * pageSize;
 
   try {
+    const storeId = assertStoreScope(req, req.query.store_id as string | undefined);
     const filterConditions: string[] = ['o.company_id = $1'];
     const params: any[] = [companyId];
     let paramIndex = 2;
@@ -68,7 +69,12 @@ export async function getOrders(req: Request, res: Response): Promise<void> {
       WITH filtered_orders AS (
         SELECT o.id, o.company_id, o.store_id, o.cashier_id, o.shift_id, o.device_id,
                o.void_by,
-               o.invoice_number, o.total_amount::text AS total_amount,
+               o.invoice_number,
+               COALESCE(o.subtotal, o.total_amount)::text AS subtotal,
+               COALESCE(o.tax_rate_bps, 0) AS tax_rate_bps,
+               COALESCE(o.tax_mode, 'EXCLUSIVE') AS tax_mode,
+               COALESCE(o.tax_amount, 0)::text AS tax_amount,
+               o.total_amount::text AS total_amount,
                o.total_cogs::text AS total_cogs,
                o.payment_method, o.payment_amount::text AS payment_amount,
                o.change_amount::text AS change_amount,
@@ -80,7 +86,8 @@ export async function getOrders(req: Request, res: Response): Promise<void> {
         LIMIT $${paramIndex} OFFSET $${paramIndex + 1}
       )
       SELECT fo.id, fo.company_id, fo.store_id, fo.cashier_id, fo.shift_id, fo.device_id,
-             fo.invoice_number, fo.total_amount, fo.total_cogs,
+             fo.invoice_number, fo.subtotal, fo.tax_rate_bps, fo.tax_mode, fo.tax_amount,
+             fo.total_amount, fo.total_cogs,
              fo.payment_method, fo.payment_amount, fo.change_amount,
              fo.qris_proof_url,
              fo.status, fo.needs_review, fo.void_reason, fo.void_at, fo.created_at,
@@ -145,6 +152,9 @@ export async function getOrders(req: Request, res: Response): Promise<void> {
       success: true,
       data: result.rows.map((r) => ({
         ...r,
+        subtotal: parseInt(r.subtotal, 10),
+        tax_rate_bps: Number(r.tax_rate_bps || 0),
+        tax_amount: parseInt(r.tax_amount, 10),
         total_amount: parseInt(r.total_amount, 10),
         total_cogs: parseInt(r.total_cogs, 10),
         payment_amount: parseInt(r.payment_amount, 10),
@@ -165,6 +175,10 @@ export async function getOrders(req: Request, res: Response): Promise<void> {
       },
     });
   } catch (error: any) {
+    if (error instanceof HttpError) {
+      res.status(error.statusCode).json({ success: false, message: error.message });
+      return;
+    }
     console.error('[OrderController.getOrders] Error:', error);
     res.status(500).json({ success: false, message: 'Gagal mengambil data pesanan' });
   }
@@ -177,7 +191,12 @@ export async function getOrderById(req: Request, res: Response): Promise<void> {
   try {
     const orderRes = await pool.query(
       `SELECT o.id, o.company_id, o.store_id, o.cashier_id, o.shift_id, o.device_id,
-              o.invoice_number, o.total_amount::text AS total_amount,
+              o.invoice_number,
+              COALESCE(o.subtotal, o.total_amount)::text AS subtotal,
+              COALESCE(o.tax_rate_bps, 0) AS tax_rate_bps,
+              COALESCE(o.tax_mode, 'EXCLUSIVE') AS tax_mode,
+              COALESCE(o.tax_amount, 0)::text AS tax_amount,
+              o.total_amount::text AS total_amount,
               o.total_cogs::text AS total_cogs,
               o.payment_method, o.payment_amount::text AS payment_amount,
               o.change_amount::text AS change_amount,
@@ -200,6 +219,7 @@ export async function getOrderById(req: Request, res: Response): Promise<void> {
     }
 
     const order = orderRes.rows[0];
+    assertStoreScope(req, order.store_id);
 
     const itemsRes = await pool.query(
       `SELECT oi.id, oi.product_id, oi.quantity,
@@ -218,6 +238,9 @@ export async function getOrderById(req: Request, res: Response): Promise<void> {
       success: true,
       data: {
         ...order,
+        subtotal: parseInt(order.subtotal, 10),
+        tax_rate_bps: Number(order.tax_rate_bps || 0),
+        tax_amount: parseInt(order.tax_amount, 10),
         total_amount: parseInt(order.total_amount, 10),
         total_cogs: parseInt(order.total_cogs, 10),
         payment_amount: parseInt(order.payment_amount, 10),
@@ -231,6 +254,10 @@ export async function getOrderById(req: Request, res: Response): Promise<void> {
       },
     });
   } catch (error: any) {
+    if (error instanceof HttpError) {
+      res.status(error.statusCode).json({ success: false, message: error.message });
+      return;
+    }
     console.error('[OrderController.getOrderById] Error:', error);
     res.status(500).json({ success: false, message: 'Gagal mengambil detail pesanan' });
   }

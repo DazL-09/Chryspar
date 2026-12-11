@@ -5,14 +5,44 @@ import '../../core/l10n/l10n_ext.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/responsive.dart';
+import '../../data/local/database.dart';
+import '../../services/receipt_service.dart';
 import '../providers/app_providers.dart';
 import '../viewmodels/history_viewmodel.dart';
 import '../widgets/app_ui.dart';
+import 'receipt_view.dart';
 
 class HistoryView extends ConsumerWidget {
   const HistoryView({super.key});
 
   static const List<String> _filters = ['All', 'Synced', 'Queued'];
+
+  Future<void> _openReceipt(BuildContext context, WidgetRef ref, LocalOrder order) async {
+    final db = ref.read(databaseProvider);
+    final items = await (db.select(db.localOrderItems)..where((tbl) => tbl.orderId.equals(order.id))).get();
+    final shift = await (db.select(db.localShifts)..where((tbl) => tbl.id.equals(order.shiftId))).getSingleOrNull();
+    if (!context.mounted) return;
+    final receipt = ReceiptData(
+      storeName: ref.read(terminalIdentityProvider).outletLabel,
+      cashierName: shift?.cashierName ?? ref.read(cashierProvider).name ?? 'Kasir',
+      customerName: order.customerName,
+      invoiceNumber: order.invoiceNumber,
+      createdAt: order.createdAt,
+      paymentMethod: order.paymentMethod,
+      totalAmount: order.totalAmount.toInt(),
+      paymentAmount: order.paymentAmount.toInt(),
+      changeAmount: order.changeAmount?.toInt() ?? 0,
+      items: items
+          .map((item) => ReceiptLineItem(
+                name: item.productName,
+                quantity: item.quantity,
+                unitPrice: item.unitPrice.toInt(),
+                subtotal: item.subtotal.toInt(),
+              ))
+          .toList(),
+    );
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => ReceiptView(receipt: receipt)));
+  }
 
   Future<void> _refreshData(BuildContext context, WidgetRef ref) async {
     try {
@@ -122,37 +152,40 @@ class HistoryView extends ConsumerWidget {
                         );
                         Widget buildOrderCard(int index) {
                           final order = orders[index];
-                          return Container(
-                            padding: const EdgeInsets.all(14),
-                            decoration: AppTheme.card(),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                          return GestureDetector(
+                            onTap: () => _openReceipt(context, ref, order),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                              decoration: AppTheme.card(),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(order.invoiceNumber, style: AppTheme.row),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          '${DateFormat('HH:mm').format(order.createdAt)} · ${order.paymentMethod}',
+                                          style: AppTheme.meta,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Column(
+                                    crossAxisAlignment: CrossAxisAlignment.end,
                                     children: [
-                                      Text(order.invoiceNumber, style: AppTheme.row),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        '${DateFormat('HH:mm').format(order.createdAt)} · ${order.paymentMethod}',
-                                        style: AppTheme.meta,
+                                      Text(CurrencyFormatter.formatBigInt(order.totalAmount), style: AppTheme.row),
+                                      const SizedBox(height: 6),
+                                      SyncStatusDot(
+                                        isSynced: order.isSynced,
+                                        tooltip: order.isSynced ? l10n.historySynced : l10n.historyQueued,
                                       ),
                                     ],
                                   ),
-                                ),
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.end,
-                                  children: [
-                                    Text(CurrencyFormatter.formatBigInt(order.totalAmount), style: AppTheme.row),
-                                    const SizedBox(height: 6),
-                                    SyncStatusDot(
-                                      isSynced: order.isSynced,
-                                      tooltip: order.isSynced ? l10n.historySynced : l10n.historyQueued,
-                                    ),
-                                  ],
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                           );
                         }

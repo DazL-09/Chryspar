@@ -383,44 +383,37 @@ class _ProductCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final inCart = cartQty > 0;
     return Container(
-      padding: const EdgeInsets.all(10),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
         color: AppTheme.surface,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      foregroundDecoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: inCart ? AppTheme.ink : AppTheme.border,
           width: inCart ? 1.5 : 1,
         ),
       ),
-      clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Expanded(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: Stack(
-                children: [
-                  Positioned.fill(
-                    child: ProductVisual(
-                      name: product.name,
-                      imageUrl: product.imageUrl,
-                      lowStock: lowStock,
-                    ),
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: ProductVisual(
+                    name: product.name,
+                    imageUrl: product.imageUrl,
+                    lowStock: lowStock,
                   ),
-                  Positioned(
-                    top: 8,
-                    right: 8,
-                    child: StockPillBadge(
-                      stock: product.currentStock,
-                      lowStock: lowStock,
-                    ),
+                ),
+                Positioned(
+                  top: 8,
+                  right: 8,
+                  child: StockPillBadge(
+                    stock: product.currentStock,
+                    lowStock: lowStock,
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 10),
@@ -482,10 +475,10 @@ class _ProductListTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final inCart = cartQty > 0;
     return Container(
-      padding: const EdgeInsets.all(10),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
         color: AppTheme.surface,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: inCart ? AppTheme.ink : AppTheme.border,
           width: inCart ? 1.5 : 1,
@@ -493,16 +486,13 @@ class _ProductListTile extends StatelessWidget {
       ),
       child: Row(
         children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(10),
-            child: SizedBox(
-              width: 56,
-              height: 56,
-              child: ProductVisual(
-                name: product.name,
-                imageUrl: product.imageUrl,
-                lowStock: lowStock,
-              ),
+          SizedBox(
+            width: 56,
+            height: 56,
+            child: ProductVisual(
+              name: product.name,
+              imageUrl: product.imageUrl,
+              lowStock: lowStock,
             ),
           ),
           const SizedBox(width: 12),

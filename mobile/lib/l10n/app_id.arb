@@ -219,5 +219,12 @@
   "a11yClearPin": "Bersihkan PIN",
   "a11yBackspacePin": "Hapus satu digit",
   "a11yAddProduct": "Tambah produk lokal",
-  "a11yRemovePhoto": "Hapus foto produk"
+  "a11yRemovePhoto": "Hapus foto produk",
+  "cashierSelectTitle": "Pilih Kasir",
+  "cashierEmptyPin": "Tidak ada kasir dengan PIN yang dapat dipilih di terminal ini.",
+  "cashierPinLabel": "Masukkan PIN kasir",
+  "cashierPinWrongError": "PIN salah untuk kasir terpilih. Coba lagi.",
+  "cashierVerifyPin": "Verifikasi PIN",
+  "cashierVerifying": "Memeriksa...",
+  "shiftCloseUnauthorized": "Hanya kasir pemilik shift atau Manager/Owner yang dapat menutup shift ini."
 }

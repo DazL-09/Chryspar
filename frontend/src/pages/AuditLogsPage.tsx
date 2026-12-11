@@ -26,11 +26,7 @@ import {
   RefreshCw,
   Clock,
   User,
-  Tag,
   AlertCircle,
-  ChevronDown,
-  ChevronUp,
-  SlidersHorizontal,
 } from 'lucide-react';
 
 interface AuditLog {

@@ -161,9 +161,6 @@ class MoreView extends ConsumerWidget {
     final profile = ref.read(userProfileStreamProvider(profileUserId)).value;
     if (!context.mounted) return;
 
-    final displayName = (profile?.name ?? '').isNotEmpty
-        ? profile!.name
-        : (cashier.name ?? 'Kasir');
     final roleLabel = switch ((cashier.role ?? '').toUpperCase()) {
       'OWNER' => 'Pemilik',
       'MANAGER' => 'Manajer',
@@ -186,7 +183,6 @@ class MoreView extends ConsumerWidget {
               iconBgColor: AppTheme.fill,
             ),
             const SizedBox(height: 12),
-            _detailRow(l10n.moreInfoUser, displayName),
             _detailRow(l10n.moreInfoRole, roleLabel),
             if (email.isNotEmpty) _detailRow(l10n.moreInfoEmail, email),
             _detailRow(l10n.moreInfoStore, identity.outletLabel),
@@ -232,13 +228,13 @@ class MoreView extends ConsumerWidget {
     }
 
     if (!identity.isSolo) {
-      final pending = await db.getPendingOutbox();
+      final pending = await db.getUnsyncedOutbox();
       if (pending.isNotEmpty) {
         if (!context.mounted) return;
         final syncFirst = await showUnsyncedSyncDialog(context, pending.length);
         if (!syncFirst || !context.mounted) return;
         await ref.read(syncWorkerProvider).flushOutbox();
-        final stillPending = await db.getPendingOutbox();
+        final stillPending = await db.getUnsyncedOutbox();
         if (stillPending.isNotEmpty) {
           if (!context.mounted) return;
           ScaffoldMessenger.of(context).showSnackBar(
@@ -251,7 +247,9 @@ class MoreView extends ConsumerWidget {
 
     await ref.read(pinSecurityProvider).clearTerminalData();
     await db.clearLocalSessionData();
+    ref.read(cartProvider.notifier).clear();
     ref.read(cashierProvider.notifier).logout();
+    await ref.read(activeShiftProvider.notifier).refreshActiveShift();
     await ref.read(terminalIdentityProvider.notifier).refresh();
     if (!context.mounted) return;
     Navigator.of(
@@ -263,15 +261,8 @@ class MoreView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final locale = ref.watch(localeProvider);
-    final cashier = ref.watch(cashierProvider);
     final identity = ref.watch(terminalIdentityProvider);
     final db = ref.watch(databaseProvider);
-    final profileUserId = cashier.id ?? (identity.isSolo ? 'solo' : '');
-    final profile = ref.watch(userProfileStreamProvider(profileUserId)).value;
-    final displayName = (profile?.name ?? '').isNotEmpty
-        ? profile!.name
-        : (cashier.name ?? 'Kasir');
-    final avatarUrl = profile?.avatarUrl;
     final queued = ref.watch(pendingOutboxProvider).value?.length ?? 0;
     final activeShift = ref.watch(activeShiftProvider);
     final shiftOpen = activeShift != null;
@@ -301,13 +292,17 @@ class MoreView extends ConsumerWidget {
                       Column(
                         children: [
                           Text(
-                            displayName,
+                            identity.outletLabel,
                             textAlign: TextAlign.center,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: AppTheme.pageTitle,
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            '${identity.isSolo ? l10n.pinSoloLocalBadge : identity.companyLabel} · ${identity.outletLabel}',
+                            identity.isSolo
+                                ? l10n.pinSoloLocalBadge
+                                : identity.companyLabel,
                             textAlign: TextAlign.center,
                             style: AppTheme.meta,
                           ),
@@ -453,16 +448,16 @@ class MoreView extends ConsumerWidget {
               child: Container(
                 width: 160,
                 height: 160,
+                alignment: Alignment.center,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: AppTheme.ink,
                   border: Border.all(color: AppTheme.canvas, width: 3),
                 ),
-                child: ClipOval(
-                  child: ProfileAvatarImage(
-                    avatarUrl: avatarUrl,
-                    serverUrlFuture: ref.watch(serverUrlFutureProvider.future),
-                  ),
+                child: const Icon(
+                  Icons.store_outlined,
+                  size: 72,
+                  color: Colors.white,
                 ),
               ),
             ),

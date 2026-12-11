@@ -527,4 +527,28 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get a11yRemovePhoto => 'Hapus foto produk';
+
+  @override
+  String get cashierSelectTitle => 'Pilih Kasir';
+
+  @override
+  String get cashierEmptyPin =>
+      'Tidak ada kasir dengan PIN yang dapat dipilih di terminal ini.';
+
+  @override
+  String get cashierPinLabel => 'Masukkan PIN kasir';
+
+  @override
+  String get cashierPinWrongError =>
+      'PIN salah untuk kasir terpilih. Coba lagi.';
+
+  @override
+  String get cashierVerifyPin => 'Verifikasi PIN';
+
+  @override
+  String get cashierVerifying => 'Memeriksa...';
+
+  @override
+  String get shiftCloseUnauthorized =>
+      'Hanya kasir pemilik shift atau Manager/Owner yang dapat menutup shift ini.';
 }

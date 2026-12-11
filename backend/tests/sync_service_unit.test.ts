@@ -110,8 +110,8 @@ function createMockClient(options: {
           id: params?.[0],
           cashierId: params?.[3],
           deviceId: params?.[5],
-          paymentMethod: params?.[8] ?? null,
-          createdAt: params?.[13] ?? null,
+          paymentMethod: params?.[12] ?? null,
+          createdAt: params?.[17] ?? null,
         });
         return { rows: [{ id: params?.[0] }] };
       }
@@ -564,6 +564,31 @@ export async function runSyncServiceUnitTests(): Promise<void> {
     assert.strictEqual(firstUpdate?.params?.[1], false);
     assert.strictEqual(secondUpdate?.params?.[1], true);
     console.log('[T-SYNC-U7] batch running stock flags only the overselling order: PASSED');
+
+    const exclusiveTax = validateOrderPricing(
+      [{ product_id: paidProductId, quantity: 1, unit_price: 15000 }],
+      catalogPrices,
+      16650,
+      20000,
+      { taxRateBps: 1100, taxMode: 'EXCLUSIVE' }
+    );
+    assert.strictEqual(exclusiveTax.subtotal, 15000);
+    assert.strictEqual(exclusiveTax.taxAmount, 1650);
+    assert.strictEqual(exclusiveTax.totalAmount, 16650);
+    assert.strictEqual(exclusiveTax.changeAmount, 3350);
+
+    const inclusiveTax = validateOrderPricing(
+      [{ product_id: paidProductId, quantity: 1, unit_price: 15000 }],
+      catalogPrices,
+      15000,
+      15000,
+      { taxRateBps: 1100, taxMode: 'INCLUSIVE' }
+    );
+    assert.strictEqual(inclusiveTax.totalAmount, 15000);
+    assert.strictEqual(inclusiveTax.subtotal + inclusiveTax.taxAmount, 15000);
+    assert.strictEqual(inclusiveTax.subtotal, 13514);
+    assert.strictEqual(inclusiveTax.taxAmount, 1486);
+    console.log('[T-SYNC-U8] Exclusive & Inclusive 11% PPN pricing calculation: PASSED');
   } finally {
     (pool as any).connect = originalConnect;
   }

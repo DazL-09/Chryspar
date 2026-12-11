@@ -44,6 +44,7 @@ import {
 
 interface ReportData {
   gross_sales: number;
+  total_tax?: number;
   total_cogs: number;
   gross_profit: number;
   profit_margin_pct: number;
@@ -357,6 +358,11 @@ export const ReportsPage: React.FC = () => {
                 <p className="text-xs text-[#71717A] mt-1 tabular-nums">
                   Dari {data?.total_orders || 0} transaksi berhasil
                 </p>
+                {(data?.total_tax ?? 0) > 0 && (
+                  <p className="text-xs font-medium text-[#1D4ED8] mt-1 tabular-nums">
+                    PPN Terkumpul: {formatRupiah(data?.total_tax || 0)}
+                  </p>
+                )}
               </>
             )}
           </div>

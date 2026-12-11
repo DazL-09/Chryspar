@@ -79,13 +79,17 @@ async function resolveStoreContext(
   if (userStoreId) {
     return userStoreId;
   }
-  if (clientStoreId) {
+  const trimmed = typeof clientStoreId === 'string' ? clientStoreId.trim() : '';
+  if (trimmed) {
+    if (!UUID_REGEX.test(trimmed)) {
+      throw new Error('store_id harus berupa UUID yang valid');
+    }
     const storeRes = await client.query(
       'SELECT id FROM stores WHERE id = $1 AND company_id = $2',
-      [clientStoreId, companyId]
+      [trimmed, companyId]
     );
     if (storeRes.rows.length > 0) {
-      return clientStoreId;
+      return trimmed;
     }
   }
   return defaultStoreId;
@@ -261,18 +265,55 @@ async function processShiftRecord(
   return { status: resultStatus, id: s.id, needsReconciliation };
 }
 
+export type TaxMode = 'EXCLUSIVE' | 'INCLUSIVE';
+
+export interface StoreTaxConfig {
+  taxRateBps: number;
+  taxMode: TaxMode;
+}
+
+export function calculateOrderTax(
+  itemsTotal: number,
+  taxRateBps: number,
+  taxMode: TaxMode
+): { subtotal: number; taxAmount: number; totalAmount: number } {
+  const rate = Math.max(0, Math.min(10000, Math.round(Number(taxRateBps) || 0)));
+  if (rate <= 0 || itemsTotal <= 0) {
+    return { subtotal: itemsTotal, taxAmount: 0, totalAmount: itemsTotal };
+  }
+  if (taxMode === 'INCLUSIVE') {
+    const subtotal = Math.round((itemsTotal * 10000) / (10000 + rate));
+    return {
+      subtotal,
+      taxAmount: itemsTotal - subtotal,
+      totalAmount: itemsTotal,
+    };
+  }
+  const taxAmount = Math.round((itemsTotal * rate) / 10000);
+  return {
+    subtotal: itemsTotal,
+    taxAmount,
+    totalAmount: itemsTotal + taxAmount,
+  };
+}
+
 export function validateOrderPricing(
   items: any[],
   catalogPrices: Map<string, number>,
   clientTotalAmount: unknown,
-  clientPaymentAmount: unknown
+  clientPaymentAmount: unknown,
+  storeTax: StoreTaxConfig = { taxRateBps: 0, taxMode: 'EXCLUSIVE' }
 ): {
+  subtotal: number;
+  taxAmount: number;
+  taxRateBps: number;
+  taxMode: TaxMode;
   totalAmount: number;
   paymentAmount: number;
   changeAmount: number;
   normalizedItems: Array<{ product_id: string; quantity: number; unitPrice: number; subtotal: number }>;
 } {
-  let computedTotal = 0;
+  let itemsTotal = 0;
   const normalizedItems: Array<{ product_id: string; quantity: number; unitPrice: number; subtotal: number }> = [];
 
   for (const item of items) {
@@ -292,30 +333,38 @@ export function validateOrderPricing(
       throw new Error(`Harga satuan item produk ${productId} tidak valid`);
     }
 
-    const subtotal = qty * unitPrice;
-    computedTotal += subtotal;
-    normalizedItems.push({ product_id: productId, quantity: qty, unitPrice, subtotal });
+    const lineSubtotal = qty * unitPrice;
+    itemsTotal += lineSubtotal;
+    normalizedItems.push({ product_id: productId, quantity: qty, unitPrice, subtotal: lineSubtotal });
   }
+
+  const taxRateBps = Math.max(0, Math.min(10000, Math.round(Number(storeTax.taxRateBps) || 0)));
+  const taxMode: TaxMode = storeTax.taxMode === 'INCLUSIVE' ? 'INCLUSIVE' : 'EXCLUSIVE';
+  const { subtotal, taxAmount, totalAmount } = calculateOrderTax(itemsTotal, taxRateBps, taxMode);
 
   if (clientTotalAmount === undefined || clientTotalAmount === null) {
     throw new Error('Total pesanan (total_amount) wajib diisi');
   }
   const parsedTotal = Math.round(Number(clientTotalAmount));
-  if (isNaN(parsedTotal) || parsedTotal !== computedTotal) {
-    throw new Error(`Total pesanan (${clientTotalAmount}) tidak cocok dengan subtotal item (${computedTotal})`);
+  if (isNaN(parsedTotal) || parsedTotal !== totalAmount) {
+    throw new Error(`Total pesanan (${clientTotalAmount}) tidak cocok dengan total setelah PPN (${totalAmount})`);
   }
 
   const paymentAmount = clientPaymentAmount !== undefined && clientPaymentAmount !== null
     ? Math.round(Number(clientPaymentAmount))
-    : computedTotal;
-  if (isNaN(paymentAmount) || paymentAmount < computedTotal) {
-    throw new Error(`Jumlah pembayaran (${paymentAmount}) kurang dari total pesanan (${computedTotal})`);
+    : totalAmount;
+  if (isNaN(paymentAmount) || paymentAmount < totalAmount) {
+    throw new Error(`Jumlah pembayaran (${paymentAmount}) kurang dari total pesanan (${totalAmount})`);
   }
 
   return {
-    totalAmount: computedTotal,
+    subtotal,
+    taxAmount,
+    taxRateBps,
+    taxMode,
+    totalAmount,
     paymentAmount,
-    changeAmount: paymentAmount - computedTotal,
+    changeAmount: paymentAmount - totalAmount,
     normalizedItems,
   };
 }
@@ -332,8 +381,19 @@ async function processOrderRecord(
   if (!orderId) {
     throw new Error('Order ID (UUID) wajib diisi');
   }
+  if (!UUID_REGEX.test(String(orderId))) {
+    throw new Error('Order ID harus berupa UUID yang valid');
+  }
 
   const companyId = user.companyId;
+  const existingOrderRes = await client.query('SELECT company_id FROM orders WHERE id = $1', [orderId]);
+  if (existingOrderRes.rows.length > 0) {
+    if (existingOrderRes.rows[0].company_id === companyId) {
+      return { status: 'duplicate', id: orderId };
+    }
+    throw new Error(`Order ID ${orderId} sudah digunakan oleh Company lain`);
+  }
+
   const storeId = await resolveStoreContext(client, companyId, user.storeId, o.store_id, defaultStoreId);
   if (!storeId) {
     throw new Error('Store ID tidak valid untuk Company ini');
@@ -415,17 +475,27 @@ async function processOrderRecord(
     }
   }
 
-  const pricing = validateOrderPricing(o.items, catalogPrices, o.total_amount, o.payment_amount);
-  const { totalAmount, paymentAmount, changeAmount, normalizedItems } = pricing;
+  const storeTaxRes = await client.query(
+    'SELECT tax_rate_bps, tax_mode FROM stores WHERE id = $1 AND company_id = $2 LIMIT 1',
+    [storeId, companyId]
+  );
+  const storeTax: StoreTaxConfig = {
+    taxRateBps: Number(storeTaxRes.rows[0]?.tax_rate_bps ?? 0),
+    taxMode: storeTaxRes.rows[0]?.tax_mode === 'INCLUSIVE' ? 'INCLUSIVE' : 'EXCLUSIVE',
+  };
+
+  const pricing = validateOrderPricing(o.items, catalogPrices, o.total_amount, o.payment_amount, storeTax);
+  const { subtotal, taxAmount, taxRateBps, taxMode, totalAmount, paymentAmount, changeAmount, normalizedItems } = pricing;
   const cashierId = await resolveOrderCashierId(client, user, o.cashier_id, deviceId);
 
   const insertRes = await client.query(
     `INSERT INTO orders (
        id, company_id, store_id, cashier_id, shift_id, device_id, invoice_number,
+       subtotal, tax_rate_bps, tax_mode, tax_amount,
        total_amount, total_cogs, payment_method, payment_amount, change_amount,
        qris_proof_url, customer_name, status, needs_review, created_at
      )
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 0, $9, $10, $11, $12, $13, 'COMPLETED', false, $14)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 0, $13, $14, $15, $16, $17, 'COMPLETED', false, $18)
      ON CONFLICT (id) DO NOTHING
      RETURNING id`,
     [
@@ -436,6 +506,10 @@ async function processOrderRecord(
       orderShiftId,
       deviceId,
       invoiceNumber,
+      subtotal,
+      taxRateBps,
+      taxMode,
+      taxAmount,
       totalAmount,
       paymentMethod,
       paymentAmount,
@@ -609,12 +683,17 @@ export async function processBatchSync(
 
     const batchProductIds = new Set<string>();
     const batchPairs = new Map<string, { storeId: string; productId: string }>();
-    for (const o of orders) {
+    for (let i = 0; i < orders.length; i++) {
+      const o = orders[i];
       if (!o || !Array.isArray(o.items)) continue;
       let resolvedStoreId: string | null = null;
+      const spPre = `sp_pre_${i}`;
+      await client.query(`SAVEPOINT ${spPre}`);
       try {
         resolvedStoreId = await resolveStoreContext(client, companyId, user.storeId, o.store_id, defaultStoreId);
+        await client.query(`RELEASE SAVEPOINT ${spPre}`);
       } catch {
+        await client.query(`ROLLBACK TO SAVEPOINT ${spPre}`);
         resolvedStoreId = null;
       }
       if (!resolvedStoreId) continue;

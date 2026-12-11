@@ -3,7 +3,7 @@ import { pool, withTransaction } from '../config/db';
 import { recordAuditLog } from '../services/auditService';
 import { adjustProductStockInStore, restockProductInStore } from '../services/inventoryService';
 import { uploadMedia } from '../services/mediaService';
-import { resolveStoreForCompany } from '../services/storeService';
+import { assertStoreScope, resolveStoreForCompany } from '../services/storeService';
 import { HttpError } from '../utils/httpError';
 import { toAbsoluteMediaUrl } from '../utils/mediaUrl';
 import { handleMediaUploadError } from './mediaController';
@@ -63,12 +63,13 @@ export async function getProducts(req: Request, res: Response): Promise<void> {
   }
 
   try {
-    if (requestedStoreId) {
-      if (!UUID_REGEX.test(requestedStoreId)) {
+    const scopedRequestedStoreId = assertStoreScope(req, requestedStoreId);
+    if (scopedRequestedStoreId) {
+      if (!UUID_REGEX.test(scopedRequestedStoreId)) {
         res.status(403).json({ success: false, message: 'Akses ke toko ditolak atau toko tidak ditemukan' });
         return;
       }
-      const { storeId: resolvedStoreId, forbidden } = await resolveStoreForCompany(companyId, requestedStoreId);
+      const { storeId: resolvedStoreId, forbidden } = await resolveStoreForCompany(companyId, scopedRequestedStoreId);
       if (forbidden || !resolvedStoreId) {
         res.status(403).json({ success: false, message: 'Akses ke toko ditolak atau toko tidak ditemukan' });
         return;
@@ -191,6 +192,10 @@ export async function getProducts(req: Request, res: Response): Promise<void> {
       ...(meta ? { meta } : {}),
     });
   } catch (error: any) {
+    if (error instanceof HttpError) {
+      res.status(error.statusCode).json({ success: false, message: error.message });
+      return;
+    }
     console.error('[ProductController.getProducts] Error:', error);
     res.status(500).json({ success: false, message: 'Gagal mengambil data produk' });
   }
@@ -198,10 +203,10 @@ export async function getProducts(req: Request, res: Response): Promise<void> {
 
 export async function getProductById(req: Request, res: Response): Promise<void> {
   const companyId = req.user!.companyId;
-  const storeId = req.query.store_id as string || req.user!.storeId;
   const { id } = req.params;
 
   try {
+    const storeId = assertStoreScope(req, req.query.store_id as string | undefined);
     const result = await pool.query(
       `SELECT p.id, p.company_id, p.category_id, c.name AS category_name,
               p.barcode, p.name, p.description, p.selling_price::text AS selling_price,
@@ -236,6 +241,10 @@ export async function getProductById(req: Request, res: Response): Promise<void>
       },
     });
   } catch (error: any) {
+    if (error instanceof HttpError) {
+      res.status(error.statusCode).json({ success: false, message: error.message });
+      return;
+    }
     console.error('[ProductController.getProductById] Error:', error);
     res.status(500).json({ success: false, message: 'Gagal mengambil detail produk' });
   }
@@ -275,8 +284,10 @@ export async function createProduct(req: Request, res: Response): Promise<void> 
 
   try {
     const product = await withTransaction(async (client) => {
-      const requestedStoreId =
-        store_id !== undefined && store_id !== null && String(store_id).trim() !== '' ? String(store_id).trim() : null;
+      const requestedStoreId = assertStoreScope(
+        req,
+        store_id !== undefined && store_id !== null ? String(store_id) : null
+      );
       if (requestedStoreId && !UUID_REGEX.test(requestedStoreId)) {
         throw new HttpError(400, 'store_id harus berupa UUID yang valid');
       }
@@ -419,6 +430,25 @@ export async function updateProduct(req: Request, res: Response): Promise<void> 
       }
     }
 
+    const cleanCategoryId =
+      category_id !== undefined && category_id !== null && String(category_id).trim() !== ''
+        ? String(category_id).trim()
+        : null;
+    if (cleanCategoryId && !UUID_REGEX.test(cleanCategoryId)) {
+      res.status(400).json({ success: false, message: 'category_id harus berupa UUID yang valid' });
+      return;
+    }
+    if (cleanCategoryId) {
+      const catCheck = await pool.query('SELECT id FROM categories WHERE id = $1 AND company_id = $2', [
+        cleanCategoryId,
+        companyId,
+      ]);
+      if (catCheck.rows.length === 0) {
+        res.status(404).json({ success: false, message: 'Kategori tidak ditemukan pada company ini' });
+        return;
+      }
+    }
+
     const nextImageUrl =
       image_url === undefined
         ? oldProduct.image_url
@@ -442,7 +472,7 @@ export async function updateProduct(req: Request, res: Response): Promise<void> 
         cleanBarcode,
         name.trim(),
         description || null,
-        category_id || null,
+        cleanCategoryId,
         numericPrice,
         Math.max(0, parseInt(min_stock, 10) || 0),
         nextImageUrl,
@@ -526,9 +556,10 @@ export async function restockProduct(req: Request, res: Response): Promise<void>
   }
 
   try {
+    const scopedStoreId = assertStoreScope(req, store_id);
     const result = await restockProductInStore({
       companyId,
-      requestedStoreId: store_id || req.user!.storeId,
+      requestedStoreId: scopedStoreId,
       productId: id,
       quantity: qty,
       unitCost: cost,
@@ -567,9 +598,10 @@ export async function adjustProductStock(req: Request, res: Response): Promise<v
   }
 
   try {
+    const scopedStoreId = assertStoreScope(req, store_id);
     const result = await adjustProductStockInStore({
       companyId,
-      requestedStoreId: store_id || req.user!.storeId,
+      requestedStoreId: scopedStoreId,
       productId: id,
       actualQuantity: actualQty,
       userId: req.user!.userId,

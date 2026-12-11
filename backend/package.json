@@ -9,6 +9,7 @@
     "dev": "ts-node-dev --respawn --transpile-only src/index.ts",
     "migrate": "ts-node-dev src/db/migrate.ts",
     "seed": "ts-node-dev --transpile-only src/db/seed.ts",
+    "seed:demo-products": "ts-node-dev --transpile-only src/db/seedDemoStoreProducts.ts",
     "test:pillars": "ts-node-dev --transpile-only tests/run_pillars.ts",
     "test:e2e": "ts-node-dev --transpile-only src/test_e2e.ts"
   },

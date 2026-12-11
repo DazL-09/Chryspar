@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/l10n/l10n_ext.dart';
 import '../../core/theme/app_theme.dart';
 import '../providers/app_providers.dart';
+import 'app_ui.dart';
 import 'auth_ui.dart';
 
 Future<Map<String, dynamic>?> showCashierPinSelection(BuildContext context) {
-  return showDialog<Map<String, dynamic>>(
+  return showAdaptiveSheet<Map<String, dynamic>>(
     context: context,
     builder: (_) => const CashierPinDialog(),
   );
@@ -56,9 +58,12 @@ class _CashierPinDialogState extends ConsumerState<CashierPinDialog> {
   }
 
   Future<void> _verify() async {
+    final l10n = context.l10n;
     final selected = _selectedId;
     final pin = _pinController.text.trim();
-    if (selected == null || !RegExp(r'^\d{6}$').hasMatch(pin) || _verifying) return;
+    if (selected == null || !RegExp(r'^\d{6}$').hasMatch(pin) || _verifying) {
+      return;
+    }
     setState(() {
       _verifying = true;
       _error = null;
@@ -70,14 +75,14 @@ class _CashierPinDialogState extends ConsumerState<CashierPinDialog> {
       setState(() {
         _verifying = false;
         _pinController.clear();
-        _error = 'PIN salah untuk kasir terpilih. Coba lagi.';
+        _error = l10n.cashierPinWrongError;
       });
       return;
     }
     final identity = ref.read(terminalIdentityProvider);
     ref.read(cashierProvider.notifier).setLoggedInCashier(
           id: selected,
-          name: (verified['name'] as String?) ?? 'Kasir',
+          name: (verified['name'] as String?) ?? l10n.navCashier,
           role: (verified['role'] as String?) ?? 'CASHIER',
           storeId: (verified['store_id'] as String?) ?? identity.storeId ?? '',
           storeName: (verified['store_name'] as String?) ?? identity.storeName ?? '',
@@ -90,78 +95,133 @@ class _CashierPinDialogState extends ConsumerState<CashierPinDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final pinReady = _pinController.text.trim().length == 6;
-    return AlertDialog(
-      title: const Text('Pilih Kasir'),
-      content: SizedBox(
-        width: 360,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (_loading)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 24),
-                  child: Center(child: CircularProgressIndicator()),
-                )
-              else if (_cashiers.isEmpty)
-                const Text('Tidak ada kasir dengan PIN yang dapat dipilih di terminal ini.')
-              else ...[
-                RadioGroup<String>(
-                  groupValue: _selectedId,
-                  onChanged: (value) {
-                    if (_verifying) return;
-                    setState(() {
-                      _selectedId = value;
-                      _error = null;
-                    });
-                  },
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      for (final cashier in _cashiers)
-                        RadioListTile<String>(
-                          value: cashier['id'] as String,
-                          title: Text((cashier['name'] as String?) ?? 'Kasir'),
-                          subtitle: Text((cashier['role'] as String?) ?? ''),
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(context).viewInsets.bottom + 20),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AdaptiveSheetHeader(
+              icon: Icons.person_outline_rounded,
+              title: l10n.cashierSelectTitle,
+              iconColor: AppTheme.ink,
+              iconBgColor: AppTheme.fill,
+            ),
+            const SizedBox(height: 16),
+            if (_loading)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 24),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (_cashiers.isEmpty)
+              Text(l10n.cashierEmptyPin, style: AppTheme.body)
+            else ...[
+              GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 2,
+                  mainAxisExtent: 88,
+                  crossAxisSpacing: 12,
+                  mainAxisSpacing: 12,
+                ),
+                itemCount: _cashiers.length,
+                itemBuilder: (_, index) {
+                  final cashier = _cashiers[index];
+                  final id = cashier['id'] as String;
+                  final selected = id == _selectedId;
+                  return Material(
+                    color: AppTheme.surface,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: BorderSide(
+                        color: selected ? AppTheme.ink : AppTheme.border,
+                        width: selected ? 1.5 : 1,
+                      ),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: _verifying
+                          ? null
+                          : () => setState(() {
+                                _selectedId = id;
+                                _error = null;
+                              }),
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    (cashier['name'] as String?) ?? l10n.navCashier,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppTheme.row,
+                                  ),
+                                ),
+                                if (selected) const Icon(Icons.check_circle, size: 18, color: AppTheme.ink),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              (cashier['role'] as String?) ?? '',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTheme.meta,
+                            ),
+                          ],
                         ),
-                    ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+              const SizedBox(height: 12),
+              Text(
+                l10n.cashierPinLabel,
+                style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.slateDark),
+              ),
+              const SizedBox(height: 8),
+              if (_error != null) ...[
+                AuthErrorBanner(message: _error!),
+                const SizedBox(height: 8),
+              ],
+              PinBoxesField(
+                fieldKey: const Key('cashierPinField'),
+                controller: _pinController,
+                focusNode: _pinFocus,
+                obscure: true,
+                enabled: !_verifying,
+                onChanged: (_) => setState(() {}),
+              ),
+            ],
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  child: TextButton(
+                    onPressed: _verifying ? null : () => Navigator.of(context).pop(),
+                    child: Text(l10n.commonCancel),
                   ),
                 ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Masukkan PIN kasir',
-                  style: TextStyle(fontWeight: FontWeight.bold, color: AppTheme.slateDark),
-                ),
-                const SizedBox(height: 8),
-                if (_error != null) ...[
-                  AuthErrorBanner(message: _error!),
-                  const SizedBox(height: 8),
-                ],
-                PinBoxesField(
-                  fieldKey: const Key('cashierPinField'),
-                  controller: _pinController,
-                  focusNode: _pinFocus,
-                  obscure: true,
-                  enabled: !_verifying,
-                  onChanged: (_) => setState(() {}),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: FilledButton(
+                    onPressed: (_verifying || _selectedId == null || !pinReady) ? null : _verify,
+                    child: Text(_verifying ? l10n.cashierVerifying : l10n.cashierVerifyPin),
+                  ),
                 ),
               ],
-            ],
-          ),
+            ),
+          ],
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: _verifying ? null : () => Navigator.of(context).pop(),
-          child: const Text('Batal'),
-        ),
-        FilledButton(
-          onPressed: (_verifying || _selectedId == null || !pinReady) ? null : _verify,
-          child: Text(_verifying ? 'Memeriksa...' : 'Verifikasi PIN'),
-        ),
-      ],
     );
   }
 }

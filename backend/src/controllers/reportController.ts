@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { pool, withTransaction } from '../config/db';
 import { recordAuditLog } from '../services/auditService';
 import { applyMovingAverageRestock, recordStockAdjustment } from '../services/inventoryService';
+import { assertStoreScope } from '../services/storeService';
 import { HttpError } from '../utils/httpError';
 
 function isDateOnlyParam(value: string): boolean {
@@ -48,11 +49,11 @@ export function buildOrderFilterClause(opts: {
 
 export async function getSummaryReport(req: Request, res: Response): Promise<void> {
   const companyId = req.user!.companyId;
-  const storeIdParam = (req.query.store_id as string) || req.user!.storeId;
   const startDate = (req.query.from as string) || (req.query.start_date as string);
   const endDate = (req.query.to as string) || (req.query.end_date as string);
 
   try {
+    const storeIdParam = assertStoreScope(req, req.query.store_id as string | undefined);
     if (storeIdParam) {
       const storeCheck = await pool.query(
         'SELECT id, name FROM stores WHERE id = $1 AND company_id = $2',
@@ -79,7 +80,8 @@ export async function getSummaryReport(req: Request, res: Response): Promise<voi
     });
 
     const salesQuery = `
-      SELECT COALESCE(SUM(total_amount), 0)::text AS total_sales,
+      SELECT COALESCE(SUM(COALESCE(subtotal, total_amount - COALESCE(tax_amount, 0))), 0)::text AS total_sales,
+             COALESCE(SUM(COALESCE(tax_amount, 0)), 0)::text AS total_tax,
              COALESCE(SUM(total_cogs), 0)::text AS total_cogs,
              COUNT(id)::text AS order_count
       FROM orders
@@ -87,6 +89,7 @@ export async function getSummaryReport(req: Request, res: Response): Promise<voi
     `;
     const salesRes = await pool.query(salesQuery, unaliasedFilter.params);
     const grossSales = parseInt(salesRes.rows[0].total_sales, 10);
+    const totalTax = parseInt(salesRes.rows[0].total_tax, 10);
     const totalCogs = parseInt(salesRes.rows[0].total_cogs, 10);
     const orderCount = parseInt(salesRes.rows[0].order_count, 10);
     const grossProfit = grossSales - totalCogs;
@@ -147,7 +150,7 @@ export async function getSummaryReport(req: Request, res: Response): Promise<voi
 
     const dailyTrendQuery = `
       SELECT to_char((created_at AT TIME ZONE 'Asia/Jakarta')::date, 'YYYY-MM-DD') AS date,
-             COALESCE(SUM(total_amount), 0)::text AS gross_sales,
+             COALESCE(SUM(COALESCE(subtotal, total_amount - COALESCE(tax_amount, 0))), 0)::text AS gross_sales,
              COALESCE(SUM(total_cogs), 0)::text AS total_cogs
       FROM orders
       WHERE ${unaliasedFilter.whereSql}
@@ -169,6 +172,8 @@ export async function getSummaryReport(req: Request, res: Response): Promise<voi
       data: {
         gross_sales: grossSales,
         totalSales: grossSales,
+        total_tax: totalTax,
+        totalTax: totalTax,
         total_cogs: totalCogs,
         totalCogs: totalCogs,
         gross_profit: grossProfit,
@@ -216,6 +221,10 @@ export async function getSummaryReport(req: Request, res: Response): Promise<voi
       },
     });
   } catch (error: any) {
+    if (error instanceof HttpError) {
+      res.status(error.statusCode).json({ success: false, message: error.message });
+      return;
+    }
     console.error('[ReportController.getSummaryReport] Error:', error);
     res.status(500).json({ success: false, message: 'Gagal mengambil data laporan ringkasan' });
   }
@@ -228,6 +237,14 @@ export async function getNeedsReviewOrders(req: Request, res: Response): Promise
   const offset = (page - 1) * pageSize;
 
   try {
+    const scopedStoreId = assertStoreScope(req, req.query.store_id as string | undefined);
+    const params: any[] = [companyId];
+    let storeFilterSql = '';
+    if (scopedStoreId) {
+      params.push(scopedStoreId);
+      storeFilterSql = ` AND o.store_id = $${params.length}`;
+    }
+    params.push(pageSize, offset);
     const ordersRes = await pool.query(
       `SELECT o.id, o.store_id, o.invoice_number, o.total_amount::text AS total_amount,
               o.payment_method, o.status, o.created_at,
@@ -236,10 +253,10 @@ export async function getNeedsReviewOrders(req: Request, res: Response): Promise
        FROM orders o
        JOIN stores s ON s.id = o.store_id
        LEFT JOIN users u ON u.id = o.cashier_id
-       WHERE o.company_id = $1 AND o.needs_review = true
+       WHERE o.company_id = $1 AND o.needs_review = true${storeFilterSql}
        ORDER BY o.created_at DESC
-       LIMIT $2 OFFSET $3`,
-      [companyId, pageSize, offset]
+       LIMIT $${params.length - 1} OFFSET $${params.length}`,
+      params
     );
 
     if (ordersRes.rows.length === 0) {
@@ -304,6 +321,10 @@ export async function getNeedsReviewOrders(req: Request, res: Response): Promise
       data: ordersWithItems,
     });
   } catch (error: any) {
+    if (error instanceof HttpError) {
+      res.status(error.statusCode).json({ success: false, message: error.message });
+      return;
+    }
     console.error('[ReportController.getNeedsReviewOrders] Error:', error);
     res.status(500).json({ success: false, message: 'Gagal mengambil data review stok minus' });
   }
@@ -336,6 +357,10 @@ export async function resolveNeedsReviewOrder(req: Request, res: Response): Prom
       }
 
       const order = orderRes.rows[0];
+      const scopedStoreId = assertStoreScope(req, order.store_id);
+      if (scopedStoreId && order.store_id !== scopedStoreId) {
+        throw new HttpError(403, 'Akses ditolak: order milik store lain');
+      }
       if (!order.needs_review) {
         throw new HttpError(400, 'Order ini sudah direkonsiliasi sebelumnya');
       }

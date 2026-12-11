@@ -44,7 +44,10 @@ Future<void> completePairingSession(
   if (switchingStore) {
     await security.clearTenantData();
     await database.clearLocalSessionData();
+    ref.read(cartProvider.notifier).clear();
   }
+  ref.read(cashierProvider.notifier).logout();
+  await ref.read(activeShiftProvider.notifier).refreshActiveShift();
   await security.saveAppMode(PinSecurityService.modeTeam);
   await security.saveDeviceToken(deviceToken);
   await security.saveServerUrl(serverUrl);

@@ -33,15 +33,12 @@ class AuthInterceptor extends Interceptor {
         existingAuth.isNotEmpty;
 
     if (!hasExplicitAuth) {
-      String? token;
-      final user = _auth?.currentUser;
-      if (user != null) {
-        token = await user.getIdToken(false);
-        if (token != null) {
-          await pinSecurityService.saveDeviceToken(token);
+      String? token = await pinSecurityService.getDeviceToken();
+      if (token == null || token.isEmpty) {
+        final user = _auth?.currentUser;
+        if (user != null) {
+          token = await user.getIdToken(false);
         }
-      } else {
-        token = await pinSecurityService.getDeviceToken();
       }
 
       if (token != null && token.isNotEmpty) {
@@ -60,13 +57,14 @@ class AuthInterceptor extends Interceptor {
   ) async {
     final statusCode = err.response?.statusCode;
     final alreadyRetried = err.requestOptions.extra['retried'] == true;
+    final reqAuth = err.requestOptions.headers['Authorization']?.toString() ?? '';
+    final isDeviceTokenAuth = reqAuth.startsWith('Bearer chrdev_');
     final user = _auth?.currentUser;
 
-    if (statusCode == 401 && !alreadyRetried && user != null) {
+    if (statusCode == 401 && !alreadyRetried && !isDeviceTokenAuth && user != null) {
       try {
         final freshToken = await user.getIdToken(true);
         if (freshToken != null && freshToken.isNotEmpty) {
-          await pinSecurityService.saveDeviceToken(freshToken);
           final opts = err.requestOptions;
           opts.extra['retried'] = true;
           opts.headers['Authorization'] = 'Bearer $freshToken';

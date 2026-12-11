@@ -160,5 +160,12 @@
   "a11yClearPin": "Clear PIN",
   "a11yBackspacePin": "Delete one digit",
   "a11yAddProduct": "Add local product",
-  "a11yRemovePhoto": "Remove product photo"
+  "a11yRemovePhoto": "Remove product photo",
+  "cashierSelectTitle": "Select Cashier",
+  "cashierEmptyPin": "No cashier with a PIN can be selected on this terminal.",
+  "cashierPinLabel": "Enter cashier PIN",
+  "cashierPinWrongError": "Incorrect PIN for selected cashier. Try again.",
+  "cashierVerifyPin": "Verify PIN",
+  "cashierVerifying": "Checking...",
+  "shiftCloseUnauthorized": "Only the shift owner cashier or a Manager/Owner can close this shift."
 }

@@ -43,10 +43,7 @@ import {
   AlertTriangle,
   X,
   CreditCard,
-  User,
   SlidersHorizontal,
-  Store,
-  Calendar,
   MoreHorizontal,
 } from 'lucide-react';
 
@@ -141,8 +138,6 @@ export const OrdersPage: React.FC = () => {
   const handleDateRangeChange = (range: DateRange) => {
     setFilters(fromDateRange(range));
   };
-
-  const hasActiveFilters = Boolean(filters.q) || Boolean(filters.status) || Boolean(filters.from) || Boolean(filters.to);
 
   const resetFilters = () => {
     setSearchInput('');
@@ -737,11 +732,27 @@ export const OrdersPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="pt-2 border-t border-slate-100 flex justify-between items-center text-sm">
-                <span className="font-semibold text-slate-700">Total Transaksi:</span>
-                <span className="font-mono font-bold text-lg text-emerald-700">
-                  {formatRupiah(selectedOrder.total_amount)}
-                </span>
+              <div className="pt-2 border-t border-slate-100 space-y-1.5 text-sm">
+                {(selectedOrder.tax_amount ?? 0) > 0 && (
+                  <>
+                    <div className="flex justify-between items-center text-xs text-slate-500">
+                      <span>Subtotal (DPP)</span>
+                      <span className="font-mono">{formatRupiah(selectedOrder.subtotal ?? selectedOrder.total_amount)}</span>
+                    </div>
+                    <div className="flex justify-between items-center text-xs text-slate-500">
+                      <span>
+                        PPN ({((Number(selectedOrder.tax_rate_bps || 0)) / 100).toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1')}% · {selectedOrder.tax_mode === 'INCLUSIVE' ? 'Inklusif' : 'Eksklusif'})
+                      </span>
+                      <span className="font-mono">{formatRupiah(selectedOrder.tax_amount)}</span>
+                    </div>
+                  </>
+                )}
+                <div className="flex justify-between items-center">
+                  <span className="font-semibold text-slate-700">Total Transaksi:</span>
+                  <span className="font-mono font-bold text-lg text-emerald-700">
+                    {formatRupiah(selectedOrder.total_amount)}
+                  </span>
+                </div>
               </div>
 
               {resolveMediaUrl(selectedOrder.qris_proof_url) && (

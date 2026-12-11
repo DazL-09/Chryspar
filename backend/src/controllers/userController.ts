@@ -241,7 +241,7 @@ export async function deleteUser(req: Request, res: Response): Promise<void> {
   try {
     const { targetName, hasReferences } = await withTransaction(async (client) => {
       const targetRes = await client.query(
-        'SELECT id, name, role, email FROM users WHERE id = $1 AND company_id = $2 LIMIT 1',
+        'SELECT id, name, role, email, store_id FROM users WHERE id = $1 AND company_id = $2 LIMIT 1',
         [id, companyId]
       );
 
@@ -252,6 +252,11 @@ export async function deleteUser(req: Request, res: Response): Promise<void> {
       const target = targetRes.rows[0];
       if (target.role === 'OWNER' && req.user!.role !== 'OWNER') {
         throw new HttpError(403, 'Hanya OWNER yang dapat menghapus akun OWNER');
+      }
+      if (req.user!.role === 'MANAGER') {
+        if (target.role !== 'CASHIER' || !req.user!.storeId || target.store_id !== req.user!.storeId) {
+          throw new HttpError(403, 'Manager hanya dapat menghapus akun Kasir di store miliknya');
+        }
       }
 
       const refRes = await client.query(

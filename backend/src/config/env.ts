@@ -29,7 +29,7 @@ export const config = {
   supabaseServiceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY || '',
   reviewerDemoEmail: (process.env.REVIEWER_DEMO_EMAIL || '').trim().toLowerCase(),
   reviewerDemoStoreId: (process.env.REVIEWER_DEMO_STORE_ID || '').trim(),
-  reviewerDemoCode: (process.env.REVIEWER_DEMO_CODE || 'CHRYSPAR-REVIEWER-DEMO-2026').trim(),
+  reviewerDemoCode: (process.env.REVIEWER_DEMO_CODE || '').trim(),
   corsOrigins: (process.env.CORS_ORIGIN || process.env.FRONTEND_URL || '')
     .split(',')
     .map((s) => s.trim())

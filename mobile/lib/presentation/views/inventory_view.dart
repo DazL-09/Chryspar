@@ -214,7 +214,7 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
                                   child: InkWell(
                                     onTap: isSolo ? () => _openSoloProductModal(db, existing: product) : null,
                                     child: Padding(
-                                      padding: const EdgeInsets.all(12),
+                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                                       child: Row(
                                         children: [
                                           ProductVisual(
@@ -407,7 +407,7 @@ class _SoloProductModalState extends State<_SoloProductModal> {
             const SizedBox(height: 12),
             Row(
               children: [
-                ProductThumb(size: 56, imageUrl: _imagePath),
+                ProductThumb(size: 56, imageUrl: _imagePath, name: widget.existing?.name ?? ''),
                 const SizedBox(width: 12),
                 Expanded(
                   child: OutlinedButton.icon(

@@ -1,4 +1,4 @@
-import { PoolClient, Pool } from 'pg';
+import { PoolClient } from 'pg';
 import { pool } from '../config/db';
 
 export interface AuditLogEntry {

@@ -1,17 +1,17 @@
 import { Request, Response } from 'express';
 import { pool } from '../config/db';
 import { reconcileShift, voidEmptyShift } from '../services/shiftService';
-import { resolveStoreForCompany } from '../services/storeService';
+import { assertStoreScope, resolveStoreForCompany } from '../services/storeService';
 import { HttpError } from '../utils/httpError';
 
 export async function getShifts(req: Request, res: Response): Promise<void> {
   const companyId = req.user!.companyId;
-  const requestedStoreId = (req.query.store_id as string) || req.user!.storeId;
   const status = req.query.status as string;
   const fromDate = req.query.from as string;
   const toDate = req.query.to as string;
 
   try {
+    const requestedStoreId = assertStoreScope(req, req.query.store_id as string | undefined);
     let storeId: string | undefined;
     if (requestedStoreId) {
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestedStoreId)) {
@@ -122,6 +122,10 @@ export async function getShifts(req: Request, res: Response): Promise<void> {
       },
     });
   } catch (error: any) {
+    if (error instanceof HttpError) {
+      res.status(error.statusCode).json({ success: false, message: error.message });
+      return;
+    }
     console.error('[ShiftController.getShifts] Error:', error);
     res.status(500).json({ success: false, message: 'Gagal mengambil data shift kasir' });
   }
@@ -155,6 +159,7 @@ export async function getShiftById(req: Request, res: Response): Promise<void> {
     }
 
     const shift = shiftRes.rows[0];
+    assertStoreScope(req, shift.store_id);
 
     const ordersPage = Math.max(1, parseInt(String(req.query.page || '1'), 10) || 1);
     const ordersPageSize = Math.min(500, Math.max(1, parseInt(String(req.query.page_size || '500'), 10) || 500));
@@ -193,6 +198,10 @@ export async function getShiftById(req: Request, res: Response): Promise<void> {
       },
     });
   } catch (error: any) {
+    if (error instanceof HttpError) {
+      res.status(error.statusCode).json({ success: false, message: error.message });
+      return;
+    }
     console.error('[ShiftController.getShiftById] Error:', error);
     res.status(500).json({ success: false, message: 'Gagal mengambil detail shift' });
   }

@@ -3,7 +3,6 @@ import crypto from 'crypto';
 import { pool } from '../config/db';
 import { config } from '../config/env';
 import { resolveStoreForCompany } from '../services/storeService';
-import { getFirebaseAuthService, VerifiedFirebaseToken } from '../services/firebaseAuthService';
 import { hashPinArgon2id } from '../utils/pinHash';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -263,7 +262,7 @@ export async function pairDevice(req: Request, res: Response): Promise<void> {
     );
 
     const storeRes = await client.query(
-      `SELECT s.id, s.name, s.address, s.phone, c.id AS company_id, c.name AS company_name
+      `SELECT s.id, s.name, s.address, s.phone, s.tax_rate_bps, s.tax_mode, c.id AS company_id, c.name AS company_name
        FROM stores s
        JOIN companies c ON c.id = s.company_id
        WHERE s.id = $1 AND s.company_id = $2`,
@@ -310,7 +309,16 @@ export async function pairDevice(req: Request, res: Response): Promise<void> {
 function buildPairResponseData(
   deviceToken: string,
   device: any,
-  info: { id: string; name: string; address: string | null; phone: string | null; company_id: string; company_name: string },
+  info: {
+    id: string;
+    name: string;
+    address: string | null;
+    phone: string | null;
+    tax_rate_bps?: number;
+    tax_mode?: string;
+    company_id: string;
+    company_name: string;
+  },
   enrolledUser: { id: string; name: string; role: 'OWNER' | 'MANAGER' | 'CASHIER'; pin_hash: string | null } | null
 ): Record<string, any> {
   const responseData: Record<string, any> = {
@@ -325,6 +333,8 @@ function buildPairResponseData(
       name: info.name,
       address: info.address,
       phone: info.phone,
+      tax_rate_bps: Number(info.tax_rate_bps ?? 0),
+      tax_mode: info.tax_mode === 'INCLUSIVE' ? 'INCLUSIVE' : 'EXCLUSIVE',
     },
   };
 
@@ -348,7 +358,7 @@ async function bindReviewerStoreDevice(
   registeredBy: string | null
 ) {
   const storeRes = await pool.query(
-    `SELECT s.id, s.name, s.address, s.phone, c.id AS company_id, c.name AS company_name
+    `SELECT s.id, s.name, s.address, s.phone, s.tax_rate_bps, s.tax_mode, c.id AS company_id, c.name AS company_name
      FROM stores s
      JOIN companies c ON c.id = s.company_id
      WHERE s.id = $1`,
@@ -635,16 +645,35 @@ export async function updateDevice(req: Request, res: Response): Promise<void> {
   const companyId = req.user!.companyId;
   const { id } = req.params;
   const { is_active, device_name } = req.body;
+  const isManager = req.user!.role === 'MANAGER';
+  const managerStoreId = isManager ? req.user!.storeId || null : null;
+
+  if (isManager && !managerStoreId) {
+    res.status(403).json({ success: false, message: 'Manager tidak memiliki store assignment' });
+    return;
+  }
 
   try {
+    const params: any[] = [
+      is_active,
+      typeof device_name === 'string' ? device_name.trim() : null,
+      id,
+      companyId,
+    ];
+    let storeClause = '';
+    if (isManager) {
+      params.push(managerStoreId);
+      storeClause = ` AND store_id = $${params.length}`;
+    }
+
     const result = await pool.query(
       `UPDATE devices
        SET is_active = COALESCE($1, is_active),
            device_name = COALESCE($2, device_name),
            updated_at = NOW()
-       WHERE id = $3 AND company_id = $4
-       RETURNING id, company_id, store_id, device_fingerprint, device_name, is_active, last_sync_at, updated_at`,
-      [is_active, typeof device_name === 'string' ? device_name.trim() : null, id, companyId]
+       WHERE id = $3 AND company_id = $4${storeClause}
+       RETURNING id, company_id, store_id, device_name, is_active, last_sync_at, updated_at`,
+      params
     );
 
     if (result.rows.length === 0) {
@@ -746,15 +775,6 @@ export async function setupStaffPin(req: Request, res: Response): Promise<void> 
 
           resolvedUserId = bound.target_user_id;
           bindingCodeId = bound.id;
-        } else if (clientUserId && UUID_REGEX.test(clientUserId)) {
-          const devRes = await client.query(
-            `SELECT registered_by FROM devices WHERE id = $1 AND company_id = $2 LIMIT 1`,
-            [device.id, device.companyId]
-          );
-
-          if (devRes.rows[0]?.registered_by === clientUserId) {
-            resolvedUserId = clientUserId;
-          }
         }
       }
 

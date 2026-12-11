@@ -79,7 +79,7 @@ export async function seedDemoData() {
       RETURNING id, name, role
     `, [comp1.id, storeSenopati.id, standardPasswordHash]);
 
-    const userManager1 = await client.query(`
+    await client.query(`
       INSERT INTO users (company_id, store_id, firebase_uid, name, email, password_hash, pin_hash, pin_updated_at, auth_provider, role, is_active)
       VALUES ($1, $2, 'seed-firebase-manager-kopisenja', 'Diana Manager', 'manager@kopisenja.com', $3, $4, NOW(), 'FIREBASE', 'MANAGER', true)
       RETURNING id, name, role
@@ -97,7 +97,7 @@ export async function seedDemoData() {
       RETURNING id, name, role
     `, [comp1.id, storeSenopati.id, pin654321Hash]);
 
-    const cashier3 = await client.query(`
+    await client.query(`
       INSERT INTO users (company_id, store_id, name, pin_hash, pin_updated_at, auth_provider, role, is_active)
       VALUES ($1, $2, 'Asep Sunandar (Kasir Dago)', $3, NOW(), 'LOCAL_PIN', 'CASHIER', true)
       RETURNING id, name, role

@@ -105,6 +105,13 @@ class AppDatabase extends _$AppDatabase {
         .get();
   }
 
+  Future<List<SyncOutboxData>> getUnsyncedOutbox() {
+    return (select(syncOutbox)
+          ..where((tbl) => tbl.status.equals('PENDING') | tbl.status.equals('REJECTED'))
+          ..orderBy([(tbl) => OrderingTerm.asc(tbl.createdAt)]))
+        .get();
+  }
+
   Future<void> persistOutboxBackoff(List<int> ids) async {
     if (ids.isEmpty) return;
     await transaction(() async {

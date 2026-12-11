@@ -121,8 +121,17 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
     if (checkoutState.submitting) return;
 
     if (ref.read(terminalIdentityProvider).isTeam) {
-      final verified = await showCashierPinSelection(context);
-      if (verified == null || !mounted) return;
+      final cashier = ref.read(cashierProvider);
+      final activeShift = ref.read(activeShiftProvider);
+      final alreadyVerified = cashier.isAuthenticated &&
+          cashier.id != null &&
+          cashier.id!.isNotEmpty &&
+          activeShift != null &&
+          activeShift.userId == cashier.id;
+      if (!alreadyVerified && activeShift != null) {
+        final verified = await showCashierPinSelection(context);
+        if (verified == null || !mounted) return;
+      }
     }
 
     final messenger = ScaffoldMessenger.of(context);

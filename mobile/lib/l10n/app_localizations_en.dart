@@ -528,4 +528,28 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get a11yRemovePhoto => 'Remove product photo';
+
+  @override
+  String get cashierSelectTitle => 'Select Cashier';
+
+  @override
+  String get cashierEmptyPin =>
+      'No cashier with a PIN can be selected on this terminal.';
+
+  @override
+  String get cashierPinLabel => 'Enter cashier PIN';
+
+  @override
+  String get cashierPinWrongError =>
+      'Incorrect PIN for selected cashier. Try again.';
+
+  @override
+  String get cashierVerifyPin => 'Verify PIN';
+
+  @override
+  String get cashierVerifying => 'Checking...';
+
+  @override
+  String get shiftCloseUnauthorized =>
+      'Only the shift owner cashier or a Manager/Owner can close this shift.';
 }

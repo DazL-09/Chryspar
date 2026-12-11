@@ -1,6 +1,34 @@
 import { Request, Response } from 'express';
 import { pool } from '../config/db';
 
+function parseStoreTaxInput(body: any): { taxRateBps?: number; taxMode?: 'EXCLUSIVE' | 'INCLUSIVE'; error?: string } {
+  let taxRateBps: number | undefined;
+  if (body?.tax_rate_bps !== undefined && body?.tax_rate_bps !== null && body?.tax_rate_bps !== '') {
+    const bps = Number(body.tax_rate_bps);
+    if (!Number.isFinite(bps) || bps < 0 || bps > 10000 || !Number.isInteger(bps)) {
+      return { error: 'tax_rate_bps harus bilangan bulat 0–10000' };
+    }
+    taxRateBps = bps;
+  } else if (body?.tax_rate_pct !== undefined && body?.tax_rate_pct !== null && body?.tax_rate_pct !== '') {
+    const pct = Number(body.tax_rate_pct);
+    if (!Number.isFinite(pct) || pct < 0 || pct > 100) {
+      return { error: 'Tarif PPN harus antara 0% sampai 100%' };
+    }
+    taxRateBps = Math.round(pct * 100);
+  }
+
+  let taxMode: 'EXCLUSIVE' | 'INCLUSIVE' | undefined;
+  if (body?.tax_mode !== undefined && body?.tax_mode !== null && body?.tax_mode !== '') {
+    const normalized = String(body.tax_mode).trim().toUpperCase();
+    if (normalized !== 'EXCLUSIVE' && normalized !== 'INCLUSIVE') {
+      return { error: 'tax_mode harus EXCLUSIVE atau INCLUSIVE' };
+    }
+    taxMode = normalized;
+  }
+
+  return { taxRateBps, taxMode };
+}
+
 export async function getStores(req: Request, res: Response): Promise<void> {
   const companyId = req.user!.companyId;
   const managerStoreId = req.user!.role === 'MANAGER' ? req.user!.storeId || null : null;
@@ -12,7 +40,7 @@ export async function getStores(req: Request, res: Response): Promise<void> {
     }
 
     const result = await pool.query(
-      `SELECT s.id, s.name, s.address, s.phone, s.is_default, s.created_at,
+      `SELECT s.id, s.name, s.address, s.phone, s.tax_rate_bps, s.tax_mode, s.is_default, s.created_at,
               COUNT(u.id) AS staff_count
        FROM stores s
        LEFT JOIN users u ON u.store_id = s.id AND u.is_active = true
@@ -41,12 +69,18 @@ export async function createStore(req: Request, res: Response): Promise<void> {
     return;
   }
 
+  const parsedTax = parseStoreTaxInput(req.body);
+  if (parsedTax.error) {
+    res.status(400).json({ success: false, message: parsedTax.error });
+    return;
+  }
+
   try {
     const result = await pool.query(
-      `INSERT INTO stores (company_id, name, address, phone, is_default)
-       VALUES ($1, $2, $3, $4, false)
-       RETURNING id, name, address, phone, is_default, created_at`,
-      [companyId, name.trim(), address || null, phone || null]
+      `INSERT INTO stores (company_id, name, address, phone, tax_rate_bps, tax_mode, is_default)
+       VALUES ($1, $2, $3, $4, $5, $6, false)
+       RETURNING id, name, address, phone, tax_rate_bps, tax_mode, is_default, created_at`,
+      [companyId, name.trim(), address || null, phone || null, parsedTax.taxRateBps ?? 0, parsedTax.taxMode ?? 'EXCLUSIVE']
     );
 
     res.status(201).json({
@@ -70,15 +104,32 @@ export async function updateStore(req: Request, res: Response): Promise<void> {
     return;
   }
 
+  const parsedTax = parseStoreTaxInput(req.body);
+  if (parsedTax.error) {
+    res.status(400).json({ success: false, message: parsedTax.error });
+    return;
+  }
+
   try {
     const result = await pool.query(
       `UPDATE stores
        SET name = $1,
            address = $2,
-           phone = $3
-       WHERE id = $4 AND company_id = $5
-       RETURNING id, name, address, phone, is_default, created_at`,
-      [String(name).trim(), address ? String(address).trim() : null, phone ? String(phone).trim() : null, storeId, companyId]
+           phone = $3,
+           tax_rate_bps = COALESCE($4, tax_rate_bps),
+           tax_mode = COALESCE($5, tax_mode),
+           updated_at = NOW()
+       WHERE id = $6 AND company_id = $7
+       RETURNING id, name, address, phone, tax_rate_bps, tax_mode, is_default, created_at`,
+      [
+        String(name).trim(),
+        address ? String(address).trim() : null,
+        phone ? String(phone).trim() : null,
+        parsedTax.taxRateBps ?? null,
+        parsedTax.taxMode ?? null,
+        storeId,
+        companyId,
+      ]
     );
 
     if (result.rows.length === 0) {

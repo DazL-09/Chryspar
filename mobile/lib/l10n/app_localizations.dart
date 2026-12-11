@@ -1063,6 +1063,48 @@ abstract class AppLocalizations {
   /// In id, this message translates to:
   /// **'Hapus foto produk'**
   String get a11yRemovePhoto;
+
+  /// No description provided for @cashierSelectTitle.
+  ///
+  /// In id, this message translates to:
+  /// **'Pilih Kasir'**
+  String get cashierSelectTitle;
+
+  /// No description provided for @cashierEmptyPin.
+  ///
+  /// In id, this message translates to:
+  /// **'Tidak ada kasir dengan PIN yang dapat dipilih di terminal ini.'**
+  String get cashierEmptyPin;
+
+  /// No description provided for @cashierPinLabel.
+  ///
+  /// In id, this message translates to:
+  /// **'Masukkan PIN kasir'**
+  String get cashierPinLabel;
+
+  /// No description provided for @cashierPinWrongError.
+  ///
+  /// In id, this message translates to:
+  /// **'PIN salah untuk kasir terpilih. Coba lagi.'**
+  String get cashierPinWrongError;
+
+  /// No description provided for @cashierVerifyPin.
+  ///
+  /// In id, this message translates to:
+  /// **'Verifikasi PIN'**
+  String get cashierVerifyPin;
+
+  /// No description provided for @cashierVerifying.
+  ///
+  /// In id, this message translates to:
+  /// **'Memeriksa...'**
+  String get cashierVerifying;
+
+  /// No description provided for @shiftCloseUnauthorized.
+  ///
+  /// In id, this message translates to:
+  /// **'Hanya kasir pemilik shift atau Manager/Owner yang dapat menutup shift ini.'**
+  String get shiftCloseUnauthorized;
 }
 
 class _AppLocalizationsDelegate

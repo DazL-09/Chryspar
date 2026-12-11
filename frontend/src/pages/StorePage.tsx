@@ -25,25 +25,41 @@ import {
   QrCode,
 } from 'lucide-react';
 import { PairingCodeModal, PairingStoreTarget } from '../components/PairingCodeModal';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 
 interface StoreItem {
   id: string;
   name: string;
   address: string | null;
   phone: string | null;
+  tax_rate_bps: number;
+  tax_mode: 'EXCLUSIVE' | 'INCLUSIVE';
   is_default: boolean;
   staff_count: string;
   created_at: string;
 }
 
 export const StorePage: React.FC = () => {
-  const { company, refreshProfile } = useAuth();
+  const { user, company, refreshProfile } = useAuth();
+  const isOwner = user?.role === 'OWNER';
   const queryClient = useQueryClient();
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingStore, setEditingStore] = useState<StoreItem | null>(null);
   const [pairingStore, setPairingStore] = useState<PairingStoreTarget | null>(null);
-  const [form, setForm] = useState({ name: '', address: '', phone: '' });
+  const [form, setForm] = useState({
+    name: '',
+    address: '',
+    phone: '',
+    taxRatePct: '0',
+    taxMode: 'EXCLUSIVE' as 'EXCLUSIVE' | 'INCLUSIVE',
+  });
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const storesQuery = useQuery({
@@ -61,24 +77,32 @@ export const StorePage: React.FC = () => {
   const loading = storesQuery.isLoading;
 
   const saveStoreMutation = useMutation({
-    mutationFn: async (payload: { id?: string; name: string; address: string; phone: string }) => {
+    mutationFn: async (payload: {
+      id?: string;
+      name: string;
+      address: string;
+      phone: string;
+      tax_rate_bps: number;
+      tax_mode: 'EXCLUSIVE' | 'INCLUSIVE';
+    }) => {
+      const body: Record<string, any> = {
+        name: payload.name,
+        address: payload.address,
+        phone: payload.phone,
+      };
+      if (isOwner) {
+        body.tax_rate_bps = payload.tax_rate_bps;
+        body.tax_mode = payload.tax_mode;
+      }
       if (payload.id) {
-        const res = await api.patch(`/stores/${payload.id}`, {
-          name: payload.name,
-          address: payload.address,
-          phone: payload.phone,
-        });
+        const res = await api.patch(`/stores/${payload.id}`, body);
         if (!res.data?.success) {
           throw new Error(res.data?.message || 'Gagal memperbarui cabang.');
         }
         return { mode: 'edit' as const };
       }
 
-      const res = await api.post('/stores', {
-        name: payload.name,
-        address: payload.address,
-        phone: payload.phone,
-      });
+      const res = await api.post('/stores', body);
       if (!res.data?.success) {
         throw new Error(res.data?.message || 'Gagal menambahkan cabang.');
       }
@@ -94,7 +118,7 @@ export const StorePage: React.FC = () => {
       });
       setModalOpen(false);
       setEditingStore(null);
-      setForm({ name: '', address: '', phone: '' });
+      setForm({ name: '', address: '', phone: '', taxRatePct: '0', taxMode: 'EXCLUSIVE' });
       await queryClient.invalidateQueries({ queryKey: ['stores', company?.id ?? null] });
       await refreshProfile();
     },
@@ -110,16 +134,19 @@ export const StorePage: React.FC = () => {
 
   const openCreateModal = () => {
     setEditingStore(null);
-    setForm({ name: '', address: '', phone: '' });
+    setForm({ name: '', address: '', phone: '', taxRatePct: '0', taxMode: 'EXCLUSIVE' });
     setModalOpen(true);
   };
 
   const openEditModal = (store: StoreItem) => {
     setEditingStore(store);
+    const pct = Number(store.tax_rate_bps || 0) / 100;
     setForm({
       name: store.name,
       address: store.address || '',
       phone: store.phone || '',
+      taxRatePct: Number.isInteger(pct) ? String(pct) : pct.toFixed(2).replace(/0+$/, '').replace(/\.$/, ''),
+      taxMode: store.tax_mode || 'EXCLUSIVE',
     });
     setModalOpen(true);
   };
@@ -127,11 +154,14 @@ export const StorePage: React.FC = () => {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.name.trim() || saving) return;
+    const parsedPct = Math.min(100, Math.max(0, Number(form.taxRatePct) || 0));
     saveStoreMutation.mutate({
       id: editingStore?.id,
       name: form.name.trim(),
       address: form.address.trim(),
       phone: form.phone.trim(),
+      tax_rate_bps: Math.round(parsedPct * 100),
+      tax_mode: form.taxMode,
     });
   };
 
@@ -231,6 +261,17 @@ export const StorePage: React.FC = () => {
                       {s.phone || 'No. HP belum diatur'}
                     </span>
                   </div>
+                  <div className="pt-1">
+                    {Number(s.tax_rate_bps || 0) > 0 ? (
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#EFF6FF] text-[#1D4ED8] border border-[#BFDBFE] tabular-nums">
+                        PPN {(Number(s.tax_rate_bps) / 100).toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1')}% · {s.tax_mode === 'INCLUSIVE' ? 'Inklusif' : 'Eksklusif'}
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#F4F4F5] text-[#71717A] border border-[#E5E7EB]">
+                        Tanpa PPN (0%)
+                      </span>
+                    )}
+                  </div>
                 </div>
               </div>
 
@@ -296,6 +337,38 @@ export const StorePage: React.FC = () => {
                 className="mt-1 block w-full px-3 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B]"
               />
             </div>
+            {isOwner && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                <div>
+                  <label className="block text-xs font-semibold uppercase text-[#18181B]">Tarif PPN (%)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    step="0.01"
+                    value={form.taxRatePct}
+                    onChange={(e) => setForm({ ...form, taxRatePct: e.target.value })}
+                    placeholder="0"
+                    className="mt-1 block w-full px-3 py-2 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#18181B] tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold uppercase text-[#18181B]">Mode Hitung PPN</label>
+                  <Select
+                    value={form.taxMode}
+                    onValueChange={(val) => setForm({ ...form, taxMode: val as 'EXCLUSIVE' | 'INCLUSIVE' })}
+                  >
+                    <SelectTrigger className="mt-1">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="EXCLUSIVE">Eksklusif (+ Harga)</SelectItem>
+                      <SelectItem value="INCLUSIVE">Inklusif (Termasuk)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+            )}
             <DialogFooter className="pt-2">
               <Button type="button" variant="outline" onClick={() => setModalOpen(false)} disabled={saving}>
                 Batal

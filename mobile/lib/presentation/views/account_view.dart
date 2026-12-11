@@ -41,13 +41,13 @@ class AccountView extends ConsumerWidget {
     if (confirmed != true) return;
 
     if (!ref.read(terminalIdentityProvider).isSolo) {
-      final pending = await db.getPendingOutbox();
+      final pending = await db.getUnsyncedOutbox();
       if (pending.isNotEmpty) {
         if (!context.mounted) return;
         final syncFirst = await showUnsyncedSyncDialog(context, pending.length);
         if (!syncFirst || !context.mounted) return;
         await ref.read(syncWorkerProvider).flushOutbox();
-        final stillPending = await db.getPendingOutbox();
+        final stillPending = await db.getUnsyncedOutbox();
         if (stillPending.isNotEmpty) {
           if (!context.mounted) return;
           ScaffoldMessenger.of(context).showSnackBar(
@@ -60,7 +60,9 @@ class AccountView extends ConsumerWidget {
 
     await ref.read(pinSecurityProvider).clearTerminalData();
     await db.clearLocalSessionData();
+    ref.read(cartProvider.notifier).clear();
     ref.read(cashierProvider.notifier).logout();
+    await ref.read(activeShiftProvider.notifier).refreshActiveShift();
     await ref.read(terminalIdentityProvider.notifier).refresh();
     if (!context.mounted) return;
     Navigator.of(context).pushAndRemoveUntil(

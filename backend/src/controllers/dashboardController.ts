@@ -50,7 +50,8 @@ export async function getDashboardSummary(req: Request, res: Response): Promise<
     const { startIso: wibTodayStartIso } = getWibDayBounds();
 
     const todaySalesRes = await pool.query(
-      `SELECT COALESCE(SUM(total_amount), 0) AS total_sales,
+      `SELECT COALESCE(SUM(COALESCE(subtotal, total_amount - COALESCE(tax_amount, 0))), 0) AS total_sales,
+              COALESCE(SUM(COALESCE(tax_amount, 0)), 0) AS total_tax,
               COUNT(id) AS order_count
        FROM orders
        WHERE company_id = $1 AND status = 'COMPLETED'
@@ -59,6 +60,7 @@ export async function getDashboardSummary(req: Request, res: Response): Promise<
       [companyId, storeId, wibTodayStartIso]
     );
     const todaySales = parseInt(todaySalesRes.rows[0].total_sales, 10);
+    const todayTax = parseInt(todaySalesRes.rows[0].total_tax, 10);
     const todayOrders = parseInt(todaySalesRes.rows[0].order_count, 10);
 
     const lowStockRes = await pool.query(
@@ -165,6 +167,7 @@ export async function getDashboardSummary(req: Request, res: Response): Promise<
         totalStaff,
         totalStores,
         todaySales,
+        todayTax,
         todayOrders,
         pendingShiftsCount,
         needsReviewCount,

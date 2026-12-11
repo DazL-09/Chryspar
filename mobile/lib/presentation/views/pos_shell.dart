@@ -289,11 +289,12 @@ class _PosShellState extends ConsumerState<PosShell> with WidgetsBindingObserver
                       ),
                       child: Row(
                         children: [
-                          _NavItem(icon: Icons.home_outlined, label: context.l10n.navHome, selected: _index == 0, onTap: () => setState(() => _index = 0)),
-                          _NavItem(icon: Icons.receipt_long_outlined, label: context.l10n.navHistory, selected: _index == 1, onTap: () => setState(() => _index = 1)),
+                          _NavItem(icon: Icons.home_outlined, selectedIcon: Icons.home, label: context.l10n.navHome, selected: _index == 0, onTap: () => setState(() => _index = 0)),
+                          _NavItem(icon: Icons.receipt_long_outlined, selectedIcon: Icons.receipt_long, label: context.l10n.navHistory, selected: _index == 1, onTap: () => setState(() => _index = 1)),
                           const SizedBox(width: 76),
                           _NavItem(
                             icon: Icons.inventory_2_outlined,
+                            selectedIcon: Icons.inventory_2,
                             label: context.l10n.navInventory,
                             selected: _index == 2,
                             badgeCount: lowStockCount,
@@ -376,10 +377,12 @@ class _NavItem extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
+    this.selectedIcon,
     this.badgeCount = 0,
   });
 
   final IconData icon;
+  final IconData? selectedIcon;
   final String label;
   final bool selected;
   final VoidCallback onTap;
@@ -402,7 +405,18 @@ class _NavItem extends StatelessWidget {
             Stack(
               clipBehavior: Clip.none,
               children: [
-                Icon(icon, size: 22, color: color),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: selected ? AppTheme.fill : Colors.transparent,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Icon(
+                    selected && selectedIcon != null ? selectedIcon : icon,
+                    size: 22,
+                    color: color,
+                  ),
+                ),
                 if (badgeCount > 0)
                   Positioned(
                     top: -4,
@@ -434,7 +448,10 @@ class _NavItem extends StatelessWidget {
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: AppTheme.label.copyWith(color: color),
+                style: AppTheme.label.copyWith(
+                  color: color,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                ),
               ),
             ),
           ],

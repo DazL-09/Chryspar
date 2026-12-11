@@ -4,6 +4,7 @@ import {
   getStockForCompany,
   restockProductInStore,
 } from '../services/inventoryService';
+import { assertStoreScope } from '../services/storeService';
 import { HttpError } from '../utils/httpError';
 
 function handleControllerError(res: Response, context: string, error: any, fallbackMessage: string): void {
@@ -30,9 +31,10 @@ export async function getStock(req: Request, res: Response): Promise<void> {
   const pageSize = Math.min(500, Math.max(1, parseInt((req.query.page_size as string) || '100', 10) || 100));
 
   try {
+    const scopedStoreId = assertStoreScope(req, requestedStoreId);
     const { storeId, items, total } = await getStockForCompany({
       companyId,
-      requestedStoreId: requestedStoreId || req.user!.storeId,
+      requestedStoreId: scopedStoreId,
       updatedSince,
       limit: shouldPaginate ? pageSize : undefined,
       offset: shouldPaginate ? (page - 1) * pageSize : undefined,
@@ -77,9 +79,10 @@ export async function restockInventory(req: Request, res: Response): Promise<voi
   }
 
   try {
+    const scopedStoreId = assertStoreScope(req, store_id);
     const result = await restockProductInStore({
       companyId,
-      requestedStoreId: store_id || req.user!.storeId,
+      requestedStoreId: scopedStoreId,
       productId: product_id,
       quantity: qty,
       unitCost: cost,
@@ -131,9 +134,10 @@ export async function adjustInventory(req: Request, res: Response): Promise<void
   }
 
   try {
+    const scopedStoreId = assertStoreScope(req, store_id);
     const result = await adjustProductStockInStore({
       companyId,
-      requestedStoreId: store_id || req.user!.storeId,
+      requestedStoreId: scopedStoreId,
       productId: product_id,
       actualQuantity: parsedActual,
       quantityChange: parsedDelta,
