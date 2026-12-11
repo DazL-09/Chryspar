@@ -23,6 +23,7 @@ class PinSecurityService {
   static const String _keyStoreInfo = 'chryspar_store_info';
   static const String _keyAppMode = 'chryspar_app_mode';
   static const String _keyLocale = 'chryspar_locale_code';
+  static const String _keyCartJson = 'chryspar_cart_json';
   static const String defaultCashierScope = '__default__';
   static const String modeSolo = 'solo';
   static const String modeTeam = 'team';
@@ -176,7 +177,41 @@ class PinSecurityService {
   Future<void> saveCashiers(List<Map<String, dynamic>> cashiers) async {
     final encoded = jsonEncode(cashiers);
     await _write(_keyCashiers, encoded);
+    for (final c in cashiers) {
+      final id = c['id'] as String?;
+      if (id == null || id.isEmpty) continue;
+      final failed = c['failed_attempts'];
+      if (failed is num) {
+        await _write(_scopedKey(_keyFailedAttempts, id), failed.toInt().toString());
+      }
+      final cooldowns = c['cooldown_count'];
+      if (cooldowns is num) {
+        await _write(_scopedKey(_keyCooldownCount, id), cooldowns.toInt().toString());
+      }
+      if (c.containsKey('locked_until')) {
+        final lockedUntil = c['locked_until'];
+        if (lockedUntil is String && lockedUntil.isNotEmpty) {
+          await _write(_scopedKey(_keyLockoutUntil, id), lockedUntil);
+        } else {
+          await _delete(_scopedKey(_keyLockoutUntil, id));
+        }
+      }
+      final banned = c['is_banned'];
+      if (banned is bool) {
+        if (banned) {
+          await _write(_scopedKey(_keyIsBanned, id), 'true');
+        } else {
+          await _delete(_scopedKey(_keyIsBanned, id));
+        }
+      }
+    }
   }
+
+  Future<void> saveCartJson(String json) => _write(_keyCartJson, json);
+
+  Future<String?> readCartJson() => _read(_keyCartJson);
+
+  Future<void> clearCartJson() => _delete(_keyCartJson);
 
   Future<List<Map<String, dynamic>>> getCashiers() async {
     final raw = await _read(_keyCashiers);
@@ -304,6 +339,7 @@ class PinSecurityService {
   Future<void> clearTenantData() async {
     await _delete(_keyStoreInfo);
     await _delete(_keyCashiers);
+    await _delete(_keyCartJson);
     await _delete('chryspar_pin_verifier_secret');
     await _delete('chryspar_pin_verifiers_json');
   }
@@ -333,8 +369,13 @@ class PinSecurityService {
         : cashiers;
 
     for (final cashier in candidates) {
-      if (!isSolo && cashier['is_banned'] == true) {
-        continue;
+      final cashierEntryId = cashier['id'] as String?;
+      if (!isSolo && cashierEntryId != null) {
+        if (cashier['is_banned'] == true ||
+            await isBanned(cashierId: cashierEntryId) ||
+            await isLockedOut(cashierId: cashierEntryId)) {
+          continue;
+        }
       }
       final pinHash = cashier['pin_hash'] as String?;
       if (pinHash != null && pinHash.isNotEmpty) {
@@ -346,7 +387,7 @@ class PinSecurityService {
             isMatch = await Isolate.run(() => BCrypt.checkpw(pin, pinHash));
           }
           if (isMatch) {
-            await resetFailedAttempts(cashierId: cashierId);
+            await resetFailedAttempts(cashierId: cashierEntryId ?? cashierId);
             return cashier;
           }
         } catch (_) {}

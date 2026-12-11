@@ -21,7 +21,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? e]) : super(e ?? _openConnection());
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -41,6 +41,9 @@ class AppDatabase extends _$AppDatabase {
           }
           if (from < 5) {
             await m.createTable(localUserProfiles);
+          }
+          if (from < 6) {
+            await m.addColumn(syncOutbox, syncOutbox.nextRetryAt);
           }
         },
       );
@@ -91,10 +94,45 @@ class AppDatabase extends _$AppDatabase {
   }
 
   Future<List<SyncOutboxData>> getPendingOutbox() {
+    final now = DateTime.now();
     return (select(syncOutbox)
-          ..where((tbl) => tbl.status.equals('PENDING'))
+          ..where(
+            (tbl) =>
+                tbl.status.equals('PENDING') &
+                (tbl.nextRetryAt.isNull() | tbl.nextRetryAt.isSmallerOrEqualValue(now)),
+          )
           ..orderBy([(tbl) => OrderingTerm.asc(tbl.createdAt)]))
         .get();
+  }
+
+  Future<void> persistOutboxBackoff(List<int> ids) async {
+    if (ids.isEmpty) return;
+    await transaction(() async {
+      final rows = await (select(syncOutbox)..where((tbl) => tbl.id.isIn(ids))).get();
+      final now = DateTime.now();
+      for (final row in rows) {
+        final nextRetryCount = row.retryCount + 1;
+        final exp = nextRetryCount.clamp(0, 8);
+        final delaySeconds = (2 * (1 << exp)).clamp(2, 300);
+        await (update(syncOutbox)..where((tbl) => tbl.id.equals(row.id))).write(
+          SyncOutboxCompanion(
+            retryCount: Value(nextRetryCount),
+            nextRetryAt: Value(now.add(Duration(seconds: delaySeconds))),
+          ),
+        );
+      }
+    });
+  }
+
+  Future<int> deletePendingOutboxByRecord(String recordId, String recordType) {
+    return (delete(syncOutbox)
+          ..where(
+            (tbl) =>
+                tbl.recordId.equals(recordId) &
+                tbl.recordType.equals(recordType) &
+                tbl.status.equals('PENDING'),
+          ))
+        .go();
   }
 
   Future<List<SyncOutboxData>> getRejectedOutbox() {
@@ -106,7 +144,7 @@ class AppDatabase extends _$AppDatabase {
 
   Future<int> requeueRejectedOutbox() {
     return (update(syncOutbox)..where((tbl) => tbl.status.equals('REJECTED')))
-        .write(const SyncOutboxCompanion(status: Value('PENDING')));
+        .write(const SyncOutboxCompanion(status: Value('PENDING'), nextRetryAt: Value(null)));
   }
 
   Future<int> removeOutboxRecord(String recordId) {

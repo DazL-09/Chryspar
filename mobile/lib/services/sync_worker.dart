@@ -151,6 +151,13 @@ class SyncWorker {
     }
   }
 
+  Future<SyncResult> _failWithBackoff(List<SyncOutboxData> chunk, SyncResult result) async {
+    try {
+      await syncRepository.persistRetryBackoff(chunk.map((c) => c.id).toList());
+    } catch (_) {}
+    return result;
+  }
+
   Future<SyncResult> _sendChunkWithRetry({
     required List<SyncOutboxData> chunk,
     required String token,
@@ -165,21 +172,30 @@ class SyncWorker {
           await Future<void>.delayed(computeBackoffWithJitter(attempt));
           continue;
         }
-        return SyncResult(
-          success: false,
-          errorMessage: 'Gagal menghubungi server (${statusCode ?? "network"}): ${e.message}',
+        return _failWithBackoff(
+          chunk,
+          SyncResult(
+            success: false,
+            errorMessage: 'Gagal menghubungi server (${statusCode ?? "network"}): ${e.message}',
+          ),
         );
       } catch (e) {
-        return SyncResult(
-          success: false,
-          errorMessage: 'Gagal menghubungi server: $e',
+        return _failWithBackoff(
+          chunk,
+          SyncResult(
+            success: false,
+            errorMessage: 'Gagal menghubungi server: $e',
+          ),
         );
       }
     }
 
-    return SyncResult(
-      success: false,
-      errorMessage: 'Melebihi batas percobaan ulang sinkronisasi.',
+    return _failWithBackoff(
+      chunk,
+      SyncResult(
+        success: false,
+        errorMessage: 'Melebihi batas percobaan ulang sinkronisasi.',
+      ),
     );
   }
 }

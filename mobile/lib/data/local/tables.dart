@@ -76,6 +76,7 @@ class SyncOutbox extends Table {
   TextColumn get payloadJson => text()();
   TextColumn get status => text().withDefault(const Constant('PENDING'))();
   IntColumn get retryCount => integer().withDefault(const Constant(0))();
+  DateTimeColumn get nextRetryAt => dateTime().nullable()();
   DateTimeColumn get createdAt => dateTime()();
 }
 

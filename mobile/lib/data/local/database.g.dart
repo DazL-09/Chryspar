@@ -2642,6 +2642,17 @@ class $SyncOutboxTable extends SyncOutbox
     requiredDuringInsert: false,
     defaultValue: const Constant(0),
   );
+  static const VerificationMeta _nextRetryAtMeta = const VerificationMeta(
+    'nextRetryAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> nextRetryAt = GeneratedColumn<DateTime>(
+    'next_retry_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -2661,6 +2672,7 @@ class $SyncOutboxTable extends SyncOutbox
     payloadJson,
     status,
     retryCount,
+    nextRetryAt,
     createdAt,
   ];
   @override
@@ -2717,6 +2729,15 @@ class $SyncOutboxTable extends SyncOutbox
         retryCount.isAcceptableOrUnknown(data['retry_count']!, _retryCountMeta),
       );
     }
+    if (data.containsKey('next_retry_at')) {
+      context.handle(
+        _nextRetryAtMeta,
+        nextRetryAt.isAcceptableOrUnknown(
+          data['next_retry_at']!,
+          _nextRetryAtMeta,
+        ),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -2758,6 +2779,10 @@ class $SyncOutboxTable extends SyncOutbox
         DriftSqlType.int,
         data['${effectivePrefix}retry_count'],
       )!,
+      nextRetryAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}next_retry_at'],
+      ),
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -2778,6 +2803,7 @@ class SyncOutboxData extends DataClass implements Insertable<SyncOutboxData> {
   final String payloadJson;
   final String status;
   final int retryCount;
+  final DateTime? nextRetryAt;
   final DateTime createdAt;
   const SyncOutboxData({
     required this.id,
@@ -2786,6 +2812,7 @@ class SyncOutboxData extends DataClass implements Insertable<SyncOutboxData> {
     required this.payloadJson,
     required this.status,
     required this.retryCount,
+    this.nextRetryAt,
     required this.createdAt,
   });
   @override
@@ -2797,6 +2824,9 @@ class SyncOutboxData extends DataClass implements Insertable<SyncOutboxData> {
     map['payload_json'] = Variable<String>(payloadJson);
     map['status'] = Variable<String>(status);
     map['retry_count'] = Variable<int>(retryCount);
+    if (!nullToAbsent || nextRetryAt != null) {
+      map['next_retry_at'] = Variable<DateTime>(nextRetryAt);
+    }
     map['created_at'] = Variable<DateTime>(createdAt);
     return map;
   }
@@ -2809,6 +2839,9 @@ class SyncOutboxData extends DataClass implements Insertable<SyncOutboxData> {
       payloadJson: Value(payloadJson),
       status: Value(status),
       retryCount: Value(retryCount),
+      nextRetryAt: nextRetryAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(nextRetryAt),
       createdAt: Value(createdAt),
     );
   }
@@ -2825,6 +2858,7 @@ class SyncOutboxData extends DataClass implements Insertable<SyncOutboxData> {
       payloadJson: serializer.fromJson<String>(json['payloadJson']),
       status: serializer.fromJson<String>(json['status']),
       retryCount: serializer.fromJson<int>(json['retryCount']),
+      nextRetryAt: serializer.fromJson<DateTime?>(json['nextRetryAt']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
     );
   }
@@ -2838,6 +2872,7 @@ class SyncOutboxData extends DataClass implements Insertable<SyncOutboxData> {
       'payloadJson': serializer.toJson<String>(payloadJson),
       'status': serializer.toJson<String>(status),
       'retryCount': serializer.toJson<int>(retryCount),
+      'nextRetryAt': serializer.toJson<DateTime?>(nextRetryAt),
       'createdAt': serializer.toJson<DateTime>(createdAt),
     };
   }
@@ -2849,6 +2884,7 @@ class SyncOutboxData extends DataClass implements Insertable<SyncOutboxData> {
     String? payloadJson,
     String? status,
     int? retryCount,
+    Value<DateTime?> nextRetryAt = const Value.absent(),
     DateTime? createdAt,
   }) => SyncOutboxData(
     id: id ?? this.id,
@@ -2857,6 +2893,7 @@ class SyncOutboxData extends DataClass implements Insertable<SyncOutboxData> {
     payloadJson: payloadJson ?? this.payloadJson,
     status: status ?? this.status,
     retryCount: retryCount ?? this.retryCount,
+    nextRetryAt: nextRetryAt.present ? nextRetryAt.value : this.nextRetryAt,
     createdAt: createdAt ?? this.createdAt,
   );
   SyncOutboxData copyWithCompanion(SyncOutboxCompanion data) {
@@ -2873,6 +2910,9 @@ class SyncOutboxData extends DataClass implements Insertable<SyncOutboxData> {
       retryCount: data.retryCount.present
           ? data.retryCount.value
           : this.retryCount,
+      nextRetryAt: data.nextRetryAt.present
+          ? data.nextRetryAt.value
+          : this.nextRetryAt,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
     );
   }
@@ -2886,6 +2926,7 @@ class SyncOutboxData extends DataClass implements Insertable<SyncOutboxData> {
           ..write('payloadJson: $payloadJson, ')
           ..write('status: $status, ')
           ..write('retryCount: $retryCount, ')
+          ..write('nextRetryAt: $nextRetryAt, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
@@ -2899,6 +2940,7 @@ class SyncOutboxData extends DataClass implements Insertable<SyncOutboxData> {
     payloadJson,
     status,
     retryCount,
+    nextRetryAt,
     createdAt,
   );
   @override
@@ -2911,6 +2953,7 @@ class SyncOutboxData extends DataClass implements Insertable<SyncOutboxData> {
           other.payloadJson == this.payloadJson &&
           other.status == this.status &&
           other.retryCount == this.retryCount &&
+          other.nextRetryAt == this.nextRetryAt &&
           other.createdAt == this.createdAt);
 }
 
@@ -2921,6 +2964,7 @@ class SyncOutboxCompanion extends UpdateCompanion<SyncOutboxData> {
   final Value<String> payloadJson;
   final Value<String> status;
   final Value<int> retryCount;
+  final Value<DateTime?> nextRetryAt;
   final Value<DateTime> createdAt;
   const SyncOutboxCompanion({
     this.id = const Value.absent(),
@@ -2929,6 +2973,7 @@ class SyncOutboxCompanion extends UpdateCompanion<SyncOutboxData> {
     this.payloadJson = const Value.absent(),
     this.status = const Value.absent(),
     this.retryCount = const Value.absent(),
+    this.nextRetryAt = const Value.absent(),
     this.createdAt = const Value.absent(),
   });
   SyncOutboxCompanion.insert({
@@ -2938,6 +2983,7 @@ class SyncOutboxCompanion extends UpdateCompanion<SyncOutboxData> {
     required String payloadJson,
     this.status = const Value.absent(),
     this.retryCount = const Value.absent(),
+    this.nextRetryAt = const Value.absent(),
     required DateTime createdAt,
   }) : recordId = Value(recordId),
        recordType = Value(recordType),
@@ -2950,6 +2996,7 @@ class SyncOutboxCompanion extends UpdateCompanion<SyncOutboxData> {
     Expression<String>? payloadJson,
     Expression<String>? status,
     Expression<int>? retryCount,
+    Expression<DateTime>? nextRetryAt,
     Expression<DateTime>? createdAt,
   }) {
     return RawValuesInsertable({
@@ -2959,6 +3006,7 @@ class SyncOutboxCompanion extends UpdateCompanion<SyncOutboxData> {
       if (payloadJson != null) 'payload_json': payloadJson,
       if (status != null) 'status': status,
       if (retryCount != null) 'retry_count': retryCount,
+      if (nextRetryAt != null) 'next_retry_at': nextRetryAt,
       if (createdAt != null) 'created_at': createdAt,
     });
   }
@@ -2970,6 +3018,7 @@ class SyncOutboxCompanion extends UpdateCompanion<SyncOutboxData> {
     Value<String>? payloadJson,
     Value<String>? status,
     Value<int>? retryCount,
+    Value<DateTime?>? nextRetryAt,
     Value<DateTime>? createdAt,
   }) {
     return SyncOutboxCompanion(
@@ -2979,6 +3028,7 @@ class SyncOutboxCompanion extends UpdateCompanion<SyncOutboxData> {
       payloadJson: payloadJson ?? this.payloadJson,
       status: status ?? this.status,
       retryCount: retryCount ?? this.retryCount,
+      nextRetryAt: nextRetryAt ?? this.nextRetryAt,
       createdAt: createdAt ?? this.createdAt,
     );
   }
@@ -3004,6 +3054,9 @@ class SyncOutboxCompanion extends UpdateCompanion<SyncOutboxData> {
     if (retryCount.present) {
       map['retry_count'] = Variable<int>(retryCount.value);
     }
+    if (nextRetryAt.present) {
+      map['next_retry_at'] = Variable<DateTime>(nextRetryAt.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -3019,6 +3072,7 @@ class SyncOutboxCompanion extends UpdateCompanion<SyncOutboxData> {
           ..write('payloadJson: $payloadJson, ')
           ..write('status: $status, ')
           ..write('retryCount: $retryCount, ')
+          ..write('nextRetryAt: $nextRetryAt, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
@@ -4976,6 +5030,7 @@ typedef $$SyncOutboxTableCreateCompanionBuilder = SyncOutboxCompanion Function({
   required String payloadJson,
   Value<String> status,
   Value<int> retryCount,
+  Value<DateTime?> nextRetryAt,
   required DateTime createdAt,
 });
 typedef $$SyncOutboxTableUpdateCompanionBuilder = SyncOutboxCompanion Function({
@@ -4985,6 +5040,7 @@ typedef $$SyncOutboxTableUpdateCompanionBuilder = SyncOutboxCompanion Function({
   Value<String> payloadJson,
   Value<String> status,
   Value<int> retryCount,
+  Value<DateTime?> nextRetryAt,
   Value<DateTime> createdAt,
 });
 
@@ -5024,6 +5080,11 @@ class $$SyncOutboxTableFilterComposer
 
   ColumnFilters<int> get retryCount => $composableBuilder(
     column: $table.retryCount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get nextRetryAt => $composableBuilder(
+    column: $table.nextRetryAt,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -5072,6 +5133,11 @@ class $$SyncOutboxTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<DateTime> get nextRetryAt => $composableBuilder(
+    column: $table.nextRetryAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -5108,6 +5174,11 @@ class $$SyncOutboxTableAnnotationComposer
 
   GeneratedColumn<int> get retryCount => $composableBuilder(
     column: $table.retryCount,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get nextRetryAt => $composableBuilder(
+    column: $table.nextRetryAt,
     builder: (column) => column,
   );
 
@@ -5152,6 +5223,7 @@ class $$SyncOutboxTableTableManager
                 Value<String> payloadJson = const Value.absent(),
                 Value<String> status = const Value.absent(),
                 Value<int> retryCount = const Value.absent(),
+                Value<DateTime?> nextRetryAt = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
               }) => SyncOutboxCompanion(
                 id: id,
@@ -5160,6 +5232,7 @@ class $$SyncOutboxTableTableManager
                 payloadJson: payloadJson,
                 status: status,
                 retryCount: retryCount,
+                nextRetryAt: nextRetryAt,
                 createdAt: createdAt,
               ),
           createCompanionCallback:
@@ -5170,6 +5243,7 @@ class $$SyncOutboxTableTableManager
                 required String payloadJson,
                 Value<String> status = const Value.absent(),
                 Value<int> retryCount = const Value.absent(),
+                Value<DateTime?> nextRetryAt = const Value.absent(),
                 required DateTime createdAt,
               }) => SyncOutboxCompanion.insert(
                 id: id,
@@ -5178,6 +5252,7 @@ class $$SyncOutboxTableTableManager
                 payloadJson: payloadJson,
                 status: status,
                 retryCount: retryCount,
+                nextRetryAt: nextRetryAt,
                 createdAt: createdAt,
               ),
           withReferenceMapper: (p0) => p0

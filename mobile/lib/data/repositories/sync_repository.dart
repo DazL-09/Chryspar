@@ -105,6 +105,8 @@ class SyncRepository {
 
     if (!enqueueSync) return;
 
+    await database.deletePendingOutboxByRecord(shiftId, 'SHIFT');
+
     final payloadMap = {
       'id': shiftId,
       'store_id': storeId,
@@ -304,12 +306,30 @@ class SyncRepository {
     }
   }
 
+  Future<void> persistRetryBackoff(List<int> outboxIds) {
+    return database.persistOutboxBackoff(outboxIds);
+  }
+
   Future<SyncResult> syncChunk({
     required List<SyncOutboxData> chunk,
     required String token,
   }) async {
+    final validChunk = <SyncOutboxData>[];
+    final undecodableIds = <int>[];
+    for (final item in chunk) {
+      try {
+        jsonDecode(item.payloadJson);
+        validChunk.add(item);
+      } catch (_) {
+        undecodableIds.add(item.id);
+      }
+    }
+    if (undecodableIds.isNotEmpty) {
+      await database.markOutboxRecordsRejected(undecodableIds);
+    }
+
     final idToType = <String, String>{};
-    final body = buildOrderedBatchEnvelope(chunk, idToType);
+    final body = buildOrderedBatchEnvelope(validChunk, idToType);
     final ordersList = (body['orders'] as List).cast<Map<String, dynamic>>();
     await _resolvePendingQrisProofs(ordersList, token, chunk);
 
@@ -544,7 +564,11 @@ class SyncRepository {
       if (data['success'] == true && data['data'] != null) {
         final List<dynamic> list = data['data'];
         final products = list.map((item) {
-          final priceBigInt = BigInt.tryParse(item['selling_price'].toString()) ?? BigInt.zero;
+          final rawSellingPrice = item['selling_price'];
+          final priceBigInt = BigInt.tryParse(rawSellingPrice?.toString() ?? '');
+          if (priceBigInt == null) {
+            throw FormatException('Harga produk ${item['id']} tidak valid: $rawSellingPrice');
+          }
           final stockInt = (item['current_stock'] as num?)?.toInt() ?? 0;
           return LocalProduct(
             id: item['id'],
@@ -762,6 +786,11 @@ class SyncRepository {
                 if (item is! Map) continue;
                 final itemId = item['id']?.toString() ?? '';
                 if (itemId.isEmpty) continue;
+                final parsedUnitPrice = BigInt.tryParse(item['unit_price']?.toString() ?? '');
+                final parsedSubtotal = BigInt.tryParse(item['subtotal']?.toString() ?? '');
+                if (parsedUnitPrice == null || parsedSubtotal == null) {
+                  throw FormatException('Harga item histori tidak valid pada order $id');
+                }
                 await database.into(database.localOrderItems).insertOnConflictUpdate(
                       LocalOrderItemsCompanion.insert(
                         id: itemId,
@@ -769,8 +798,8 @@ class SyncRepository {
                         productId: item['product_id']?.toString() ?? '',
                         productName: item['product_name']?.toString() ?? 'Produk',
                         quantity: (item['quantity'] as num?)?.toInt() ?? 1,
-                        unitPrice: BigInt.tryParse(item['unit_price']?.toString() ?? '0') ?? BigInt.zero,
-                        subtotal: BigInt.tryParse(item['subtotal']?.toString() ?? '0') ?? BigInt.zero,
+                        unitPrice: parsedUnitPrice,
+                        subtotal: parsedSubtotal,
                       ),
                     );
               }
@@ -778,6 +807,8 @@ class SyncRepository {
           }
         }
       });
+    } on FormatException {
+      rethrow;
     } catch (_) {}
   }
 

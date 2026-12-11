@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -297,7 +300,64 @@ class CartItem {
 
 class CartNotifier extends Notifier<Map<String, CartItem>> {
   @override
-  Map<String, CartItem> build() => {};
+  Map<String, CartItem> build() {
+    _restore();
+    return {};
+  }
+
+  Future<void> _restore() async {
+    try {
+      final raw = await ref.read(pinSecurityProvider).readCartJson();
+      if (raw == null || raw.isEmpty || state.isNotEmpty) return;
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      final items = (decoded['items'] as List<dynamic>? ?? const []);
+      final restored = <String, CartItem>{};
+      for (final entry in items) {
+        if (entry is! Map) continue;
+        final map = Map<String, dynamic>.from(entry);
+        final id = map['id'] as String?;
+        if (id == null || id.isEmpty) continue;
+        final product = LocalProduct(
+          id: id,
+          name: map['name'] as String? ?? 'Produk',
+          barcode: map['barcode'] as String?,
+          sellingPrice: BigInt.tryParse(map['selling_price']?.toString() ?? '0') ?? BigInt.zero,
+          categoryName: map['category_name'] as String?,
+          currentStock: (map['current_stock'] as num?)?.toInt() ?? 0,
+          imageUrl: map['image_url'] as String?,
+          isActive: map['is_active'] as bool? ?? true,
+        );
+        final quantity = (map['quantity'] as num?)?.toInt() ?? 0;
+        if (quantity > 0) {
+          restored[product.id] = CartItem(product: product, quantity: quantity);
+        }
+      }
+      if (restored.isNotEmpty && state.isEmpty) {
+        state = restored;
+      }
+    } catch (_) {}
+  }
+
+  void _persist() {
+    final payload = {
+      'items': state.values
+          .map(
+            (item) => {
+              'id': item.product.id,
+              'name': item.product.name,
+              'barcode': item.product.barcode,
+              'selling_price': item.product.sellingPrice.toString(),
+              'category_name': item.product.categoryName,
+              'current_stock': item.product.currentStock,
+              'image_url': item.product.imageUrl,
+              'is_active': item.product.isActive,
+              'quantity': item.quantity,
+            },
+          )
+          .toList(),
+    };
+    unawaited(ref.read(pinSecurityProvider).saveCartJson(jsonEncode(payload)));
+  }
 
   void addProduct(LocalProduct product) {
     final current = state[product.id];
@@ -309,6 +369,7 @@ class CartNotifier extends Notifier<Map<String, CartItem>> {
         product.id: current.copyWith(quantity: current.quantity + 1),
       };
     }
+    _persist();
   }
 
   void updateQuantity(String productId, int quantity) {
@@ -325,10 +386,12 @@ class CartNotifier extends Notifier<Map<String, CartItem>> {
         };
       }
     }
+    _persist();
   }
 
   void clear() {
     state = {};
+    unawaited(ref.read(pinSecurityProvider).clearCartJson());
   }
 
   BigInt get totalAmount {

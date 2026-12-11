@@ -49,6 +49,7 @@ class JsonBackupService {
                 'status': s.status,
                 'opened_at': s.openedAt.toIso8601String(),
                 'closed_at': s.closedAt?.toIso8601String(),
+                'is_synced': s.isSynced,
               })
           .toList(),
       'orders': orders
@@ -63,6 +64,7 @@ class JsonBackupService {
                 'qris_proof_url': o.qrisProofUrl,
                 'customer_name': o.customerName,
                 'created_at': o.createdAt.toIso8601String(),
+                'is_synced': o.isSynced,
               })
           .toList(),
       'order_items': orderItems
@@ -161,7 +163,7 @@ class JsonBackupService {
                       ? DateTime.tryParse(s['closed_at'] as String)
                       : null,
                 ),
-                isSynced: const Value(false),
+                isSynced: Value(s['is_synced'] as bool? ?? false),
               ),
             );
       }
@@ -183,7 +185,7 @@ class JsonBackupService {
                 qrisProofUrl: Value(o['qris_proof_url'] as String?),
                 customerName: Value(o['customer_name'] as String?),
                 createdAt: DateTime.parse(o['created_at'] as String),
-                isSynced: const Value(false),
+                isSynced: Value(o['is_synced'] as bool? ?? false),
               ),
             );
       }
