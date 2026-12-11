@@ -149,7 +149,7 @@ export async function getProducts(req: Request, res: Response): Promise<void> {
     `;
 
     const filterParams = [...params];
-    let meta: { total: number; page: number; page_size: number; total_pages: number } | undefined;
+    let meta: { total: number; page: number; page_size: number; total_pages: number; truncated?: boolean } | undefined;
 
     if (shouldPaginate) {
       queryText += ` LIMIT $${paramIndex} OFFSET $${paramIndex + 1}`;
@@ -166,6 +166,16 @@ export async function getProducts(req: Request, res: Response): Promise<void> {
     } else {
       queryText += ` LIMIT $${paramIndex}`;
       params.push(500);
+
+      const countRes = await pool.query(`SELECT COUNT(*)::int AS total ${fromWhere}`, filterParams);
+      const total = parseInt(countRes.rows[0]?.total ?? '0', 10);
+      meta = {
+        total,
+        page: 1,
+        page_size: 500,
+        total_pages: Math.max(1, Math.ceil(total / 500)),
+        truncated: total > 500,
+      };
     }
 
     const result = await pool.query(queryText, params);
@@ -518,7 +528,7 @@ export async function restockProduct(req: Request, res: Response): Promise<void>
   try {
     const result = await restockProductInStore({
       companyId,
-      requestedStoreId: req.user!.storeId || store_id,
+      requestedStoreId: store_id || req.user!.storeId,
       productId: id,
       quantity: qty,
       unitCost: cost,
@@ -559,7 +569,7 @@ export async function adjustProductStock(req: Request, res: Response): Promise<v
   try {
     const result = await adjustProductStockInStore({
       companyId,
-      requestedStoreId: req.user!.storeId || store_id,
+      requestedStoreId: store_id || req.user!.storeId,
       productId: id,
       actualQuantity: actualQty,
       userId: req.user!.userId,

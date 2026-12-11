@@ -245,6 +245,7 @@ END $$;
 
 CREATE INDEX IF NOT EXISTS idx_cash_shifts_store ON cash_shifts(store_id);
 CREATE INDEX IF NOT EXISTS idx_cash_shifts_user ON cash_shifts(user_id);
+CREATE INDEX IF NOT EXISTS idx_cash_shifts_company_status ON cash_shifts(company_id, status);
 
 -- Orders (ADR-004, ADR-005, ADR-006)
 CREATE TABLE IF NOT EXISTS orders (
@@ -286,6 +287,8 @@ END $$;
 CREATE INDEX IF NOT EXISTS idx_orders_company_id ON orders(company_id);
 CREATE INDEX IF NOT EXISTS idx_orders_store_id ON orders(store_id);
 CREATE INDEX IF NOT EXISTS idx_orders_device_id ON orders(device_id);
+CREATE INDEX IF NOT EXISTS idx_orders_shift_id ON orders(shift_id);
+CREATE INDEX IF NOT EXISTS idx_orders_company_store_status_created ON orders(company_id, store_id, status, created_at);
 
 -- Order Items (Snapshot HPP locked at server ADR-005)
 CREATE TABLE IF NOT EXISTS order_items (
@@ -300,6 +303,7 @@ CREATE TABLE IF NOT EXISTS order_items (
 );
 
 CREATE INDEX IF NOT EXISTS idx_order_items_order_id ON order_items(order_id);
+CREATE INDEX IF NOT EXISTS idx_order_items_product_id ON order_items(product_id);
 
 -- Inventory Ledger (ADR-004: Append-only ledger)
 CREATE TABLE IF NOT EXISTS inventory_ledger (
@@ -347,6 +351,7 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 );
 
 CREATE INDEX IF NOT EXISTS idx_audit_logs_company_id ON audit_logs(company_id);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_company_created ON audit_logs(company_id, created_at DESC);
 
 -- ============================================================================
 -- Row Level Security (RLS) Defense-in-Depth (ADR-0001, SPEC Section 7.1)
@@ -561,3 +566,5 @@ CREATE TABLE IF NOT EXISTS rate_limits (
     count INTEGER NOT NULL DEFAULT 1,
     reset_at TIMESTAMPTZ NOT NULL
 );
+
+CREATE INDEX IF NOT EXISTS idx_rate_limits_reset_at ON rate_limits(reset_at);

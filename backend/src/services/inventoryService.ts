@@ -225,7 +225,9 @@ export async function getStoreInventoryStock(params: {
   companyId: string;
   storeId: string;
   updatedSince?: string;
-}): Promise<StoreStockItem[]> {
+  limit?: number;
+  offset?: number;
+}): Promise<{ items: StoreStockItem[]; total?: number }> {
   const queryParams: any[] = [params.companyId, params.storeId];
   let updatedFilter = '';
 
@@ -243,6 +245,22 @@ export async function getStoreInventoryStock(params: {
     `;
   } else {
     updatedFilter = 'AND p.is_active = true';
+  }
+
+  const fromWhere = `
+     FROM products p
+     LEFT JOIN product_store_costs psc ON psc.product_id = p.id AND psc.store_id = $2
+     WHERE p.company_id = $1
+     ${updatedFilter}`;
+
+  let total: number | undefined;
+  const pageParams = [...queryParams];
+  let limitClause = '';
+  if (params.limit !== undefined) {
+    const countRes = await pool.query(`SELECT COUNT(*)::int AS total ${fromWhere}`, queryParams);
+    total = parseInt(countRes.rows[0]?.total ?? '0', 10);
+    pageParams.push(params.limit, params.offset ?? 0);
+    limitClause = ` LIMIT $${pageParams.length - 1} OFFSET $${pageParams.length}`;
   }
 
   const res = await pool.query(
@@ -269,15 +287,12 @@ export async function getStoreInventoryStock(params: {
                 WHERE il_m.product_id = p.id AND il_m.store_id = $2
               ), p.updated_at)
             ) AS updated_at
-     FROM products p
-     LEFT JOIN product_store_costs psc ON psc.product_id = p.id AND psc.store_id = $2
-     WHERE p.company_id = $1
-     ${updatedFilter}
-     ORDER BY p.name ASC`,
-    queryParams
+     ${fromWhere}
+     ORDER BY p.name ASC${limitClause}`,
+    pageParams
   );
 
-  return res.rows.map((row) => {
+  const items = res.rows.map((row) => {
     const currentStock = parseInt(row.current_stock, 10);
     const minStock = parseInt(row.min_stock, 10);
     return {
@@ -295,6 +310,8 @@ export async function getStoreInventoryStock(params: {
       updated_at: new Date(row.updated_at).toISOString(),
     };
   });
+
+  return { items, total };
 }
 
 async function resolveInventoryStore(companyId: string, requestedStoreId?: string | null): Promise<string> {
@@ -322,14 +339,18 @@ export async function getStockForCompany(params: {
   companyId: string;
   requestedStoreId?: string | null;
   updatedSince?: string;
-}): Promise<{ storeId: string; items: StoreStockItem[] }> {
+  limit?: number;
+  offset?: number;
+}): Promise<{ storeId: string; items: StoreStockItem[]; total?: number }> {
   const storeId = await resolveInventoryStore(params.companyId, params.requestedStoreId);
-  const items = await getStoreInventoryStock({
+  const { items, total } = await getStoreInventoryStock({
     companyId: params.companyId,
     storeId,
     updatedSince: params.updatedSince,
+    limit: params.limit,
+    offset: params.offset,
   });
-  return { storeId, items };
+  return { storeId, items, total };
 }
 
 export async function restockProductInStore(params: {

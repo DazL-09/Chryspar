@@ -1800,6 +1800,53 @@ test('Issue #106: resolveNeedsReviewOrder requires at least one applied mutation
   }
 });
 
+test('Issue #107: getProducts unpaginated path reports truncation meta instead of silently capping at 500', async () => {
+  const { getProducts } = await import('../../src/controllers/productController.ts');
+  const { pool } = await import('../../src/config/db.ts');
+  const origQuery = pool.query.bind(pool);
+  (pool as any).query = async (sql: string) => {
+    if (sql.includes('COUNT(*)::int AS total')) {
+      return { rows: [{ total: 501 }] };
+    }
+    return {
+      rows: [
+        {
+          id: 'prod-1',
+          company_id: 'comp-1',
+          category_id: null,
+          category_name: null,
+          barcode: null,
+          name: 'Produk Uji',
+          description: null,
+          selling_price: '1000',
+          min_stock: 0,
+          image_url: null,
+          is_active: true,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+          average_cost: '0',
+          current_stock: '3',
+        },
+      ],
+    };
+  };
+
+  try {
+    const res = mockRes();
+    await getProducts(
+      { user: { companyId: 'comp-1', userId: 'owner-1', role: 'OWNER', storeId: null }, query: {} } as any,
+      res
+    );
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.body?.data?.length, 1);
+    assert.equal(res.body?.meta?.total, 501);
+    assert.equal(res.body?.meta?.page_size, 500);
+    assert.equal(res.body?.meta?.truncated, true);
+  } finally {
+    (pool as any).query = origQuery;
+  }
+});
+
 test('Audit: authenticateToken rejects Firebase user missing from users table', async () => {
   const { authenticateToken } = await import('../../src/middleware/auth.ts');
   const { getFirebaseAuthService } = await import('../../src/services/firebaseAuthService.ts');

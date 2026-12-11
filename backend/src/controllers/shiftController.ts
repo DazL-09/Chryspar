@@ -156,13 +156,23 @@ export async function getShiftById(req: Request, res: Response): Promise<void> {
 
     const shift = shiftRes.rows[0];
 
+    const ordersPage = Math.max(1, parseInt(String(req.query.page || '1'), 10) || 1);
+    const ordersPageSize = Math.min(500, Math.max(1, parseInt(String(req.query.page_size || '500'), 10) || 500));
+
+    const ordersCountRes = await pool.query(
+      'SELECT COUNT(*)::int AS total FROM orders o WHERE o.shift_id = $1',
+      [id]
+    );
+    const ordersTotal = parseInt(ordersCountRes.rows[0]?.total ?? '0', 10);
+
     const ordersRes = await pool.query(
       `SELECT o.id, o.invoice_number, o.total_amount::text AS total_amount,
               o.payment_method, o.status, o.created_at
        FROM orders o
        WHERE o.shift_id = $1
-       ORDER BY o.created_at DESC`,
-      [id]
+       ORDER BY o.created_at DESC
+       LIMIT $2 OFFSET $3`,
+      [id, ordersPageSize, (ordersPage - 1) * ordersPageSize]
     );
 
     res.json({
@@ -177,6 +187,9 @@ export async function getShiftById(req: Request, res: Response): Promise<void> {
           ...o,
           total_amount: parseInt(o.total_amount, 10),
         })),
+        orders_total: ordersTotal,
+        orders_page: ordersPage,
+        orders_page_size: ordersPageSize,
       },
     });
   } catch (error: any) {

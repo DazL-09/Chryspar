@@ -115,6 +115,17 @@ function createMockClient(options: {
         return { rows: [{ id: params?.[0] }] };
       }
       if (normalized.includes('FROM product_store_costs')) {
+        if (normalized.includes('unnest')) {
+          const bulkStoreIds: string[] = params?.[1] || [];
+          const bulkProductIds: string[] = params?.[2] || [];
+          return {
+            rows: bulkProductIds.map((pid, i) => ({
+              store_id: bulkStoreIds[i],
+              product_id: pid,
+              average_cost: '0',
+            })),
+          };
+        }
         return { rows: [{ average_cost: '0' }] };
       }
       if (normalized.startsWith('INSERT INTO order_items')) {
@@ -124,6 +135,17 @@ function createMockClient(options: {
         return { rows: [{ id: 'ledger-1' }] };
       }
       if (normalized.includes('FROM inventory_ledger')) {
+        if (normalized.includes('GROUP BY store_id, product_id')) {
+          const bulkStoreIds: string[] = params?.[1] || [];
+          const bulkProductIds: string[] = params?.[2] || [];
+          return {
+            rows: bulkProductIds.map((pid, i) => ({
+              store_id: bulkStoreIds[i],
+              product_id: pid,
+              stock: '10',
+            })),
+          };
+        }
         return { rows: [{ current_stock: '10' }] };
       }
       if (normalized.startsWith('UPDATE orders SET total_cogs')) {
@@ -462,7 +484,30 @@ export async function runSyncServiceUnitTests(): Promise<void> {
       ),
       'Expected shift row locked FOR UPDATE scoped by company/store'
     );
+    assert.strictEqual(
+      mock4.queries.filter((q) => q.sql.includes('FROM product_store_costs') && q.sql.includes('unnest')).length,
+      1,
+      'Expected one bulk cost query per batch'
+    );
+    assert.strictEqual(
+      mock4.queries.filter((q) => q.sql.includes('GROUP BY store_id, product_id')).length,
+      1,
+      'Expected one bulk stock query per batch'
+    );
     console.log('[T-SYNC-U5] shift ownership/status, payment method, and client timestamp validation: PASSED');
+
+    const oversizedOrders = Array.from({ length: 501 }, (_, i) => ({
+      id: `80000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
+      store_id: storeId,
+      total_amount: 0,
+      payment_method: 'CASH',
+      items: [{ product_id: freeProductId, quantity: 1, unit_price: 0 }],
+    }));
+    await assert.rejects(
+      processBatchSync(deviceAuthUser, { shifts: [], orders: oversizedOrders }, deviceId),
+      /terlalu besar/
+    );
+    console.log('[T-SYNC-U6] batch size cap rejects oversized batches: PASSED');
   } finally {
     (pool as any).connect = originalConnect;
   }

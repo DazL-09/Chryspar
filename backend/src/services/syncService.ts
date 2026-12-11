@@ -3,8 +3,18 @@ import { pool } from '../config/db';
 import { AuthPayload } from '../middleware/auth';
 import { getMovingAverageCost, hasNegativeStock, recordLedgerMutation } from './inventoryService';
 import { reconcileShift } from './shiftService';
+import { HttpError } from '../utils/httpError';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const MAX_BATCH_ORDERS = 500;
+const MAX_BATCH_SHIFTS = 100;
+
+interface BatchPrefetch {
+  catalogPrices: Map<string, number>;
+  costsByStoreProduct: Map<string, number>;
+  runningStockByStoreProduct: Map<string, number>;
+}
 
 export interface BatchSyncItem {
   id?: string;
@@ -315,7 +325,8 @@ async function processOrderRecord(
   user: AuthPayload,
   o: BatchSyncOrder,
   defaultStoreId: string,
-  deviceId: string | null = null
+  deviceId: string | null = null,
+  prefetch?: BatchPrefetch
 ): Promise<{ status: 'accepted' | 'duplicate'; id: string; shiftId?: string }> {
   const orderId = o.id || o.client_order_uuid;
   if (!orderId) {
@@ -385,13 +396,18 @@ async function processOrderRecord(
       })
     )
   );
-  const catalogRes = await client.query(
-    'SELECT id, name, selling_price FROM products WHERE id = ANY($1::uuid[]) AND company_id = $2 ORDER BY id FOR UPDATE',
-    [productIds, companyId]
-  );
-  const catalogPrices = new Map<string, number>();
-  for (const row of catalogRes.rows) {
-    catalogPrices.set(row.id, Math.round(Number(row.selling_price) || 0));
+  let catalogPrices: Map<string, number>;
+  if (prefetch) {
+    catalogPrices = prefetch.catalogPrices;
+  } else {
+    const catalogRes = await client.query(
+      'SELECT id, name, selling_price FROM products WHERE id = ANY($1::uuid[]) AND company_id = $2 ORDER BY id FOR UPDATE',
+      [productIds, companyId]
+    );
+    catalogPrices = new Map<string, number>();
+    for (const row of catalogRes.rows) {
+      catalogPrices.set(row.id, Math.round(Number(row.selling_price) || 0));
+    }
   }
   for (const pid of productIds) {
     if (!catalogPrices.has(pid)) {
@@ -444,8 +460,11 @@ async function processOrderRecord(
 
   for (const item of normalizedItems) {
     const qty = item.quantity;
+    const pairKey = `${storeId}|${item.product_id}`;
 
-    const unitCostSnapshot = await getMovingAverageCost(item.product_id, storeId, client);
+    const unitCostSnapshot = prefetch
+      ? prefetch.costsByStoreProduct.get(pairKey) ?? 0
+      : await getMovingAverageCost(item.product_id, storeId, client);
     const unitPrice = item.unitPrice;
     const subtotal = item.subtotal;
     const itemCogs = qty * unitCostSnapshot;
@@ -473,7 +492,14 @@ async function processOrderRecord(
       client
     );
 
-    const isNegative = await hasNegativeStock(item.product_id, storeId, client);
+    let isNegative: boolean;
+    if (prefetch) {
+      const nextStock = (prefetch.runningStockByStoreProduct.get(pairKey) ?? 0) - qty;
+      prefetch.runningStockByStoreProduct.set(pairKey, nextStock);
+      isNegative = nextStock < 0;
+    } else {
+      isNegative = await hasNegativeStock(item.product_id, storeId, client);
+    }
     if (isNegative) {
       requiresReview = true;
     }
@@ -507,6 +533,15 @@ export async function processBatchSync(
   const rejectedShiftIds = new Set<string>();
 
   try {
+    const rawOrders = Array.isArray(payload.orders) ? payload.orders : [];
+    const rawShifts = Array.isArray(payload.shifts) ? payload.shifts : [];
+    if (rawOrders.length > MAX_BATCH_ORDERS || rawShifts.length > MAX_BATCH_SHIFTS) {
+      throw new HttpError(
+        413,
+        `Batch terlalu besar: maksimal ${MAX_BATCH_ORDERS} order dan ${MAX_BATCH_SHIFTS} shift per batch`
+      );
+    }
+
     await client.query('BEGIN');
 
     let defaultStoreId = user.storeId || '';
@@ -571,13 +606,80 @@ export async function processBatchSync(
     }
 
     const orders = Array.isArray(payload.orders) ? payload.orders : [];
+
+    const batchProductIds = new Set<string>();
+    const batchPairs = new Map<string, { storeId: string; productId: string }>();
+    for (const o of orders) {
+      if (!o || !Array.isArray(o.items)) continue;
+      let resolvedStoreId: string | null = null;
+      try {
+        resolvedStoreId = await resolveStoreContext(client, companyId, user.storeId, o.store_id, defaultStoreId);
+      } catch {
+        resolvedStoreId = null;
+      }
+      if (!resolvedStoreId) continue;
+      for (const item of o.items) {
+        const pid = item?.product_id ? String(item.product_id) : '';
+        if (!pid || !UUID_REGEX.test(pid)) continue;
+        batchProductIds.add(pid);
+        batchPairs.set(`${resolvedStoreId}|${pid}`, { storeId: resolvedStoreId, productId: pid });
+      }
+    }
+
+    const batchPrefetch: BatchPrefetch = {
+      catalogPrices: new Map<string, number>(),
+      costsByStoreProduct: new Map<string, number>(),
+      runningStockByStoreProduct: new Map<string, number>(),
+    };
+    if (batchProductIds.size > 0) {
+      const lockRes = await client.query(
+        'SELECT id, name, selling_price FROM products WHERE id = ANY($1::uuid[]) AND company_id = $2 ORDER BY id FOR UPDATE',
+        [Array.from(batchProductIds), companyId]
+      );
+      for (const row of lockRes.rows) {
+        batchPrefetch.catalogPrices.set(row.id, Math.round(Number(row.selling_price) || 0));
+      }
+
+      const pairStoreIds = Array.from(batchPairs.values()).map((p) => p.storeId);
+      const pairProductIds = Array.from(batchPairs.values()).map((p) => p.productId);
+
+      const costsRes = await client.query(
+        `SELECT store_id, product_id, average_cost
+         FROM product_store_costs
+         WHERE company_id = $1
+           AND (store_id, product_id) IN (SELECT unnest($2::uuid[]), unnest($3::uuid[]))`,
+        [companyId, pairStoreIds, pairProductIds]
+      );
+      for (const row of costsRes.rows) {
+        batchPrefetch.costsByStoreProduct.set(
+          `${row.store_id}|${row.product_id}`,
+          Math.round(Number(row.average_cost) || 0)
+        );
+      }
+
+      const stocksRes = await client.query(
+        `SELECT store_id, product_id, COALESCE(SUM(quantity), 0) AS stock
+         FROM inventory_ledger
+         WHERE company_id = $1
+           AND (store_id, product_id) IN (SELECT unnest($2::uuid[]), unnest($3::uuid[]))
+         GROUP BY store_id, product_id`,
+        [companyId, pairStoreIds, pairProductIds]
+      );
+      for (const row of stocksRes.rows) {
+        batchPrefetch.runningStockByStoreProduct.set(
+          `${row.store_id}|${row.product_id}`,
+          parseInt(row.stock, 10) || 0
+        );
+      }
+    }
+
     for (let i = 0; i < orders.length; i++) {
       const o = orders[i];
       const savepoint = `sp_order_${i}`;
       await client.query(`SAVEPOINT ${savepoint}`);
 
       try {
-        const result = await processOrderRecord(client, user, o, defaultStoreId, deviceId);
+        const result = await processOrderRecord(client, user, o, defaultStoreId, deviceId, batchPrefetch);
         if (result.status === 'accepted') {
           accepted.push(result.id);
           if (result.shiftId) {

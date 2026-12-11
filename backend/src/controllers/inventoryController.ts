@@ -25,11 +25,17 @@ export async function getStock(req: Request, res: Response): Promise<void> {
     return;
   }
 
+  const shouldPaginate = req.query.page !== undefined || req.query.page_size !== undefined;
+  const page = Math.max(1, parseInt((req.query.page as string) || '1', 10) || 1);
+  const pageSize = Math.min(500, Math.max(1, parseInt((req.query.page_size as string) || '100', 10) || 100));
+
   try {
-    const { storeId, items } = await getStockForCompany({
+    const { storeId, items, total } = await getStockForCompany({
       companyId,
       requestedStoreId: requestedStoreId || req.user!.storeId,
       updatedSince,
+      limit: shouldPaginate ? pageSize : undefined,
+      offset: shouldPaginate ? (page - 1) * pageSize : undefined,
     });
     const lowStockAlerts = items.filter((i) => i.is_active && i.low_stock_alert);
 
@@ -38,8 +44,15 @@ export async function getStock(req: Request, res: Response): Promise<void> {
       data: items,
       meta: {
         store_id: storeId,
-        total_items: items.length,
+        total_items: total ?? items.length,
         low_stock_count: lowStockAlerts.length,
+        ...(shouldPaginate
+          ? {
+              page,
+              page_size: pageSize,
+              total_pages: Math.max(1, Math.ceil((total ?? items.length) / pageSize)),
+            }
+          : {}),
       },
     });
   } catch (error: any) {
