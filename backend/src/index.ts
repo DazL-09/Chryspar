@@ -75,6 +75,50 @@ apiRouter.get('/health', healthCheck);
 
 app.use('/api/v1', apiRouter);
 
+app.get('/pair', (req, res) => {
+  const rawCode = typeof req.query.code === 'string' ? req.query.code.trim() : '';
+  const validCode = /^[A-Za-z0-9_-]{16,128}$/.test(rawCode) ? rawCode : '';
+  const deepLink = validCode
+    ? `chryspar://pair?code=${encodeURIComponent(validCode)}`
+    : 'chryspar://pair';
+  const webLink = validCode
+    ? `https://chryspar.vercel.app/pair?code=${encodeURIComponent(validCode)}`
+    : '';
+  const escapeHtml = (s: string) =>
+    s
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.send(`<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  ${validCode ? `<meta http-equiv="refresh" content="0;url=${escapeHtml(deepLink)}" />` : ''}
+  <title>Pasangkan Perangkat Chryspar</title>
+  <style>
+    body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:#f9fafb;color:#18181b;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:24px}
+    .card{max-width:420px;width:100%;background:#fff;border:1px solid #e4e4e7;border-radius:20px;padding:28px;text-align:center}
+    h1{font-size:20px;margin:0 0 8px}
+    p{font-size:14px;color:#71717a;line-height:1.5;margin:0 0 20px}
+    .btn{display:block;background:#18181b;color:#fff;text-decoration:none;font-weight:600;font-size:14px;padding:14px 20px;border-radius:9999px;margin-bottom:14px}
+    .code{background:#f4f4f5;border:1px solid #e4e4e7;border-radius:12px;padding:12px;font-family:monospace;font-size:12px;word-break:break-all;color:#18181b}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Hubungkan Perangkat POS</h1>
+    <p>Ketuk tombol di bawah untuk membuka aplikasi Chryspar. Jika aplikasi tidak terbuka otomatis, salin link berikut ke menu <b>Gunakan Link Pairing</b> di aplikasi.</p>
+    <a class="btn" href="${escapeHtml(deepLink)}">Buka Aplikasi Chryspar</a>
+    ${webLink ? `<div class="code">${escapeHtml(webLink)}</div>` : ''}
+  </div>
+</body>
+</html>`);
+});
+
 const clientDistCandidates = [
   path.resolve(__dirname, '../../frontend/dist'),
   path.resolve(__dirname, '../frontend/dist'),
