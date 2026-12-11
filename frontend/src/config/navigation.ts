@@ -9,6 +9,7 @@ import {
   ShieldCheck,
   Users,
   Store,
+  Percent,
   LucideIcon,
 } from 'lucide-react';
 
@@ -58,6 +59,7 @@ export const SIDEBAR_NAV_GROUPS: NavGroup[] = [
     items: [
       { name: 'Staf & Kasir', href: '/staff', icon: Users },
       { name: 'Profil Toko & Struk', href: '/stores', icon: Store },
+      { name: 'Pajak & Biaya', href: '/taxes', icon: Percent },
     ],
   },
 ];

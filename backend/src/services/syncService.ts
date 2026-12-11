@@ -267,9 +267,25 @@ async function processShiftRecord(
 
 export type TaxMode = 'EXCLUSIVE' | 'INCLUSIVE';
 
+export interface TaxRuleInput {
+  id?: string;
+  name: string;
+  rate_bps: number;
+  tax_mode: TaxMode;
+}
+
+export interface TaxBreakdownItem {
+  id?: string;
+  name: string;
+  rate_bps: number;
+  tax_mode: TaxMode;
+  amount: number;
+}
+
 export interface StoreTaxConfig {
   taxRateBps: number;
   taxMode: TaxMode;
+  taxes?: TaxRuleInput[];
 }
 
 export function calculateOrderTax(
@@ -297,6 +313,53 @@ export function calculateOrderTax(
   };
 }
 
+export function calculateOrderTaxes(
+  itemsTotal: number,
+  taxes: TaxRuleInput[]
+): { subtotal: number; taxAmount: number; totalAmount: number; breakdown: TaxBreakdownItem[] } {
+  const active = taxes.filter((t) => Number(t.rate_bps) > 0);
+  if (active.length === 0 || itemsTotal <= 0) {
+    return { subtotal: itemsTotal, taxAmount: 0, totalAmount: itemsTotal, breakdown: [] };
+  }
+  const inclusive = active.filter((t) => t.tax_mode === 'INCLUSIVE');
+  const exclusive = active.filter((t) => t.tax_mode !== 'INCLUSIVE');
+
+  const inclusiveRateSum = inclusive.reduce((s, t) => s + Math.max(0, Math.round(Number(t.rate_bps) || 0)), 0);
+  const dpp = inclusiveRateSum > 0
+    ? Math.round((itemsTotal * 10000) / (10000 + inclusiveRateSum))
+    : itemsTotal;
+  const inclusiveTotal = itemsTotal - dpp;
+
+  const breakdown: TaxBreakdownItem[] = [];
+  let allocatedInclusive = 0;
+  for (let i = 0; i < inclusive.length; i++) {
+    const t = inclusive[i];
+    const rate = Math.max(0, Math.round(Number(t.rate_bps) || 0));
+    const amount = i === inclusive.length - 1
+      ? inclusiveTotal - allocatedInclusive
+      : Math.round((inclusiveTotal * rate) / inclusiveRateSum);
+    allocatedInclusive += amount;
+    breakdown.push({ id: t.id, name: t.name, rate_bps: rate, tax_mode: 'INCLUSIVE', amount });
+  }
+
+  let exclusiveTotal = 0;
+  for (const t of exclusive) {
+    const rate = Math.max(0, Math.round(Number(t.rate_bps) || 0));
+    const amount = Math.round((dpp * rate) / 10000);
+    exclusiveTotal += amount;
+    breakdown.push({ id: t.id, name: t.name, rate_bps: rate, tax_mode: 'EXCLUSIVE', amount });
+  }
+
+  const totalAmount = itemsTotal + exclusiveTotal;
+  const taxAmount = inclusiveTotal + exclusiveTotal;
+  return {
+    subtotal: dpp,
+    taxAmount,
+    totalAmount,
+    breakdown,
+  };
+}
+
 export function validateOrderPricing(
   items: any[],
   catalogPrices: Map<string, number>,
@@ -308,6 +371,7 @@ export function validateOrderPricing(
   taxAmount: number;
   taxRateBps: number;
   taxMode: TaxMode;
+  taxBreakdown: TaxBreakdownItem[];
   totalAmount: number;
   paymentAmount: number;
   changeAmount: number;
@@ -340,14 +404,19 @@ export function validateOrderPricing(
 
   const taxRateBps = Math.max(0, Math.min(10000, Math.round(Number(storeTax.taxRateBps) || 0)));
   const taxMode: TaxMode = storeTax.taxMode === 'INCLUSIVE' ? 'INCLUSIVE' : 'EXCLUSIVE';
-  const { subtotal, taxAmount, totalAmount } = calculateOrderTax(itemsTotal, taxRateBps, taxMode);
+  const multi = storeTax.taxes && storeTax.taxes.length > 0
+    ? calculateOrderTaxes(itemsTotal, storeTax.taxes)
+    : null;
+  const single = multi ?? calculateOrderTax(itemsTotal, taxRateBps, taxMode);
+  const { subtotal, taxAmount, totalAmount } = single;
+  const taxBreakdown = multi ? multi.breakdown : [];
 
   if (clientTotalAmount === undefined || clientTotalAmount === null) {
     throw new Error('Total pesanan (total_amount) wajib diisi');
   }
   const parsedTotal = Math.round(Number(clientTotalAmount));
   if (isNaN(parsedTotal) || parsedTotal !== totalAmount) {
-    throw new Error(`Total pesanan (${clientTotalAmount}) tidak cocok dengan total setelah PPN (${totalAmount})`);
+    throw new Error(`Total pesanan (${clientTotalAmount}) tidak cocok dengan total setelah pajak (${totalAmount})`);
   }
 
   const paymentAmount = clientPaymentAmount !== undefined && clientPaymentAmount !== null
@@ -360,8 +429,9 @@ export function validateOrderPricing(
   return {
     subtotal,
     taxAmount,
-    taxRateBps,
+    taxRateBps: multi ? 0 : taxRateBps,
     taxMode,
+    taxBreakdown,
     totalAmount,
     paymentAmount,
     changeAmount: paymentAmount - totalAmount,
@@ -475,27 +545,39 @@ async function processOrderRecord(
     }
   }
 
-  const storeTaxRes = await client.query(
-    'SELECT tax_rate_bps, tax_mode FROM stores WHERE id = $1 AND company_id = $2 LIMIT 1',
-    [storeId, companyId]
-  );
+  const [storeTaxRes, storeTaxesRows] = await Promise.all([
+    client.query(
+      'SELECT tax_rate_bps, tax_mode FROM stores WHERE id = $1 AND company_id = $2 LIMIT 1',
+      [storeId, companyId]
+    ),
+    client.query(
+      'SELECT id, name, rate_bps, tax_mode FROM store_taxes WHERE company_id = $1 AND store_id = $2 AND is_active = true ORDER BY created_at ASC',
+      [companyId, storeId]
+    ),
+  ]);
   const storeTax: StoreTaxConfig = {
     taxRateBps: Number(storeTaxRes.rows[0]?.tax_rate_bps ?? 0),
     taxMode: storeTaxRes.rows[0]?.tax_mode === 'INCLUSIVE' ? 'INCLUSIVE' : 'EXCLUSIVE',
+    taxes: storeTaxesRows.rows.map((r: any) => ({
+      id: r.id,
+      name: r.name,
+      rate_bps: Number(r.rate_bps || 0),
+      tax_mode: r.tax_mode === 'INCLUSIVE' ? 'INCLUSIVE' : 'EXCLUSIVE',
+    })),
   };
 
   const pricing = validateOrderPricing(o.items, catalogPrices, o.total_amount, o.payment_amount, storeTax);
-  const { subtotal, taxAmount, taxRateBps, taxMode, totalAmount, paymentAmount, changeAmount, normalizedItems } = pricing;
+  const { subtotal, taxAmount, taxRateBps, taxMode, taxBreakdown, totalAmount, paymentAmount, changeAmount, normalizedItems } = pricing;
   const cashierId = await resolveOrderCashierId(client, user, o.cashier_id, deviceId);
 
   const insertRes = await client.query(
     `INSERT INTO orders (
        id, company_id, store_id, cashier_id, shift_id, device_id, invoice_number,
-       subtotal, tax_rate_bps, tax_mode, tax_amount,
+       subtotal, tax_rate_bps, tax_mode, tax_amount, tax_breakdown,
        total_amount, total_cogs, payment_method, payment_amount, change_amount,
        qris_proof_url, customer_name, status, needs_review, created_at
      )
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 0, $13, $14, $15, $16, $17, 'COMPLETED', false, $18)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 0, $14, $15, $16, $17, $18, 'COMPLETED', false, $19)
      ON CONFLICT (id) DO NOTHING
      RETURNING id`,
     [
@@ -510,6 +592,7 @@ async function processOrderRecord(
       taxRateBps,
       taxMode,
       taxAmount,
+      taxBreakdown.length > 0 ? JSON.stringify(taxBreakdown) : null,
       totalAmount,
       paymentMethod,
       paymentAmount,

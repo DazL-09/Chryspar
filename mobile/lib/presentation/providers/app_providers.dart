@@ -50,20 +50,138 @@ class LocaleNotifier extends Notifier<Locale> {
 
 final localeProvider = NotifierProvider<LocaleNotifier, Locale>(LocaleNotifier.new);
 
+class StoreTaxRule {
+  final String? id;
+  final String name;
+  final int rateBps;
+  final String taxMode;
+
+  const StoreTaxRule({
+    this.id,
+    required this.name,
+    required this.rateBps,
+    this.taxMode = 'EXCLUSIVE',
+  });
+
+  factory StoreTaxRule.fromJson(Map<String, dynamic> json) {
+    final rawBps = json['rate_bps'];
+    final parsedBps = rawBps is num ? rawBps.toInt() : int.tryParse('${rawBps ?? 0}') ?? 0;
+    final rawMode = (json['tax_mode'] as String? ?? 'EXCLUSIVE').toUpperCase();
+    return StoreTaxRule(
+      id: json['id'] as String?,
+      name: (json['name'] as String? ?? 'Pajak').trim(),
+      rateBps: parsedBps.clamp(0, 10000),
+      taxMode: rawMode == 'INCLUSIVE' ? 'INCLUSIVE' : 'EXCLUSIVE',
+    );
+  }
+}
+
+class TaxLineItem {
+  final String name;
+  final int rateBps;
+  final String taxMode;
+  final int amount;
+
+  const TaxLineItem({
+    required this.name,
+    required this.rateBps,
+    required this.taxMode,
+    required this.amount,
+  });
+}
+
 class TerminalIdentity {
   final String? storeId;
   final String? storeName;
   final String? companyName;
   final String? mode;
+  final int taxRateBps;
+  final String taxMode;
+  final List<StoreTaxRule> taxes;
 
-  const TerminalIdentity({this.storeId, this.storeName, this.companyName, this.mode});
+  const TerminalIdentity({
+    this.storeId,
+    this.storeName,
+    this.companyName,
+    this.mode,
+    this.taxRateBps = 0,
+    this.taxMode = 'EXCLUSIVE',
+    this.taxes = const [],
+  });
 
   factory TerminalIdentity.fromStoreInfo(Map<String, dynamic>? info, {String? mode}) {
+    final rawBps = info?['tax_rate_bps'];
+    final parsedBps = rawBps is num ? rawBps.toInt() : int.tryParse('${rawBps ?? 0}') ?? 0;
+    final rawTaxMode = (info?['tax_mode'] as String? ?? 'EXCLUSIVE').toUpperCase();
+    final rawTaxes = info?['taxes'];
+    final parsedTaxes = rawTaxes is List
+        ? rawTaxes
+            .whereType<Map>()
+            .map((m) => StoreTaxRule.fromJson(Map<String, dynamic>.from(m)))
+            .where((t) => t.rateBps > 0)
+            .toList()
+        : <StoreTaxRule>[];
     return TerminalIdentity(
       storeId: info?['id'] as String?,
       storeName: info?['name'] as String?,
       companyName: info?['company_name'] as String?,
       mode: mode,
+      taxRateBps: parsedBps.clamp(0, 10000),
+      taxMode: rawTaxMode == 'INCLUSIVE' ? 'INCLUSIVE' : 'EXCLUSIVE',
+      taxes: parsedTaxes,
+    );
+  }
+
+  ({int subtotal, int taxAmount, int totalAmount, List<TaxLineItem> lines}) computeTax(int itemsTotal) {
+    if (isSolo || itemsTotal <= 0) {
+      return (subtotal: itemsTotal, taxAmount: 0, totalAmount: itemsTotal, lines: const []);
+    }
+    if (taxes.isNotEmpty) {
+      final inclusive = taxes.where((t) => t.taxMode == 'INCLUSIVE').toList();
+      final exclusive = taxes.where((t) => t.taxMode != 'INCLUSIVE').toList();
+      final incRateSum = inclusive.fold<int>(0, (s, t) => s + t.rateBps);
+      final dpp = incRateSum > 0 ? ((itemsTotal * 10000) / (10000 + incRateSum)).round() : itemsTotal;
+      final incTotal = itemsTotal - dpp;
+      final lines = <TaxLineItem>[];
+      var allocated = 0;
+      for (var i = 0; i < inclusive.length; i++) {
+        final t = inclusive[i];
+        final amt = i == inclusive.length - 1 ? incTotal - allocated : ((incTotal * t.rateBps) / incRateSum).round();
+        allocated += amt;
+        lines.add(TaxLineItem(name: t.name, rateBps: t.rateBps, taxMode: 'INCLUSIVE', amount: amt));
+      }
+      var excTotal = 0;
+      for (final t in exclusive) {
+        final amt = ((dpp * t.rateBps) / 10000).round();
+        excTotal += amt;
+        lines.add(TaxLineItem(name: t.name, rateBps: t.rateBps, taxMode: 'EXCLUSIVE', amount: amt));
+      }
+      return (
+        subtotal: dpp,
+        taxAmount: incTotal + excTotal,
+        totalAmount: itemsTotal + excTotal,
+        lines: lines,
+      );
+    }
+    if (taxRateBps <= 0) {
+      return (subtotal: itemsTotal, taxAmount: 0, totalAmount: itemsTotal, lines: const []);
+    }
+    if (taxMode == 'INCLUSIVE') {
+      final subtotal = ((itemsTotal * 10000) / (10000 + taxRateBps)).round();
+      final taxAmt = itemsTotal - subtotal;
+      return (
+        subtotal: subtotal,
+        taxAmount: taxAmt,
+        totalAmount: itemsTotal,
+        lines: [TaxLineItem(name: 'PPN', rateBps: taxRateBps, taxMode: 'INCLUSIVE', amount: taxAmt)],
+      );
+    }
+    final taxAmount = ((itemsTotal * taxRateBps) / 10000).round();
+    return (
+      subtotal: itemsTotal,
+      taxAmount: taxAmount,
+      totalAmount: itemsTotal + taxAmount,
+      lines: [TaxLineItem(name: 'PPN', rateBps: taxRateBps, taxMode: 'EXCLUSIVE', amount: taxAmount)],
     );
   }
 

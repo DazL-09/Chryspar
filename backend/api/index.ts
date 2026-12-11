@@ -17,7 +17,20 @@ function ensurePairingColumns(): Promise<void> {
          ALTER TABLE orders ADD COLUMN IF NOT EXISTS subtotal BIGINT;
          ALTER TABLE orders ADD COLUMN IF NOT EXISTS tax_rate_bps INT NOT NULL DEFAULT 0;
          ALTER TABLE orders ADD COLUMN IF NOT EXISTS tax_mode VARCHAR(20) NOT NULL DEFAULT 'EXCLUSIVE';
-         ALTER TABLE orders ADD COLUMN IF NOT EXISTS tax_amount BIGINT NOT NULL DEFAULT 0;`
+         ALTER TABLE orders ADD COLUMN IF NOT EXISTS tax_amount BIGINT NOT NULL DEFAULT 0;
+         ALTER TABLE orders ADD COLUMN IF NOT EXISTS tax_breakdown JSONB;
+         CREATE TABLE IF NOT EXISTS store_taxes (
+           id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+           company_id UUID NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+           store_id UUID NOT NULL REFERENCES stores(id) ON DELETE CASCADE,
+           name VARCHAR(100) NOT NULL,
+           rate_bps INT NOT NULL CHECK (rate_bps >= 0 AND rate_bps <= 10000),
+           tax_mode VARCHAR(20) NOT NULL DEFAULT 'EXCLUSIVE' CHECK (tax_mode IN ('EXCLUSIVE', 'INCLUSIVE')),
+           is_active BOOLEAN NOT NULL DEFAULT true,
+           created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+           updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+         );
+         CREATE INDEX IF NOT EXISTS idx_store_taxes_store_id ON store_taxes(company_id, store_id, is_active);`
       )
       .then(() => undefined)
       .catch((err) => {

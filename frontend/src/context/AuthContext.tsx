@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import {
   createUserWithEmailAndPassword,
+  EmailAuthProvider,
+  linkWithCredential,
   onAuthStateChanged,
   signInWithEmailAndPassword,
   signInWithPopup,
@@ -49,7 +51,7 @@ interface AuthContextType {
     email: string;
     password: string;
   }) => Promise<void>;
-  completeOnboarding: (input: { company_name: string; store_name?: string; name?: string }) => Promise<void>;
+  completeOnboarding: (input: { company_name: string; store_name?: string; name?: string; password?: string }) => Promise<void>;
   logout: () => Promise<void>;
   refreshProfile: () => Promise<{ needsOnboarding: boolean }>;
 }
@@ -260,8 +262,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     company_name: string;
     store_name?: string;
     name?: string;
+    password?: string;
   }): Promise<void> => {
-    await api.post('/auth/onboard', input);
+    const trimmedPassword = input.password?.trim() || '';
+    if (trimmedPassword && auth.currentUser?.email) {
+      const hasPasswordProvider = auth.currentUser.providerData.some(
+        (p) => p.providerId === 'password'
+      );
+      if (!hasPasswordProvider) {
+        const cred = EmailAuthProvider.credential(auth.currentUser.email, trimmedPassword);
+        await linkWithCredential(auth.currentUser, cred);
+      }
+    }
+    await api.post('/auth/onboard', {
+      company_name: input.company_name,
+      store_name: input.store_name,
+      name: input.name,
+    });
     if (auth.currentUser) {
       const freshToken = await auth.currentUser.getIdToken(true);
       setToken(freshToken);

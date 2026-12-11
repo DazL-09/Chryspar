@@ -494,12 +494,21 @@ export async function getStoreSyncProfile(req: Request, res: Response): Promise<
 
     const store = storeRes.rows[0];
 
-    const cashiersRes = await pool.query(
-      `SELECT id, name, ${req.device ? 'pin_hash, ' : ''}role, avatar_url
-       FROM users
-       WHERE store_id = $1 AND company_id = $2 AND is_active = true AND pin_hash IS NOT NULL`,
-      [storeId, companyId]
-    );
+    const [cashiersRes, taxesRes] = await Promise.all([
+      pool.query(
+        `SELECT id, name, ${req.device ? 'pin_hash, ' : ''}role, avatar_url
+         FROM users
+         WHERE store_id = $1 AND company_id = $2 AND is_active = true AND pin_hash IS NOT NULL`,
+        [storeId, companyId]
+      ),
+      pool.query(
+        `SELECT id, name, rate_bps, tax_mode
+         FROM store_taxes
+         WHERE company_id = $1 AND store_id = $2 AND is_active = true
+         ORDER BY created_at ASC`,
+        [companyId, storeId]
+      ),
+    ]);
 
     res.json({
       success: true,
@@ -511,6 +520,12 @@ export async function getStoreSyncProfile(req: Request, res: Response): Promise<
           phone: store.phone,
           tax_rate_bps: Number(store.tax_rate_bps ?? 0),
           tax_mode: store.tax_mode === 'INCLUSIVE' ? 'INCLUSIVE' : 'EXCLUSIVE',
+          taxes: taxesRes.rows.map((t) => ({
+            id: t.id,
+            name: t.name,
+            rate_bps: Number(t.rate_bps || 0),
+            tax_mode: t.tax_mode === 'INCLUSIVE' ? 'INCLUSIVE' : 'EXCLUSIVE',
+          })),
         },
         company: {
           id: store.company_id,

@@ -22,6 +22,7 @@ import reportRoutes from './routes/reportRoutes';
 import auditRoutes from './routes/auditRoutes';
 import deviceRoutes from './routes/deviceRoutes';
 import mediaRoutes from './routes/mediaRoutes';
+import taxRoutes from './routes/taxRoutes';
 
 const app = express();
 
@@ -71,6 +72,7 @@ apiRouter.use('/reports', reportRoutes);
 apiRouter.use('/audit-logs', auditRoutes);
 apiRouter.use('/devices', deviceRoutes);
 apiRouter.use('/media', mediaRoutes);
+apiRouter.use('/taxes', taxRoutes);
 apiRouter.get('/health', healthCheck);
 
 app.use('/api/v1', apiRouter);

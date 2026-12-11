@@ -21,6 +21,7 @@ const NeedsReviewPage = React.lazy(() => import('./pages/NeedsReviewPage').then(
 const ReportsPage = React.lazy(() => import('./pages/ReportsPage').then((m) => ({ default: m.ReportsPage })));
 const AuditLogsPage = React.lazy(() => import('./pages/AuditLogsPage').then((m) => ({ default: m.AuditLogsPage })));
 const AccountSettingsPage = React.lazy(() => import('./pages/AccountSettingsPage').then((m) => ({ default: m.AccountSettingsPage })));
+const TaxesPage = React.lazy(() => import('./pages/TaxesPage').then((m) => ({ default: m.TaxesPage })));
 
 const RequireAdmin: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user } = useAuth();
@@ -52,6 +53,7 @@ export const App: React.FC = () => {
                 <Route path="/staff" element={<RequireAdmin><StaffPage /></RequireAdmin>} />
                 <Route path="/users" element={<Navigate to="/staff" replace />} />
                 <Route path="/stores" element={<RequireAdmin><StorePage /></RequireAdmin>} />
+                <Route path="/taxes" element={<RequireAdmin><TaxesPage /></RequireAdmin>} />
                 <Route path="/shifts" element={<ShiftsPage />} />
                 <Route path="/orders" element={<OrdersPage />} />
                 <Route path="/needs-review" element={<NeedsReviewPage />} />

@@ -90,8 +90,11 @@ class CheckoutViewModel extends Notifier<CheckoutState> {
     if (state.submitting) return const CheckoutOutcome();
 
     final cart = ref.read(cartProvider);
-    final totalBigInt = ref.read(cartProvider.notifier).totalAmount;
-    final total = totalBigInt.toInt();
+    final itemsTotal = ref.read(cartProvider.notifier).totalAmount.toInt();
+    final identity = ref.read(terminalIdentityProvider);
+    final taxBreakdown = identity.computeTax(itemsTotal);
+    final total = taxBreakdown.totalAmount;
+    final totalBigInt = BigInt.from(total);
     final activeShift = ref.read(activeShiftProvider);
     final cashier = ref.read(cashierProvider);
     final orderRepo = ref.read(orderRepositoryProvider);
@@ -138,12 +141,17 @@ class CheckoutViewModel extends Notifier<CheckoutState> {
 
       final paymentAmount = paymentMethod == 'CASH' ? receivedAmount : total;
       final receiptData = ReceiptData(
-        storeName: ref.read(terminalIdentityProvider).outletLabel,
+        storeName: identity.outletLabel,
         cashierName: cashier.name ?? 'Kasir',
         customerName: customerName,
         invoiceNumber: invoiceNumber,
         createdAt: now,
         paymentMethod: paymentMethod,
+        subtotal: taxBreakdown.subtotal,
+        taxAmount: taxBreakdown.taxAmount,
+        taxLines: taxBreakdown.lines
+            .map((t) => ReceiptTaxItem(name: t.name, rateBps: t.rateBps, taxMode: t.taxMode, amount: t.amount))
+            .toList(),
         totalAmount: total,
         paymentAmount: paymentAmount,
         changeAmount: change,

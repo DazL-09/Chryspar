@@ -739,12 +739,23 @@ export const OrdersPage: React.FC = () => {
                       <span>Subtotal (DPP)</span>
                       <span className="font-mono">{formatRupiah(selectedOrder.subtotal ?? selectedOrder.total_amount)}</span>
                     </div>
-                    <div className="flex justify-between items-center text-xs text-slate-500">
-                      <span>
-                        PPN ({((Number(selectedOrder.tax_rate_bps || 0)) / 100).toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1')}% · {selectedOrder.tax_mode === 'INCLUSIVE' ? 'Inklusif' : 'Eksklusif'})
-                      </span>
-                      <span className="font-mono">{formatRupiah(selectedOrder.tax_amount)}</span>
-                    </div>
+                    {Array.isArray(selectedOrder.tax_breakdown) && selectedOrder.tax_breakdown.length > 0 ? (
+                      selectedOrder.tax_breakdown.map((t: any, idx: number) => (
+                        <div key={t.id || idx} className="flex justify-between items-center text-xs text-slate-500">
+                          <span>
+                            {t.name} ({((Number(t.rate_bps || 0)) / 100).toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1')}% · {t.tax_mode === 'INCLUSIVE' ? 'Inklusif' : 'Eksklusif'})
+                          </span>
+                          <span className="font-mono">{formatRupiah(Number(t.amount || 0))}</span>
+                        </div>
+                      ))
+                    ) : (
+                      <div className="flex justify-between items-center text-xs text-slate-500">
+                        <span>
+                          PPN ({((Number(selectedOrder.tax_rate_bps || 0)) / 100).toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1')}% · {selectedOrder.tax_mode === 'INCLUSIVE' ? 'Inklusif' : 'Eksklusif'})
+                        </span>
+                        <span className="font-mono">{formatRupiah(selectedOrder.tax_amount)}</span>
+                      </div>
+                    )}
                   </>
                 )}
                 <div className="flex justify-between items-center">

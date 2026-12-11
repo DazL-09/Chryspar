@@ -110,8 +110,8 @@ function createMockClient(options: {
           id: params?.[0],
           cashierId: params?.[3],
           deviceId: params?.[5],
-          paymentMethod: params?.[12] ?? null,
-          createdAt: params?.[17] ?? null,
+          paymentMethod: params?.[13] ?? null,
+          createdAt: params?.[18] ?? null,
         });
         return { rows: [{ id: params?.[0] }] };
       }
@@ -589,6 +589,26 @@ export async function runSyncServiceUnitTests(): Promise<void> {
     assert.strictEqual(inclusiveTax.subtotal, 13514);
     assert.strictEqual(inclusiveTax.taxAmount, 1486);
     console.log('[T-SYNC-U8] Exclusive & Inclusive 11% PPN pricing calculation: PASSED');
+
+    const multiTax = validateOrderPricing(
+      [{ product_id: paidProductId, quantity: 1, unit_price: 15000 }],
+      catalogPrices,
+      17400,
+      20000,
+      {
+        taxRateBps: 0,
+        taxMode: 'EXCLUSIVE',
+        taxes: [
+          { name: 'PPN', rate_bps: 1100, tax_mode: 'EXCLUSIVE' },
+          { name: 'Service Charge', rate_bps: 500, tax_mode: 'EXCLUSIVE' },
+        ],
+      }
+    );
+    assert.strictEqual(multiTax.subtotal, 15000);
+    assert.strictEqual(multiTax.taxAmount, 2400);
+    assert.strictEqual(multiTax.totalAmount, 17400);
+    assert.strictEqual(multiTax.taxBreakdown.length, 2);
+    console.log('[T-SYNC-U9] Multi-tax (PPN + Service Charge) pricing calculation: PASSED');
   } finally {
     (pool as any).connect = originalConnect;
   }

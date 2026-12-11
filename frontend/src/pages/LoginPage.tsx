@@ -39,6 +39,7 @@ export const LoginPage: React.FC = () => {
   const [password, setPassword] = useState('');
   const [companyName, setCompanyName] = useState('');
   const [storeName, setStoreName] = useState('');
+  const [onboardingPassword, setOnboardingPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [resetSuccess, setResetSuccess] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -111,12 +112,20 @@ export const LoginPage: React.FC = () => {
   const handleCompleteOnboarding = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    if (onboardingPassword.trim() && onboardingPassword.trim().length < 6) {
+      setError('Password minimal 6 karakter.');
+      return;
+    }
     setLoading(true);
     try {
-      await completeOnboarding({ company_name: companyName, store_name: storeName });
+      await completeOnboarding({
+        company_name: companyName,
+        store_name: storeName,
+        password: onboardingPassword.trim() || undefined,
+      });
       navigate('/');
     } catch (err: any) {
-      setError(err.response?.data?.message || err.message || 'Gagal menyelesaikan onboarding.');
+      setError(getAuthErrorMessage(err, 'Gagal menyelesaikan onboarding.'));
     } finally {
       setLoading(false);
     }
@@ -196,6 +205,19 @@ export const LoginPage: React.FC = () => {
                       value={storeName}
                       onChange={(e) => setStoreName(e.target.value)}
                       placeholder="Toko Utama"
+                    />
+                  </div>
+                  <div className="grid gap-2">
+                    <label htmlFor="onboardingPassword" className="text-sm font-medium text-[#18181B]">
+                      Password Login Email (Opsional)
+                    </label>
+                    <Input
+                      id="onboardingPassword"
+                      type="password"
+                      minLength={6}
+                      value={onboardingPassword}
+                      onChange={(e) => setOnboardingPassword(e.target.value)}
+                      placeholder="Min. 6 karakter agar bisa login via email"
                     />
                   </div>
                   <LoadingButton

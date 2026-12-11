@@ -89,9 +89,24 @@ class ReceiptView extends ConsumerWidget {
                         Row(
                           children: [
                             Expanded(child: Text('Subtotal', style: AppTheme.body.copyWith(color: AppTheme.inkMuted))),
-                            Text(CurrencyFormatter.format(receipt.totalAmount), style: AppTheme.row),
+                            Text(CurrencyFormatter.format(receipt.subtotal ?? receipt.totalAmount), style: AppTheme.row),
                           ],
                         ),
+                        if (receipt.taxAmount > 0)
+                          for (final t in receipt.taxLines) ...[
+                            const SizedBox(height: 6),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    '${t.name} (${(t.rateBps / 100).toStringAsFixed(2).replaceAll(RegExp(r'\.?0+$'), '')}%)',
+                                    style: AppTheme.body.copyWith(color: AppTheme.inkMuted),
+                                  ),
+                                ),
+                                Text(CurrencyFormatter.format(t.amount), style: AppTheme.row),
+                              ],
+                            ),
+                          ],
                         const SizedBox(height: 10),
                         Row(
                           children: [

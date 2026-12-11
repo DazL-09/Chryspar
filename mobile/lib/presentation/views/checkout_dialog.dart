@@ -183,7 +183,10 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final total = ref.watch(cartProvider.notifier).totalAmount.toInt();
+    final itemsTotal = ref.watch(cartProvider.notifier).totalAmount.toInt();
+    final identity = ref.watch(terminalIdentityProvider);
+    final taxBreakdown = identity.computeTax(itemsTotal);
+    final total = taxBreakdown.totalAmount;
     final checkoutState = ref.watch(checkoutViewModelProvider);
     final uploadingQrisProof = checkoutState.uploadingQrisProof;
     final submitting = checkoutState.submitting;
@@ -221,10 +224,39 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: AppTheme.card(radius: AppTheme.radiusMd),
-                child: Row(
+                child: Column(
                   children: [
-                    Expanded(child: Text(l10n.checkoutTotalDue, style: AppTheme.meta)),
-                    Text(CurrencyFormatter.format(total), style: AppTheme.stat),
+                    if (taxBreakdown.taxAmount > 0) ...[
+                      Row(
+                        children: [
+                          Expanded(child: Text('Subtotal (DPP)', style: AppTheme.meta)),
+                          Text(CurrencyFormatter.format(taxBreakdown.subtotal), style: AppTheme.row),
+                        ],
+                      ),
+                      for (final t in taxBreakdown.lines) ...[
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '${t.name} (${(t.rateBps / 100).toStringAsFixed(2).replaceAll(RegExp(r'\.?0+$'), '')}%)',
+                                style: AppTheme.meta,
+                              ),
+                            ),
+                            Text(CurrencyFormatter.format(t.amount), style: AppTheme.row),
+                          ],
+                        ),
+                      ],
+                      const SizedBox(height: 8),
+                      const Divider(height: 1),
+                      const SizedBox(height: 8),
+                    ],
+                    Row(
+                      children: [
+                        Expanded(child: Text(l10n.checkoutTotalDue, style: AppTheme.meta)),
+                        Text(CurrencyFormatter.format(total), style: AppTheme.stat),
+                      ],
+                    ),
                   ],
                 ),
               ),

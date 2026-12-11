@@ -56,6 +56,9 @@ Future<void> completePairingSession(
     'name': store['name'],
     'company_id': company['id'],
     'company_name': company['name'],
+    'tax_rate_bps': store['tax_rate_bps'] ?? 0,
+    'tax_mode': store['tax_mode'] ?? 'EXCLUSIVE',
+    'taxes': store['taxes'] ?? const [],
   });
 
   final staffRes = await dio.get(

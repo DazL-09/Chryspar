@@ -22,6 +22,20 @@ class ReceiptLineItem {
   });
 }
 
+class ReceiptTaxItem {
+  final String name;
+  final int rateBps;
+  final String taxMode;
+  final int amount;
+
+  const ReceiptTaxItem({
+    required this.name,
+    required this.rateBps,
+    required this.taxMode,
+    required this.amount,
+  });
+}
+
 class ReceiptData {
   final String storeName;
   final String cashierName;
@@ -29,6 +43,9 @@ class ReceiptData {
   final String invoiceNumber;
   final DateTime createdAt;
   final String paymentMethod;
+  final int? subtotal;
+  final int taxAmount;
+  final List<ReceiptTaxItem> taxLines;
   final int totalAmount;
   final int paymentAmount;
   final int changeAmount;
@@ -41,6 +58,9 @@ class ReceiptData {
     required this.invoiceNumber,
     required this.createdAt,
     required this.paymentMethod,
+    this.subtotal,
+    this.taxAmount = 0,
+    this.taxLines = const [],
     required this.totalAmount,
     required this.paymentAmount,
     required this.changeAmount,
@@ -106,6 +126,14 @@ class ReceiptService {
                 ),
               ),
               pw.Divider(thickness: 0.5),
+              if (receipt.taxAmount > 0) ...[
+                _pdfRow('Subtotal (DPP)', CurrencyFormatter.format(receipt.subtotal ?? receipt.totalAmount)),
+                for (final t in receipt.taxLines)
+                  _pdfRow(
+                    '${t.name} (${(t.rateBps / 100).toStringAsFixed(2).replaceAll(RegExp(r'\.?0+$'), '')}%)',
+                    CurrencyFormatter.format(t.amount),
+                  ),
+              ],
               _pdfRow('Total', CurrencyFormatter.format(receipt.totalAmount), bold: true),
               _pdfRow('Metode', receipt.paymentMethod),
               if (receipt.paymentMethod == 'CASH') ...[
