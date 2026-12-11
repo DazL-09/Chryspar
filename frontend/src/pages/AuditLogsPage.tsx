@@ -352,18 +352,27 @@ function formatActionLabel(action: string): string {
                 placeholder="Cari aksi, entitas, aktor..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="w-full pl-9 pr-3 h-9 text-sm text-[#18181B] border border-[#E5E7EB] rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-[#18181B]"
+                className="w-full pl-9 pr-3 h-9 text-sm text-[#18181B] border border-[#E5E7EB] rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#18181B]/20"
               />
             </div>
-            <button
-              type="button"
-              onClick={() => setMobileFiltersOpen(true)}
-              className="inline-flex items-center justify-center gap-1.5 h-9 px-3 border border-[#E5E7EB] rounded-xl text-xs font-semibold text-[#18181B] bg-white hover:bg-[#F9FAFB] flex-shrink-0"
-            >
-              <SlidersHorizontal className="w-4 h-4" />
-              <span>Filter</span>
-              {actionFilter && <span className="w-2 h-2 rounded-full bg-[#15803D]" />}
-            </button>
+            <div className="w-full sm:w-48">
+              <Select
+                value={actionFilter || 'ALL'}
+                onValueChange={(val) => setActionFilter(val === 'ALL' ? '' : val)}
+              >
+                <SelectTrigger aria-label="Filter aksi" className="h-9">
+                  <SelectValue placeholder="Semua Aksi" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL">Semua Aksi</SelectItem>
+                  {uniqueActions.map((act) => (
+                    <SelectItem key={act} value={act}>
+                      {formatActionLabel(act)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
         }
         emptyState={<p className="text-sm text-[#71717A]">Tidak ada catatan audit yang cocok dengan filter.</p>}

@@ -541,14 +541,48 @@ export const ShiftsPage: React.FC = () => {
         showColumnToggle
         toolbar={
           <div className="flex flex-wrap items-center gap-2">
+            <div className="hidden sm:block w-44">
+              <Select
+                value={statusFilter || 'ALL'}
+                onValueChange={(val) => setStatusFilter(val === 'ALL' ? '' : val)}
+              >
+                <SelectTrigger aria-label="Filter status shift" className="h-9">
+                  <SelectValue placeholder="Semua Status" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL">Semua Status</SelectItem>
+                  <SelectItem value="OPEN">Shift Aktif (OPEN)</SelectItem>
+                  <SelectItem value="CLOSED">Shift Ditutup (CLOSED)</SelectItem>
+                  <SelectItem value="VOIDED">Shift Dibatalkan (VOIDED)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="hidden sm:block w-44">
+              <Select
+                value={selectedStore || 'ALL'}
+                onValueChange={(val) => setSelectedStore(val === 'ALL' ? '' : val)}
+              >
+                <SelectTrigger aria-label="Filter cabang" className="h-9">
+                  <SelectValue placeholder="Semua Cabang" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL">Semua Cabang</SelectItem>
+                  {stores.map((st) => (
+                    <SelectItem key={st.id} value={st.id}>
+                      {st.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
             <button
               type="button"
               onClick={() => setMobileFiltersOpen(true)}
-              className="inline-flex items-center justify-center gap-1.5 h-9 px-3 border border-[#E5E7EB] rounded-xl text-xs font-semibold text-[#18181B] bg-white hover:bg-[#F9FAFB] flex-shrink-0"
+              className="inline-flex items-center justify-center gap-1.5 h-9 px-3 border border-[#E5E7EB] rounded-lg text-xs font-semibold text-[#18181B] bg-white hover:bg-[#F9FAFB] flex-shrink-0"
             >
-              <SlidersHorizontal className="w-4 h-4" />
-              <span>Filter</span>
-              {(statusFilter || selectedStore || fromDate || toDate) && (
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span>Tanggal</span>
+              {(fromDate || toDate) && (
                 <span className="w-2 h-2 rounded-full bg-[#15803D]" />
               )}
             </button>

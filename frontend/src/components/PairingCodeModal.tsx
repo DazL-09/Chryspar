@@ -2,6 +2,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { Clock, Copy, Check, MessageCircle, RefreshCw, AlertCircle, Loader2 } from 'lucide-react';
 import api from '../api/client';
+import { useAuth } from '../context/AuthContext';
 import {
   Dialog,
   DialogContent,
@@ -33,6 +34,8 @@ interface PairingCodeModalProps {
 const pairingCache = new Map<string, PairingCodeResponse>();
 
 export const PairingCodeModal: React.FC<PairingCodeModalProps> = ({ store, onClose }) => {
+  const { user } = useAuth();
+  const cacheKey = user?.id || 'current';
   const [data, setData] = useState<PairingCodeResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -41,8 +44,8 @@ export const PairingCodeModal: React.FC<PairingCodeModalProps> = ({ store, onClo
 
   const fetchPairingCode = useCallback(async (storeId: string, forceNew = false) => {
     if (!forceNew) {
-      const cached = pairingCache.get(storeId);
-      if (cached && new Date(cached.expires_at).getTime() > Date.now() + 5000) {
+      const cached = pairingCache.get(cacheKey);
+      if (cached && cached.store_id === storeId && new Date(cached.expires_at).getTime() > Date.now() + 5000) {
         setData(cached);
         setError(null);
         return;
@@ -58,7 +61,7 @@ export const PairingCodeModal: React.FC<PairingCodeModalProps> = ({ store, onClo
       if (!res.data?.success || !res.data?.data?.code) {
         throw new Error(res.data?.message || 'Gagal membuat pairing link.');
       }
-      pairingCache.set(storeId, res.data.data);
+      pairingCache.set(cacheKey, res.data.data);
       setData(res.data.data);
     } catch (err: any) {
       setData(null);
@@ -66,7 +69,7 @@ export const PairingCodeModal: React.FC<PairingCodeModalProps> = ({ store, onClo
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [cacheKey]);
 
   useEffect(() => {
     if (!store) {

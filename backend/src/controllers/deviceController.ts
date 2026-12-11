@@ -42,6 +42,15 @@ export async function createPairingCode(req: Request, res: Response): Promise<vo
       return;
     }
 
+    if (userId) {
+      await pool.query(
+        `UPDATE device_pairing_codes
+         SET expires_at = NOW()
+         WHERE company_id = $1 AND created_by = $2 AND used_by_device_id IS NULL AND expires_at > NOW()`,
+        [companyId, userId]
+      );
+    }
+
     const rawToken = crypto.randomBytes(24).toString('base64url');
     const tokenHash = hashDeviceToken(rawToken);
     const insertRes = await pool.query(

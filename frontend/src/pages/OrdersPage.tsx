@@ -510,7 +510,7 @@ export const OrdersPage: React.FC = () => {
         initialPageSize={25}
         toolbar={
           <>
-            <div className="relative w-full sm:w-64">
+            <div className="relative w-full sm:w-60">
               <Search className="w-4 h-4 text-[#71717A] absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
@@ -520,6 +520,21 @@ export const OrdersPage: React.FC = () => {
                 className="w-full pl-9 pr-3 h-9 bg-white border border-[#E5E7EB] rounded-lg text-sm text-[#18181B] focus:outline-none focus:ring-2 focus:ring-[#18181B]/20"
               />
             </div>
+            <div className="hidden sm:block w-40">
+              <Select
+                value={filters.status || 'ALL'}
+                onValueChange={(val) => setFilters({ status: val === 'ALL' ? '' : val })}
+              >
+                <SelectTrigger aria-label="Filter status pesanan" className="h-9">
+                  <SelectValue placeholder="Semua Status" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL">Semua Status</SelectItem>
+                  <SelectItem value="COMPLETED">Selesai (COMPLETED)</SelectItem>
+                  <SelectItem value="VOID">Dibatalkan (VOID)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
             <Button
               type="button"
               variant="outline"
@@ -528,8 +543,10 @@ export const OrdersPage: React.FC = () => {
               className="h-9 text-xs font-medium"
             >
               <SlidersHorizontal className="w-3.5 h-3.5 mr-1.5" />
-              Filter
-              {hasActiveFilters && <span className="ml-1.5 w-2 h-2 rounded-full bg-emerald-600" />}
+              Tanggal
+              {(filters.from || filters.to) && (
+                <span className="ml-1.5 w-2 h-2 rounded-full bg-emerald-600" />
+              )}
             </Button>
           </>
         }

@@ -465,7 +465,7 @@ export const ProductPage: React.FC = () => {
           showColumnToggle
           toolbar={
             <>
-              <div className="relative w-full sm:w-64">
+              <div className="relative w-full sm:w-60">
                 <Search className="w-4 h-4 text-[#71717A] absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
@@ -474,6 +474,41 @@ export const ProductPage: React.FC = () => {
                   placeholder="Cari produk atau barcode..."
                   className="w-full pl-9 pr-3 h-9 text-sm text-[#18181B] bg-white border border-[#E5E7EB] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#18181B]/20"
                 />
+              </div>
+              <div className="hidden sm:block w-40">
+                <Select
+                  value={filters.category || 'ALL'}
+                  onValueChange={(val) => setFilters({ category: val === 'ALL' ? null : val, page: 1 })}
+                >
+                  <SelectTrigger aria-label="Filter kategori" className="h-9">
+                    <SelectValue placeholder="Semua Kategori" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="ALL">Semua Kategori</SelectItem>
+                    {categories.map((c) => (
+                      <SelectItem key={c.id} value={c.id}>
+                        {c.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="hidden sm:block w-36">
+                <Select
+                  value={filters.stock}
+                  onValueChange={(val) =>
+                    setFilters({ stock: val as (typeof STOCK_FILTERS)[number], page: 1 })
+                  }
+                >
+                  <SelectTrigger aria-label="Filter stok" className="h-9">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Semua Stok</SelectItem>
+                    <SelectItem value="low">Stok Rendah</SelectItem>
+                    <SelectItem value="out">Stok Habis</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
               <Button
                 type="button"
@@ -484,7 +519,9 @@ export const ProductPage: React.FC = () => {
               >
                 <SlidersHorizontal className="w-3.5 h-3.5 mr-1.5" />
                 Filter
-                {hasActiveFilters && <span className="ml-1.5 w-2 h-2 rounded-full bg-[#15803D]" />}
+                {(filters.from || filters.to || filters.sort !== 'name_asc') && (
+                  <span className="ml-1.5 w-2 h-2 rounded-full bg-[#15803D]" />
+                )}
               </Button>
               <Button
                 type="button"
