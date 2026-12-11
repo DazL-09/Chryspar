@@ -16,10 +16,18 @@ function createMockClient(options: {
   validUserIds: Set<string>;
   catalogPrices: Map<string, number>;
   failReconcileUpdate?: boolean;
+  validShiftIds?: Set<string>;
+  closedShiftIds?: Set<string>;
 }) {
   const queries: QueryLog[] = [];
   const insertedShifts: Array<{ id: string; userId: string }> = [];
-  const insertedOrders: Array<{ id: string; cashierId: string | null; deviceId: string | null }> = [];
+  const insertedOrders: Array<{
+    id: string;
+    cashierId: string | null;
+    deviceId: string | null;
+    paymentMethod: string | null;
+    createdAt: string | null;
+  }> = [];
   const savepoints: string[] = [];
   let aborted = false;
 
@@ -97,7 +105,13 @@ function createMockClient(options: {
         };
       }
       if (normalized.startsWith('INSERT INTO orders')) {
-        insertedOrders.push({ id: params?.[0], cashierId: params?.[3], deviceId: params?.[5] });
+        insertedOrders.push({
+          id: params?.[0],
+          cashierId: params?.[3],
+          deviceId: params?.[5],
+          paymentMethod: params?.[8] ?? null,
+          createdAt: params?.[13] ?? null,
+        });
         return { rows: [{ id: params?.[0] }] };
       }
       if (normalized.includes('FROM product_store_costs')) {
@@ -113,6 +127,16 @@ function createMockClient(options: {
         return { rows: [{ current_stock: '10' }] };
       }
       if (normalized.startsWith('UPDATE orders SET total_cogs')) {
+        return { rows: [] };
+      }
+      if (normalized.includes('FROM cash_shifts') && normalized.includes('company_id = $2 AND store_id = $3')) {
+        const sid = params?.[0];
+        if (options.closedShiftIds?.has(sid)) {
+          return { rows: [{ id: sid, status: 'CLOSED' }] };
+        }
+        if (insertedShifts.some((s) => s.id === sid) || options.validShiftIds?.has(sid)) {
+          return { rows: [{ id: sid, status: 'OPEN' }] };
+        }
         return { rows: [] };
       }
       if (normalized.startsWith('SELECT status, actual_cash FROM cash_shifts WHERE id = $1 AND company_id = $2')) {
@@ -360,6 +384,81 @@ export async function runSyncServiceUnitTests(): Promise<void> {
       'Expected product rows locked with ORDER BY id FOR UPDATE'
     );
     console.log('[T-SYNC-U4] catalog price mismatch rejected, tampered total rejected, products locked FOR UPDATE: PASSED');
+
+    const openShiftId = '60000000-0000-0000-0000-000000000001';
+    const closedShiftIdMock = '60000000-0000-0000-0000-000000000002';
+    const foreignShiftId = '60000000-0000-0000-0000-000000000099';
+    const mock4 = createMockClient({
+      companyId,
+      storeId,
+      registeredBy: registeredByUserId,
+      validUserIds: new Set([registeredByUserId, cashierUserId]),
+      catalogPrices,
+      validShiftIds: new Set([openShiftId]),
+      closedShiftIds: new Set([closedShiftIdMock]),
+    });
+    (pool as any).connect = async () => mock4.client;
+
+    const baseOrder = {
+      store_id: storeId,
+      cashier_id: cashierUserId,
+      total_amount: 15000,
+      payment_amount: 15000,
+      items: [{ product_id: paidProductId, quantity: 1, unit_price: 15000 }],
+    };
+    const foreignShiftOrderId = '70000000-0000-0000-0000-000000000001';
+    const closedShiftOrderId = '70000000-0000-0000-0000-000000000002';
+    const badPaymentOrderId = '70000000-0000-0000-0000-000000000003';
+    const futureOrderId = '70000000-0000-0000-0000-000000000004';
+    const qrisLowerOrderId = '70000000-0000-0000-0000-000000000005';
+    const validOrderId = '70000000-0000-0000-0000-000000000006';
+    const res4 = await processBatchSync(
+      deviceAuthUser,
+      {
+        shifts: [],
+        orders: [
+          { ...baseOrder, id: foreignShiftOrderId, shift_id: foreignShiftId, payment_method: 'CASH' },
+          { ...baseOrder, id: closedShiftOrderId, shift_id: closedShiftIdMock, payment_method: 'CASH' },
+          { ...baseOrder, id: badPaymentOrderId, shift_id: openShiftId, payment_method: 'TRANSFER' },
+          {
+            ...baseOrder,
+            id: futureOrderId,
+            shift_id: openShiftId,
+            payment_method: 'CASH',
+            created_at_client: new Date(Date.now() + 2 * 24 * 3600 * 1000).toISOString(),
+          },
+          {
+            ...baseOrder,
+            id: qrisLowerOrderId,
+            shift_id: openShiftId,
+            payment_method: 'qris',
+            created_at_client: new Date(Date.now() + 60 * 1000).toISOString(),
+          },
+          { ...baseOrder, id: validOrderId, shift_id: openShiftId, payment_method: 'CASH' },
+        ],
+      },
+      deviceId
+    );
+
+    assert.deepStrictEqual(res4.accepted, [qrisLowerOrderId, validOrderId]);
+    const rejectedById = new Map(res4.rejected.map((r) => [r.id, r.reason]));
+    assert.match(rejectedById.get(foreignShiftOrderId) || '', /Shift tidak ditemukan/);
+    assert.match(rejectedById.get(closedShiftOrderId) || '', /sudah tidak terbuka/);
+    assert.match(rejectedById.get(badPaymentOrderId) || '', /Metode pembayaran/);
+    assert.match(rejectedById.get(futureOrderId) || '', /terlalu jauh/);
+    const qrisInserted = mock4.insertedOrders.find((o) => o.id === qrisLowerOrderId);
+    assert.strictEqual(qrisInserted?.paymentMethod, 'QRIS');
+    assert.ok(
+      qrisInserted?.createdAt && new Date(qrisInserted.createdAt).getTime() <= Date.now() + 5000,
+      'Near-future client time must be clamped to server time'
+    );
+    assert.ok(
+      mock4.queries.some(
+        (q) => q.sql.includes('FROM cash_shifts') && q.sql.includes('company_id = $2 AND store_id = $3') && q.sql.includes('FOR UPDATE')
+      ),
+      'Expected shift row locked FOR UPDATE scoped by company/store'
+    );
+    console.log('[T-SYNC-U5] shift ownership/status, payment method, and client timestamp validation: PASSED');
   } finally {
     (pool as any).connect = originalConnect;
   }

@@ -318,6 +318,32 @@ export async function resolveNeedsReviewOrder(req: Request, res: Response): Prom
         throw new HttpError(400, 'Order ini sudah direkonsiliasi sebelumnya');
       }
 
+      const suppliedProductIds = Array.isArray(items)
+        ? items.map((item: any) => (item?.product_id ? String(item.product_id) : '')).filter(Boolean)
+        : [];
+      if (suppliedProductIds.length > 0) {
+        const orderItemsRes = await client.query(
+          `SELECT DISTINCT product_id FROM order_items WHERE order_id = $1`,
+          [orderId]
+        );
+        const orderProductIds = new Set(orderItemsRes.rows.map((r: any) => r.product_id));
+        for (const pid of suppliedProductIds) {
+          if (!orderProductIds.has(pid)) {
+            throw new HttpError(400, `Produk ${pid} tidak ada pada order ini`);
+          }
+        }
+        const productsRes = await client.query(
+          `SELECT id FROM products WHERE id = ANY($1::uuid[]) AND company_id = $2`,
+          [Array.from(new Set(suppliedProductIds)), companyId]
+        );
+        const companyProductIds = new Set(productsRes.rows.map((r: any) => r.id));
+        for (const pid of suppliedProductIds) {
+          if (!companyProductIds.has(pid)) {
+            throw new HttpError(400, `Produk ${pid} tidak ditemukan pada company ini`);
+          }
+        }
+      }
+
       const mutations: any[] = [];
       if (Array.isArray(items) && items.length > 0) {
         for (const item of items) {

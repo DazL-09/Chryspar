@@ -265,6 +265,35 @@ export async function createProduct(req: Request, res: Response): Promise<void> 
 
   try {
     const product = await withTransaction(async (client) => {
+      const requestedStoreId =
+        store_id !== undefined && store_id !== null && String(store_id).trim() !== '' ? String(store_id).trim() : null;
+      if (requestedStoreId && !UUID_REGEX.test(requestedStoreId)) {
+        throw new HttpError(400, 'store_id harus berupa UUID yang valid');
+      }
+      if (requestedStoreId) {
+        const storeRes = await client.query('SELECT id FROM stores WHERE id = $1 AND company_id = $2', [
+          requestedStoreId,
+          companyId,
+        ]);
+        if (storeRes.rows.length === 0) {
+          throw new HttpError(404, 'Store tidak ditemukan pada company ini');
+        }
+      }
+
+      const categoryId = category_id ? String(category_id).trim() : null;
+      if (categoryId && !UUID_REGEX.test(categoryId)) {
+        throw new HttpError(400, 'category_id harus berupa UUID yang valid');
+      }
+      if (categoryId) {
+        const categoryRes = await client.query('SELECT id FROM categories WHERE id = $1 AND company_id = $2', [
+          categoryId,
+          companyId,
+        ]);
+        if (categoryRes.rows.length === 0) {
+          throw new HttpError(404, 'Kategori tidak ditemukan pada company ini');
+        }
+      }
+
       if (cleanBarcode) {
         const barcodeCheck = await client.query(
           'SELECT id FROM products WHERE company_id = $1 AND barcode = $2 AND is_active = true',
@@ -281,11 +310,11 @@ export async function createProduct(req: Request, res: Response): Promise<void> 
         `INSERT INTO products (company_id, category_id, barcode, name, description, selling_price, min_stock, image_url, is_active)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, true)
          RETURNING id, company_id, category_id, barcode, name, description, selling_price, min_stock, image_url, is_active, created_at, updated_at`,
-        [companyId, category_id || null, cleanBarcode, name.trim(), description || null, numericPrice, Math.max(0, parseInt(min_stock, 10) || 0), cleanImageUrl]
+        [companyId, categoryId, cleanBarcode, name.trim(), description || null, numericPrice, Math.max(0, parseInt(min_stock, 10) || 0), cleanImageUrl]
       );
       const created = insertProd.rows[0];
 
-      const targetStore = store_id || defaultStoreId;
+      const targetStore = requestedStoreId || defaultStoreId;
       if (targetStore) {
         await client.query(
           `INSERT INTO product_store_costs (company_id, store_id, product_id, average_cost, last_restock_at)

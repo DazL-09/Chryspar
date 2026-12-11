@@ -4,6 +4,8 @@ import { AuthPayload } from '../middleware/auth';
 import { getMovingAverageCost, hasNegativeStock, recordLedgerMutation } from './inventoryService';
 import { reconcileShift } from './shiftService';
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export interface BatchSyncItem {
   id?: string;
   product_id: string;
@@ -330,14 +332,48 @@ async function processOrderRecord(
     throw new Error('Order items tidak boleh kosong');
   }
 
+  const orderShiftId = o.shift_id ? String(o.shift_id).trim() : null;
+  if (orderShiftId) {
+    if (!UUID_REGEX.test(orderShiftId)) {
+      throw new Error('shift_id tidak valid');
+    }
+    const shiftRes = await client.query(
+      `SELECT id, status
+       FROM cash_shifts
+       WHERE id = $1 AND company_id = $2 AND store_id = $3
+       FOR UPDATE`,
+      [orderShiftId, companyId, storeId]
+    );
+    if (shiftRes.rows.length === 0) {
+      throw new Error('Shift tidak ditemukan pada company/store ini');
+    }
+    if (shiftRes.rows[0].status !== 'OPEN') {
+      throw new Error('Shift sudah tidak terbuka');
+    }
+  }
+
   const invoiceNumber =
     o.invoice_number ||
     `INV/${new Date().toISOString().slice(0, 10).replace(/-/g, '')}/${orderId.substring(0, 8).toUpperCase()}`;
 
-  const paymentMethod = o.payment_method || 'CASH';
+  const paymentMethod = String(o.payment_method || 'CASH').trim().toUpperCase();
+  if (paymentMethod !== 'CASH' && paymentMethod !== 'QRIS') {
+    throw new Error(`Metode pembayaran ${paymentMethod} tidak valid`);
+  }
   const qrisProofUrl = o.qris_proof_url ? String(o.qris_proof_url).trim() : null;
   const customerName = o.customer_name ? String(o.customer_name).trim() || null : null;
-  const createdAt = o.created_at_client || o.created_at || new Date().toISOString();
+  const serverNow = new Date();
+  const rawCreatedAt = o.created_at_client || o.created_at;
+  let createdAt = serverNow.toISOString();
+  if (rawCreatedAt) {
+    const clientTime = new Date(rawCreatedAt);
+    if (!isNaN(clientTime.getTime())) {
+      if (clientTime.getTime() > serverNow.getTime() + 5 * 60 * 1000) {
+        throw new Error('Waktu pesanan (created_at_client) terlalu jauh di masa depan');
+      }
+      createdAt = (clientTime.getTime() > serverNow.getTime() ? serverNow : clientTime).toISOString();
+    }
+  }
 
   const productIds = Array.from(
     new Set(
@@ -381,7 +417,7 @@ async function processOrderRecord(
       companyId,
       storeId,
       cashierId,
-      o.shift_id || null,
+      orderShiftId,
       deviceId,
       invoiceNumber,
       totalAmount,
@@ -451,7 +487,7 @@ async function processOrderRecord(
     [orderTotalCogs, requiresReview, orderId]
   );
 
-  return { status: 'accepted', id: orderId, shiftId: o.shift_id };
+  return { status: 'accepted', id: orderId, shiftId: orderShiftId || undefined };
 }
 
 export async function processBatchSync(

@@ -155,6 +155,160 @@ test('Ticket #50: validateOrderPricing rejects tampered totals, underpayment, mi
   );
 });
 
+test('Issue #100: resolveNeedsReviewOrder rejects products outside the order and outside the company', async () => {
+  const { resolveNeedsReviewOrder } = await import('../../src/controllers/reportController.ts');
+  const { pool } = await import('../../src/config/db.ts');
+  const orderProductId = '11111111-1111-4111-8111-111111111111';
+  const foreignProductId = '22222222-2222-4222-8222-222222222222';
+  const orderId = '33333333-3333-4333-8333-333333333333';
+
+  let companyProductRows: any[] = [];
+  const queries: string[] = [];
+  const fakeClient = {
+    query: async (sql: string, params: any[] = []) => {
+      queries.push(sql);
+      const t = sql.trim();
+      if (t === 'BEGIN' || t === 'COMMIT' || t === 'ROLLBACK') return { rows: [] };
+      if (sql.includes('FROM orders') && sql.includes('FOR UPDATE')) {
+        return {
+          rows: [
+            {
+              id: orderId,
+              store_id: '44444444-4444-4444-8444-444444444444',
+              invoice_number: 'INV-1',
+              needs_review: true,
+            },
+          ],
+        };
+      }
+      if (sql.includes('FROM order_items')) {
+        return { rows: [{ product_id: orderProductId }] };
+      }
+      if (sql.includes('FROM products')) {
+        return { rows: companyProductRows };
+      }
+      return { rows: [] };
+    },
+    release: () => {},
+  };
+
+  const origConnect = pool.connect.bind(pool);
+  (pool as any).connect = async () => fakeClient;
+
+  const callResolve = async (productId: string) => {
+    const res = mockRes();
+    await resolveNeedsReviewOrder(
+      {
+        user: { companyId: 'comp-1', userId: 'user-1', role: 'OWNER' },
+        params: { orderId },
+        body: { action: 'ADJUSTMENT', items: [{ product_id: productId, quantity_change: 5 }] },
+      } as any,
+      res
+    );
+    return res;
+  };
+
+  try {
+    queries.length = 0;
+    const foreignRes = await callResolve(foreignProductId);
+    assert.equal(foreignRes.statusCode, 400);
+    assert.match(foreignRes.body?.message || '', /tidak ada pada order ini/);
+    assert.ok(!queries.some((q) => q.includes('UPDATE orders SET needs_review = false')));
+    assert.ok(!queries.some((q) => q.includes('INSERT INTO inventory_ledger')));
+
+    queries.length = 0;
+    companyProductRows = [];
+    const otherCompanyRes = await callResolve(orderProductId);
+    assert.equal(otherCompanyRes.statusCode, 400);
+    assert.match(otherCompanyRes.body?.message || '', /tidak ditemukan pada company ini/);
+    assert.ok(!queries.some((q) => q.includes('UPDATE orders SET needs_review = false')));
+  } finally {
+    (pool as any).connect = origConnect;
+  }
+});
+
+test('Issue #100: createProduct rejects foreign store_id and category_id before writing rows', async () => {
+  const { createProduct } = await import('../../src/controllers/productController.ts');
+  const { pool } = await import('../../src/config/db.ts');
+  const validStoreId = '11111111-1111-4111-8111-111111111111';
+  const foreignStoreId = '22222222-2222-4222-8222-222222222222';
+  const validCategoryId = '33333333-3333-4333-8333-333333333333';
+  const foreignCategoryId = '44444444-4444-4444-8444-444444444444';
+
+  const queries: Array<{ sql: string; params: any[] }> = [];
+  const fakeClient = {
+    query: async (sql: string, params: any[] = []) => {
+      queries.push({ sql, params });
+      const t = sql.trim();
+      if (t === 'BEGIN' || t === 'COMMIT' || t === 'ROLLBACK') return { rows: [] };
+      if (sql.includes('FROM stores')) {
+        return { rows: params[0] === validStoreId ? [{ id: validStoreId }] : [] };
+      }
+      if (sql.includes('FROM categories')) {
+        return { rows: params[0] === validCategoryId ? [{ id: validCategoryId }] : [] };
+      }
+      if (sql.includes('INSERT INTO products')) {
+        return {
+          rows: [
+            {
+              id: 'prod-new',
+              company_id: params[0],
+              category_id: params[1],
+              barcode: params[2],
+              name: params[3],
+              description: params[4],
+              selling_price: params[5],
+              min_stock: params[6],
+              image_url: params[7],
+              is_active: true,
+              created_at: new Date().toISOString(),
+              updated_at: new Date().toISOString(),
+            },
+          ],
+        };
+      }
+      return { rows: [] };
+    },
+    release: () => {},
+  };
+
+  const origConnect = pool.connect.bind(pool);
+  (pool as any).connect = async () => fakeClient;
+
+  const callCreate = async (body: any) => {
+    const res = mockRes();
+    await createProduct(
+      { user: { companyId: 'comp-1', userId: 'user-1', storeId: null, role: 'OWNER' }, body } as any,
+      res
+    );
+    return res;
+  };
+  const baseBody = { name: 'Produk X', selling_price: 15000, initial_stock: 0 };
+
+  try {
+    queries.length = 0;
+    const foreignStoreRes = await callCreate({ ...baseBody, store_id: foreignStoreId, category_id: validCategoryId });
+    assert.equal(foreignStoreRes.statusCode, 404);
+    assert.match(foreignStoreRes.body?.message || '', /Store tidak ditemukan/);
+    assert.ok(!queries.some((q) => q.sql.includes('INSERT INTO products')));
+
+    queries.length = 0;
+    const foreignCategoryRes = await callCreate({ ...baseBody, store_id: validStoreId, category_id: foreignCategoryId });
+    assert.equal(foreignCategoryRes.statusCode, 404);
+    assert.match(foreignCategoryRes.body?.message || '', /Kategori tidak ditemukan/);
+    assert.ok(!queries.some((q) => q.sql.includes('INSERT INTO products')));
+
+    queries.length = 0;
+    const okRes = await callCreate({ ...baseBody, store_id: validStoreId, category_id: validCategoryId });
+    assert.equal(okRes.statusCode, 201);
+    const insertQuery = queries.find((q) => q.sql.includes('INSERT INTO products'));
+    assert.ok(insertQuery);
+    assert.equal(insertQuery!.params[1], validCategoryId);
+  } finally {
+    (pool as any).connect = origConnect;
+  }
+});
+
 test('Ticket #51: reconcileShift locks cash_shifts row with FOR UPDATE', async () => {
   const { reconcileShift } = await import('../../src/services/shiftService.ts');
   const queries: string[] = [];
