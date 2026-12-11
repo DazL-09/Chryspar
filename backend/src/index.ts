@@ -75,14 +75,16 @@ apiRouter.get('/health', healthCheck);
 
 app.use('/api/v1', apiRouter);
 
-app.get('/pair', (req, res) => {
-  const rawCode = typeof req.query.code === 'string' ? req.query.code.trim() : '';
+const handlePairLanding: express.RequestHandler = (req, res) => {
+  const rawParam = typeof req.params.code === 'string' ? req.params.code.trim() : '';
+  const rawQuery = typeof req.query.code === 'string' ? req.query.code.trim() : '';
+  const rawCode = rawParam || rawQuery;
   const validCode = /^[A-Za-z0-9_-]{16,128}$/.test(rawCode) ? rawCode : '';
   const deepLink = validCode
     ? `chryspar://pair?code=${encodeURIComponent(validCode)}`
     : 'chryspar://pair';
   const webLink = validCode
-    ? `https://chryspar.vercel.app/pair?code=${encodeURIComponent(validCode)}`
+    ? `https://chryspar.vercel.app/p/${encodeURIComponent(validCode)}`
     : '';
   const escapeHtml = (s: string) =>
     s
@@ -117,7 +119,10 @@ app.get('/pair', (req, res) => {
   </div>
 </body>
 </html>`);
-});
+};
+
+app.get('/pair', handlePairLanding);
+app.get('/p/:code', handlePairLanding);
 
 const clientDistCandidates = [
   path.resolve(__dirname, '../../frontend/dist'),
