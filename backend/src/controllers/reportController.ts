@@ -4,6 +4,20 @@ import { recordAuditLog } from '../services/auditService';
 import { applyMovingAverageRestock, recordStockAdjustment } from '../services/inventoryService';
 import { HttpError } from '../utils/httpError';
 
+function isDateOnlyParam(value: string): boolean {
+  const trimmed = value.trim();
+  return /^\d{4}-\d{2}-\d{2}$/.test(trimmed) && !isNaN(Date.parse(`${trimmed}T00:00:00Z`));
+}
+
+function buildDateBoundCondition(columnSql: string, direction: 'from' | 'to', paramIdx: number, rawValue: string): string {
+  if (isDateOnlyParam(rawValue)) {
+    return direction === 'from'
+      ? `(${columnSql} AT TIME ZONE 'Asia/Jakarta') >= ($${paramIdx}::date)::timestamp`
+      : `(${columnSql} AT TIME ZONE 'Asia/Jakarta') < (($${paramIdx}::date) + 1)::timestamp`;
+  }
+  return `${columnSql} ${direction === 'from' ? '>=' : '<='} $${paramIdx}`;
+}
+
 export function buildOrderFilterClause(opts: {
   companyId: string;
   storeId?: string | null;
@@ -21,11 +35,11 @@ export function buildOrderFilterClause(opts: {
     params.push(opts.storeId);
   }
   if (opts.startDate) {
-    conditions.push(`${prefix}created_at >= $${idx++}`);
+    conditions.push(buildDateBoundCondition(`${prefix}created_at`, 'from', idx++, opts.startDate));
     params.push(opts.startDate);
   }
   if (opts.endDate) {
-    conditions.push(`${prefix}created_at <= $${idx++}`);
+    conditions.push(buildDateBoundCondition(`${prefix}created_at`, 'to', idx++, opts.endDate));
     params.push(opts.endDate);
   }
 
@@ -112,6 +126,14 @@ export async function getSummaryReport(req: Request, res: Response): Promise<voi
     if (storeIdParam) {
       varQuery += ` AND store_id = $2`;
       varParams.push(storeIdParam);
+    }
+    if (startDate) {
+      varQuery += ` AND ${buildDateBoundCondition('COALESCE(closed_at, opened_at)', 'from', varParams.length + 1, startDate)}`;
+      varParams.push(startDate);
+    }
+    if (endDate) {
+      varQuery += ` AND ${buildDateBoundCondition('COALESCE(closed_at, opened_at)', 'to', varParams.length + 1, endDate)}`;
+      varParams.push(endDate);
     }
     const varRes = await pool.query(varQuery, varParams);
 

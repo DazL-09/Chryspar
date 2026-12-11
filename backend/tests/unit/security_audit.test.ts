@@ -585,6 +585,77 @@ test('Ticket #56: buildOrderFilterClause builds parameterized SQL filters consis
   assert.deepEqual(params, ['comp-1', 'store-1', '2026-12-01T00:00:00+07:00', '2026-12-09T23:59:59+07:00']);
 });
 
+test('Issue #102: buildOrderFilterClause treats date-only bounds as whole WIB days', async () => {
+  const { buildOrderFilterClause } = await import('../../src/controllers/reportController.ts');
+  const { whereSql, params } = buildOrderFilterClause({
+    companyId: 'comp-1',
+    storeId: 'store-1',
+    startDate: '2026-12-01',
+    endDate: '2026-12-09',
+    alias: 'o',
+  });
+  assert.equal(
+    whereSql,
+    "o.company_id = $1 AND o.status = 'COMPLETED' AND o.store_id = $2 AND (o.created_at AT TIME ZONE 'Asia/Jakarta') >= ($3::date)::timestamp AND (o.created_at AT TIME ZONE 'Asia/Jakarta') < (($4::date) + 1)::timestamp"
+  );
+  assert.deepEqual(params, ['comp-1', 'store-1', '2026-12-01', '2026-12-09']);
+});
+
+test('Issue #102: getSummaryReport applies the same WIB date range to sales, trend, and shift variance', async () => {
+  const { getSummaryReport } = await import('../../src/controllers/reportController.ts');
+  const { pool } = await import('../../src/config/db.ts');
+
+  const queries: Array<{ sql: string; params: any[] }> = [];
+  const origQuery = pool.query.bind(pool);
+  (pool as any).query = async (sql: string, params: any[] = []) => {
+    queries.push({ sql, params });
+    if (sql.includes('to_char')) {
+      return { rows: [] };
+    }
+    if (sql.includes('GROUP BY payment_method')) {
+      return { rows: [] };
+    }
+    if (sql.includes('FROM order_items')) {
+      return { rows: [] };
+    }
+    if (sql.includes('FROM cash_shifts')) {
+      return { rows: [{ total_variance: '0', closed_shifts_count: 0 }] };
+    }
+    if (sql.includes('needs_review = true')) {
+      return { rows: [{ count: 0 }] };
+    }
+    if (sql.includes('SUM(total_amount)')) {
+      return { rows: [{ total_sales: '1000', total_cogs: '400', order_count: '2' }] };
+    }
+    return { rows: [] };
+  };
+
+  try {
+    const res = mockRes();
+    await getSummaryReport(
+      {
+        user: { companyId: 'comp-1', userId: 'owner-1', role: 'OWNER', storeId: null },
+        query: { from: '2026-12-01', to: '2026-12-09' },
+      } as any,
+      res
+    );
+    assert.equal(res.statusCode, 200);
+
+    const salesQuery = queries.find((q) => q.sql.includes('SUM(total_amount)') && !q.sql.includes('GROUP BY'));
+    assert.ok(salesQuery);
+    assert.ok(salesQuery!.sql.includes("(created_at AT TIME ZONE 'Asia/Jakarta') >= ($2::date)::timestamp"));
+    assert.ok(salesQuery!.sql.includes("(created_at AT TIME ZONE 'Asia/Jakarta') < (($3::date) + 1)::timestamp"));
+
+    const varianceQuery = queries.find((q) => q.sql.includes('FROM cash_shifts'));
+    assert.ok(varianceQuery);
+    assert.ok(varianceQuery!.sql.includes("(COALESCE(closed_at, opened_at) AT TIME ZONE 'Asia/Jakarta') >= ($2::date)::timestamp"));
+    assert.ok(varianceQuery!.sql.includes("(COALESCE(closed_at, opened_at) AT TIME ZONE 'Asia/Jakarta') < (($3::date) + 1)::timestamp"));
+    assert.deepEqual(varianceQuery!.params, ['comp-1', '2026-12-01', '2026-12-09']);
+  } finally {
+    (pool as any).query = origQuery;
+  }
+});
+
 test('Issue #63: getFirebaseAuthService throws in production when mock or non-production mode is configured', async () => {
   const { config } = await import('../../src/config/env.ts');
   const { getFirebaseAuthService, setFirebaseAuthService } = await import('../../src/services/firebaseAuthService.ts');
