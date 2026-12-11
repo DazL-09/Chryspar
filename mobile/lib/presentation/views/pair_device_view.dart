@@ -1,9 +1,12 @@
+import 'dart:async';
 import 'dart:convert';
+
 import 'package:dio/dio.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+
 import '../../core/constants/api_constants.dart';
 import '../../core/security/pin_security_service.dart';
 import '../../core/theme/app_theme.dart';
@@ -27,10 +30,7 @@ Future<void> completePairingSession(
   final deviceToken = data['device_token'] as String;
   final store = data['store'] is Map
       ? Map<String, dynamic>.from(data['store'] as Map)
-      : <String, dynamic>{
-          'id': data['store_id'],
-          'name': data['store_name'],
-        };
+      : <String, dynamic>{'id': data['store_id'], 'name': data['store_name']};
   final company = data['company'] is Map
       ? Map<String, dynamic>.from(data['company'] as Map)
       : <String, dynamic>{
@@ -67,49 +67,56 @@ Future<void> completePairingSession(
   List<Map<String, dynamic>> syncedCashiers = [];
   if (staffRes.data['success'] == true) {
     final rawStaff = staffRes.data['data'] as List<dynamic>? ?? const [];
-    syncedCashiers = rawStaff.map((c) => Map<String, dynamic>.from(c as Map)).map((c) {
-      return {
-        'id': c['id'],
-        'name': c['name'],
-        'role': c['role'],
-        'avatar_url': c['avatar_url'],
-        'pin_hash': c['pin_hash'],
-        'pin_updated_at': c['pin_updated_at'],
-        'failed_attempts': c['failed_attempts'] ?? 0,
-        'cooldown_count': c['cooldown_count'] ?? 0,
-        'locked_until': c['locked_until'],
-        'is_banned': c['is_banned'] ?? false,
-        'store_id': storeId,
-        'store_name': store['name'],
-        'company_name': company['name'],
-      };
-    }).toList();
+    syncedCashiers = rawStaff
+        .map((c) => Map<String, dynamic>.from(c as Map))
+        .map((c) {
+          return {
+            'id': c['id'],
+            'name': c['name'],
+            'role': c['role'],
+            'avatar_url': c['avatar_url'],
+            'pin_hash': c['pin_hash'],
+            'pin_updated_at': c['pin_updated_at'],
+            'failed_attempts': c['failed_attempts'] ?? 0,
+            'cooldown_count': c['cooldown_count'] ?? 0,
+            'locked_until': c['locked_until'],
+            'is_banned': c['is_banned'] ?? false,
+            'store_id': storeId,
+            'store_name': store['name'],
+            'company_name': company['name'],
+          };
+        })
+        .toList();
     await security.saveCashiers(syncedCashiers);
     await ref.read(databaseProvider).syncStaffProfiles(syncedCashiers);
   }
 
-  await ref.read(catalogRepositoryProvider).refreshCatalogFromServer(
-        token: deviceToken,
-        storeId: storeId,
-      );
-  await ref.read(historyRepositoryProvider).pullRecentHistoryAndShifts(
-        token: deviceToken,
-        storeId: storeId,
-        deviceFingerprint: fingerprint,
-      );
+  unawaited(() async {
+    try {
+      await Future.wait([
+        ref
+            .read(catalogRepositoryProvider)
+            .refreshCatalogFromServer(token: deviceToken, storeId: storeId),
+        ref
+            .read(historyRepositoryProvider)
+            .pullRecentHistoryAndShifts(
+              token: deviceToken,
+              storeId: storeId,
+              deviceFingerprint: fingerprint,
+            ),
+      ]);
+    } catch (_) {}
+  }());
   await ref.read(terminalIdentityProvider.notifier).refresh();
 
   final needsPinSetup = data['needs_pin_setup'] == true;
   final currentUser = data['current_user'] is Map
       ? Map<String, dynamic>.from(data['current_user'] as Map)
       : null;
-  final singleUnsetUser = syncedCashiers.length == 1 &&
-          ((syncedCashiers.first['pin_hash'] as String?) ?? '').isEmpty
-      ? syncedCashiers.first
-      : null;
-  final setupTarget = (needsPinSetup && currentUser != null && currentUser['id'] is String)
+  final setupTarget =
+      (needsPinSetup && currentUser != null && currentUser['id'] is String)
       ? currentUser
-      : singleUnsetUser;
+      : null;
 
   if (!context.mounted) return;
   if (setupTarget != null && setupTarget['id'] is String) {
@@ -158,8 +165,7 @@ String? extractPairingToken(String rawValue) {
         return codeStr;
       }
     }
-  } catch (_) {
-  }
+  } catch (_) {}
   return null;
 }
 
@@ -179,8 +185,11 @@ class _PairDeviceViewState extends ConsumerState<PairDeviceView> {
 
   bool get _isReviewerAccount {
     try {
-      final email = FirebaseAuth.instance.currentUser?.email?.trim().toLowerCase();
-      return email != null && email == ApiConstants.reviewerDemoEmail.toLowerCase();
+      final email = FirebaseAuth.instance.currentUser?.email
+          ?.trim()
+          .toLowerCase();
+      return email != null &&
+          email == ApiConstants.reviewerDemoEmail.toLowerCase();
     } catch (_) {
       return false;
     }
@@ -256,7 +265,8 @@ class _PairDeviceViewState extends ConsumerState<PairDeviceView> {
     try {
       final security = ref.read(pinSecurityProvider);
       final dio = ref.read(dioProvider);
-      final serverUrl = await security.getServerUrl() ?? ApiConstants.defaultBaseUrl;
+      final serverUrl =
+          await security.getServerUrl() ?? ApiConstants.defaultBaseUrl;
       final fingerprint = await security.getOrCreateDeviceFingerprint();
       final pairHeaders = <String, dynamic>{
         'X-Device-Fingerprint': fingerprint,
@@ -269,15 +279,11 @@ class _PairDeviceViewState extends ConsumerState<PairDeviceView> {
             pairHeaders['Authorization'] = 'Bearer $fbIdToken';
           }
         }
-      } catch (_) {
-      }
+      } catch (_) {}
       final pairRes = await dio.post(
         '$serverUrl$endpoint',
         options: Options(headers: pairHeaders),
-        data: {
-          ...payloadBuilder(fingerprint),
-          'device_name': 'POS Kasir',
-        },
+        data: {...payloadBuilder(fingerprint), 'device_name': 'POS Kasir'},
       );
 
       final data = Map<String, dynamic>.from(pairRes.data['data'] as Map);
@@ -307,7 +313,9 @@ class _PairDeviceViewState extends ConsumerState<PairDeviceView> {
   bool _isReviewerDemo() {
     try {
       final reviewerEmail = ApiConstants.reviewerDemoEmail.trim().toLowerCase();
-      final currentEmail = FirebaseAuth.instance.currentUser?.email?.trim().toLowerCase();
+      final currentEmail = FirebaseAuth.instance.currentUser?.email
+          ?.trim()
+          .toLowerCase();
       return reviewerEmail.isNotEmpty && currentEmail == reviewerEmail;
     } catch (_) {
       return false;
@@ -369,37 +377,17 @@ class _PairDeviceViewState extends ConsumerState<PairDeviceView> {
       body: SafeArea(
         child: Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 48,
-                    height: 48,
-                    child: IconButton(
-                      onPressed: _loading ? null : () => Navigator.of(context).maybePop(),
-                      icon: const Icon(Icons.arrow_back, color: AppTheme.ink),
-                      tooltip: 'Kembali',
-                    ),
-                  ),
-                  Expanded(
-                    child: Text(
-                      'Pasangkan Perangkat',
-                      textAlign: TextAlign.center,
-                      style: AppTheme.pageTitle.copyWith(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 48),
-                ],
-              ),
+            StepBackBar(
+              title: 'Pasangkan Perangkat',
+              onBack: _loading ? null : () => Navigator.of(context).maybePop(),
             ),
             Expanded(
               child: Center(
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 24,
+                    vertical: 20,
+                  ),
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 320),
                     child: Column(
@@ -439,60 +427,26 @@ class _PairDeviceViewState extends ConsumerState<PairDeviceView> {
                           AuthErrorBanner(message: _error!),
                           const SizedBox(height: 16),
                         ],
-                        ElevatedButton.icon(
-                          onPressed: _loading ? null : _openQrScanner,
-                          icon: _loading
-                              ? const SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Colors.white,
-                                  ),
-                                )
-                              : const Icon(Icons.qr_code_scanner_outlined, size: 20),
-                          label: const Text('Scan QR Code'),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppTheme.ink,
-                            foregroundColor: Colors.white,
-                            minimumSize: const Size.fromHeight(52),
-                            shape: const StadiumBorder(),
-                            textStyle: const TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                              letterSpacing: 0.1,
-                            ),
-                          ),
+                        PillActionButton(
+                          label: 'Scan QR Code',
+                          icon: Icons.qr_code_scanner_outlined,
+                          loading: _loading,
+                          onPressed: _openQrScanner,
                         ),
                         const SizedBox(height: 12),
-                        OutlinedButton.icon(
+                        PillActionButton(
+                          label: 'Gunakan Link Pairing',
+                          icon: Icons.link,
+                          outlined: true,
                           onPressed: _loading ? null : _openLinkPairingSheet,
-                          icon: const Icon(Icons.link, size: 20),
-                          label: const Text('Gunakan Link Pairing'),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: AppTheme.ink,
-                            minimumSize: const Size.fromHeight(48),
-                            side: const BorderSide(color: Color(0xFFA1A1AA)),
-                            shape: const StadiumBorder(),
-                            textStyle: const TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                              letterSpacing: 0.1,
-                            ),
-                          ),
                         ),
                         if (isReviewerDemo) ...[
                           const SizedBox(height: 12),
-                          OutlinedButton.icon(
+                          PillActionButton(
+                            label: 'Masuk Akun Demo Reviewer',
+                            icon: Icons.storefront_outlined,
+                            outlined: true,
                             onPressed: _loading ? null : _submitDemoPair,
-                            icon: const Icon(Icons.storefront_outlined, size: 20),
-                            label: const Text('Masuk Akun Demo Reviewer'),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: AppTheme.ink,
-                              minimumSize: const Size.fromHeight(48),
-                              side: const BorderSide(color: Color(0xFFA1A1AA)),
-                              shape: const StadiumBorder(),
-                            ),
                           ),
                         ],
                       ],
@@ -542,7 +496,10 @@ class _PairingBridgeIllustrationPainter extends CustomPainter {
       ..style = PaintingStyle.fill;
 
     canvas.drawRRect(
-      RRect.fromRectAndRadius(const Rect.fromLTWH(8, 24, 114, 92), const Radius.circular(10)),
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(8, 24, 114, 92),
+        const Radius.circular(10),
+      ),
       stroke,
     );
     canvas.drawLine(const Offset(8, 42), const Offset(122, 42), stroke);
@@ -552,20 +509,32 @@ class _PairingBridgeIllustrationPainter extends CustomPainter {
     }
 
     canvas.drawRRect(
-      RRect.fromRectAndRadius(const Rect.fromLTWH(18, 52, 24, 52), const Radius.circular(4)),
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(18, 52, 24, 52),
+        const Radius.circular(4),
+      ),
       stroke,
     );
     canvas.drawRRect(
-      RRect.fromRectAndRadius(const Rect.fromLTWH(48, 52, 64, 18), const Radius.circular(4)),
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(48, 52, 64, 18),
+        const Radius.circular(4),
+      ),
       stroke,
     );
     canvas.drawLine(const Offset(54, 61), const Offset(90, 61), stroke);
     canvas.drawRRect(
-      RRect.fromRectAndRadius(const Rect.fromLTWH(48, 76, 29, 28), const Radius.circular(4)),
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(48, 76, 29, 28),
+        const Radius.circular(4),
+      ),
       stroke,
     );
     canvas.drawRRect(
-      RRect.fromRectAndRadius(const Rect.fromLTWH(83, 76, 29, 28), const Radius.circular(4)),
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(83, 76, 29, 28),
+        const Radius.circular(4),
+      ),
       stroke,
     );
 
@@ -592,22 +561,34 @@ class _PairingBridgeIllustrationPainter extends CustomPainter {
     );
 
     canvas.drawRRect(
-      RRect.fromRectAndRadius(const Rect.fromLTWH(224, 16, 72, 112), const Radius.circular(12)),
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(224, 16, 72, 112),
+        const Radius.circular(12),
+      ),
       stroke,
     );
     canvas.drawLine(const Offset(252, 24), const Offset(268, 24), stroke);
     canvas.drawRRect(
-      RRect.fromRectAndRadius(const Rect.fromLTWH(232, 32, 56, 82), const Radius.circular(6)),
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(232, 32, 56, 82),
+        const Radius.circular(6),
+      ),
       stroke,
     );
     canvas.drawRRect(
-      RRect.fromRectAndRadius(const Rect.fromLTWH(239, 40, 42, 14), const Radius.circular(4)),
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(239, 40, 42, 14),
+        const Radius.circular(4),
+      ),
       fillLight,
     );
     canvas.drawLine(const Offset(242, 64), const Offset(278, 64), stroke);
     canvas.drawLine(const Offset(242, 72), const Offset(266, 72), stroke);
     canvas.drawRRect(
-      RRect.fromRectAndRadius(const Rect.fromLTWH(239, 88, 42, 16), const Radius.circular(8)),
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(239, 88, 42, 16),
+        const Radius.circular(8),
+      ),
       fillInk,
     );
 
@@ -640,7 +621,9 @@ class _QrScannerDialogState extends State<_QrScannerDialog> {
   @override
   Widget build(BuildContext context) {
     return Dialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTheme.radiusLg)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppTheme.radiusLg),
+      ),
       child: SizedBox(
         width: 320,
         height: 360,
@@ -650,7 +633,12 @@ class _QrScannerDialogState extends State<_QrScannerDialog> {
               padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
               child: Row(
                 children: [
-                  Expanded(child: Text('Scan QR Pairing', style: AppTheme.sectionTitle)),
+                  Expanded(
+                    child: Text(
+                      'Scan QR Pairing',
+                      style: AppTheme.sectionTitle,
+                    ),
+                  ),
                   IconButton(
                     onPressed: () => Navigator.of(context).pop(),
                     icon: const Icon(Icons.close),
@@ -660,7 +648,9 @@ class _QrScannerDialogState extends State<_QrScannerDialog> {
             ),
             Expanded(
               child: ClipRRect(
-                borderRadius: const BorderRadius.vertical(bottom: Radius.circular(AppTheme.radiusLg)),
+                borderRadius: const BorderRadius.vertical(
+                  bottom: Radius.circular(AppTheme.radiusLg),
+                ),
                 child: MobileScanner(
                   controller: _controller,
                   errorBuilder: (context, error, child) => Center(
@@ -672,7 +662,9 @@ class _QrScannerDialogState extends State<_QrScannerDialog> {
                           Text(
                             'Kamera gagal (${error.errorCode.name}): ${error.errorDetails?.message ?? 'Periksa izin kamera.'}',
                             textAlign: TextAlign.center,
-                            style: AppTheme.body.copyWith(color: AppTheme.danger),
+                            style: AppTheme.body.copyWith(
+                              color: AppTheme.danger,
+                            ),
                           ),
                           const SizedBox(height: 10),
                           OutlinedButton(

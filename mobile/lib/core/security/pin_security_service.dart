@@ -1,13 +1,18 @@
 import 'dart:convert';
 import 'dart:isolate';
+import 'dart:math';
+
 import 'package:bcrypt/bcrypt.dart';
+import 'package:crypto/crypto.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:uuid/uuid.dart';
+
 import 'argon2id.dart';
 
 class PinSecurityService {
   final FlutterSecureStorage? _storage;
   final Map<String, String>? _inMemory;
+  final Map<String, String> _cache = {};
 
   static const String _keyCashiers = 'chryspar_cashiers_json';
   static const String _keyFailedAttempts = 'chryspar_failed_attempts';
@@ -20,6 +25,8 @@ class PinSecurityService {
   static const String _keyStoreInfo = 'chryspar_store_info';
   static const String _keyAppMode = 'chryspar_app_mode';
   static const String _keyLocale = 'chryspar_locale_code';
+  static const String _keyPinVerifierSecret = 'chryspar_pin_verifier_secret';
+  static const String _keyPinVerifiers = 'chryspar_pin_verifiers_json';
   static const String defaultCashierScope = '__default__';
   static const String modeSolo = 'solo';
   static const String modeTeam = 'team';
@@ -27,16 +34,19 @@ class PinSecurityService {
   static const int maxCooldownsBeforeBan = 2;
   static const Duration lockoutDuration = Duration(minutes: 15);
 
-  PinSecurityService({FlutterSecureStorage? storage, Map<String, String>? inMemory})
-      : _storage = inMemory != null
-            ? null
-            : (storage ??
-                const FlutterSecureStorage(
-                  aOptions: AndroidOptions(resetOnError: true),
-                )),
-        _inMemory = inMemory;
+  PinSecurityService({
+    FlutterSecureStorage? storage,
+    Map<String, String>? inMemory,
+  }) : _storage = inMemory != null
+           ? null
+           : (storage ??
+                 const FlutterSecureStorage(
+                   aOptions: AndroidOptions(resetOnError: true),
+                 )),
+       _inMemory = inMemory;
 
   Future<void> _write(String key, String value) async {
+    _cache[key] = value;
     if (_inMemory != null) {
       _inMemory[key] = value;
     } else {
@@ -45,13 +55,20 @@ class PinSecurityService {
   }
 
   Future<String?> _read(String key) async {
+    final cached = _cache[key];
+    if (cached != null) return cached;
+    final String? value;
     if (_inMemory != null) {
-      return _inMemory[key];
+      value = _inMemory[key];
+    } else {
+      value = await _storage!.read(key: key);
     }
-    return await _storage!.read(key: key);
+    if (value != null) _cache[key] = value;
+    return value;
   }
 
   Future<void> _delete(String key) async {
+    _cache.remove(key);
     if (_inMemory != null) {
       _inMemory.remove(key);
     } else {
@@ -119,6 +136,10 @@ class PinSecurityService {
     return BCrypt.hashpw(pin, BCrypt.gensalt());
   }
 
+  Future<String> hashPinAsync(String pin) {
+    return Isolate.run(() => BCrypt.hashpw(pin, BCrypt.gensalt()));
+  }
+
   Future<void> setupSoloStore({
     required String storeName,
     required String ownerName,
@@ -129,6 +150,7 @@ class PinSecurityService {
     const storeId = 'solo-store';
     const companyId = 'solo-company';
 
+    final soloHash = await hashPinAsync(pin);
     await saveAppMode(modeSolo);
     await saveStoreInfo({
       'id': storeId,
@@ -141,7 +163,7 @@ class PinSecurityService {
         'id': 'solo-owner',
         'name': trimmedOwner,
         'role': 'OWNER',
-        'pin_hash': hashPin(pin),
+        'pin_hash': soloHash,
         'failed_attempts': 0,
         'cooldown_count': 0,
         'locked_until': null,
@@ -158,6 +180,7 @@ class PinSecurityService {
   Future<void> saveCashiers(List<Map<String, dynamic>> cashiers) async {
     final encoded = jsonEncode(cashiers);
     await _write(_keyCashiers, encoded);
+    await _prunePinVerifiers(cashiers);
   }
 
   Future<List<Map<String, dynamic>>> getCashiers() async {
@@ -172,7 +195,9 @@ class PinSecurityService {
   }
 
   String _scopedKey(String baseKey, String? cashierId) {
-    final scope = (cashierId == null || cashierId.isEmpty) ? defaultCashierScope : cashierId;
+    final scope = (cashierId == null || cashierId.isEmpty)
+        ? defaultCashierScope
+        : cashierId;
     return '${baseKey}_$scope';
   }
 
@@ -225,7 +250,10 @@ class PinSecurityService {
 
     if (next >= maxFailedAttempts) {
       final cooldowns = (await getCooldownCount(cashierId: cashierId)) + 1;
-      await _write(_scopedKey(_keyCooldownCount, cashierId), cooldowns.toString());
+      await _write(
+        _scopedKey(_keyCooldownCount, cashierId),
+        cooldowns.toString(),
+      );
       await _delete(_scopedKey(_keyFailedAttempts, cashierId));
 
       if (allowPermanentBan && cooldowns > maxCooldownsBeforeBan) {
@@ -233,7 +261,10 @@ class PinSecurityService {
         await _delete(_scopedKey(_keyLockoutUntil, cashierId));
       } else {
         final lockoutUntil = DateTime.now().add(lockoutDuration);
-        await _write(_scopedKey(_keyLockoutUntil, cashierId), lockoutUntil.toIso8601String());
+        await _write(
+          _scopedKey(_keyLockoutUntil, cashierId),
+          lockoutUntil.toIso8601String(),
+        );
       }
       return maxFailedAttempts;
     }
@@ -245,11 +276,12 @@ class PinSecurityService {
   Future<void> resetSoloPin(String newPin) async {
     final cashiers = await getCashiers();
     if (cashiers.isEmpty) return;
+    final newHash = await hashPinAsync(newPin);
     final updated = cashiers.map((c) {
       if (c['id'] == 'solo-owner' || cashiers.length == 1) {
         return {
           ...c,
-          'pin_hash': hashPin(newPin),
+          'pin_hash': newHash,
           'failed_attempts': 0,
           'cooldown_count': 0,
           'locked_until': null,
@@ -277,9 +309,12 @@ class PinSecurityService {
   Future<void> clearTenantData() async {
     await _delete(_keyStoreInfo);
     await _delete(_keyCashiers);
+    await _delete(_keyPinVerifierSecret);
+    await _delete(_keyPinVerifiers);
   }
 
   Future<void> clearTerminalData() async {
+    _cache.clear();
     if (_inMemory != null) {
       _inMemory.clear();
     } else {
@@ -287,7 +322,100 @@ class PinSecurityService {
     }
   }
 
-  Future<Map<String, dynamic>?> verifyPinOffline(String pin, {String? cashierId}) async {
+  Future<List<int>> _verifierSecret() async {
+    final existing = await _read(_keyPinVerifierSecret);
+    if (existing != null && existing.isNotEmpty) {
+      try {
+        final decoded = base64Decode(existing);
+        if (decoded.length == 32) return List<int>.from(decoded);
+      } catch (_) {}
+    }
+    final generated = List<int>.generate(
+      32,
+      (_) => Random.secure().nextInt(256),
+    );
+    await _write(_keyPinVerifierSecret, base64Encode(generated));
+    return List<int>.from(generated);
+  }
+
+  String _computePinVerifier(List<int> secret, String pinHash, String pin) {
+    final digest = Hmac(sha256, secret).convert(utf8.encode('$pinHash:$pin'));
+    return digest.toString();
+  }
+
+  bool _pinVerifierEquals(String stored, String computed) {
+    if (stored.length != computed.length) return false;
+    var diff = 0;
+    for (var i = 0; i < stored.length; i++) {
+      diff |= stored.codeUnitAt(i) ^ computed.codeUnitAt(i);
+    }
+    return diff == 0;
+  }
+
+  Future<Map<String, dynamic>> _loadPinVerifiers() async {
+    final raw = await _read(_keyPinVerifiers);
+    if (raw == null || raw.isEmpty) return {};
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) return decoded;
+      return {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<void> _prunePinVerifiers(List<Map<String, dynamic>> cashiers) async {
+    final verifiers = await _loadPinVerifiers();
+    if (verifiers.isEmpty) return;
+    final valid = <String, String>{
+      for (final c in cashiers)
+        if (c['id'] is String && c['pin_hash'] is String)
+          c['id'] as String: c['pin_hash'] as String,
+    };
+    final pruned = <String, dynamic>{};
+    verifiers.forEach((id, entry) {
+      if (entry is Map && entry['h'] == valid[id]) {
+        pruned[id] = entry;
+      }
+    });
+    if (pruned.length != verifiers.length) {
+      await _write(_keyPinVerifiers, jsonEncode(pruned));
+    }
+  }
+
+  Future<bool> _verifyPinFromCache({
+    required String cashierId,
+    required String pinHash,
+    required String pin,
+  }) async {
+    final verifiers = await _loadPinVerifiers();
+    final entry = verifiers[cashierId];
+    if (entry is! Map || entry['h'] != pinHash || entry['v'] is! String) {
+      return false;
+    }
+    final secret = await _verifierSecret();
+    final computed = _computePinVerifier(secret, pinHash, pin);
+    return _pinVerifierEquals(entry['v'] as String, computed);
+  }
+
+  Future<void> _storePinVerifier({
+    required String cashierId,
+    required String pinHash,
+    required String pin,
+  }) async {
+    try {
+      final secret = await _verifierSecret();
+      final verifier = _computePinVerifier(secret, pinHash, pin);
+      final verifiers = await _loadPinVerifiers();
+      verifiers[cashierId] = {'h': pinHash, 'v': verifier};
+      await _write(_keyPinVerifiers, jsonEncode(verifiers));
+    } catch (_) {}
+  }
+
+  Future<Map<String, dynamic>?> verifyPinOffline(
+    String pin, {
+    String? cashierId,
+  }) async {
     final isSolo = (await getAppMode()) == modeSolo;
     if ((!isSolo && await isBanned(cashierId: cashierId)) ||
         await isLockedOut(cashierId: cashierId)) {
@@ -305,19 +433,35 @@ class PinSecurityService {
       }
       final pinHash = cashier['pin_hash'] as String?;
       if (pinHash != null && pinHash.isNotEmpty) {
+        final cashierEntryId = cashier['id'] as String?;
         try {
+          if (cashierEntryId != null &&
+              await _verifyPinFromCache(
+                cashierId: cashierEntryId,
+                pinHash: pinHash,
+                pin: pin,
+              )) {
+            await resetFailedAttempts(cashierId: cashierId);
+            return cashier;
+          }
           bool isMatch = false;
           if (pinHash.startsWith(r'$argon2id$')) {
             isMatch = await Isolate.run(() => verifyArgon2idPhc(pin, pinHash));
           } else {
-            isMatch = BCrypt.checkpw(pin, pinHash);
+            isMatch = await Isolate.run(() => BCrypt.checkpw(pin, pinHash));
           }
           if (isMatch) {
+            if (cashierEntryId != null) {
+              await _storePinVerifier(
+                cashierId: cashierEntryId,
+                pinHash: pinHash,
+                pin: pin,
+              );
+            }
             await resetFailedAttempts(cashierId: cashierId);
             return cashier;
           }
-        } catch (_) {
-        }
+        } catch (_) {}
       }
     }
 

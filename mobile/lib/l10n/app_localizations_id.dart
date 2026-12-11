@@ -200,10 +200,13 @@ class AppLocalizationsId extends AppLocalizations {
   String get pinResetAndWipe => 'Reset & Hapus Data';
 
   @override
-  String get moreShiftSection => 'Shift & Kas';
+  String get moreShiftSection => 'Operasional Kasir';
 
   @override
-  String get moreCloseShift => 'Tutup Shift (Blind Count)';
+  String get moreCloseShift => 'Tutup Shift';
+
+  @override
+  String get moreCloseShiftSubtitle => 'Rekap kas akhir sesi';
 
   @override
   String get moreOpenRegister => 'Buka Kasir';
@@ -218,10 +221,40 @@ class AppLocalizationsId extends AppLocalizations {
   String get moreRestoreBackup => 'Pulihkan Backup JSON';
 
   @override
-  String get moreHardwareSection => 'Perangkat & Sinkronisasi';
+  String get moreHardwareSection => 'Data & Perangkat';
 
   @override
-  String get moreOfflineQueue => 'Antrean Sync Offline';
+  String get moreOfflineQueue => 'Sinkronisasi Data';
+
+  @override
+  String get moreBackupRestore => 'Backup & Restore (.json)';
+
+  @override
+  String get moreStoreCompanyInfo => 'Informasi Toko & Perusahaan';
+
+  @override
+  String get moreInfoUser => 'Pengguna';
+
+  @override
+  String get moreInfoRole => 'Peran';
+
+  @override
+  String get moreInfoEmail => 'Email';
+
+  @override
+  String get moreInfoStore => 'Toko';
+
+  @override
+  String get moreInfoStoreId => 'ID Toko';
+
+  @override
+  String get moreInfoCompany => 'Perusahaan';
+
+  @override
+  String get moreInfoCompanyId => 'ID Perusahaan';
+
+  @override
+  String get moreInfoMode => 'Mode';
 
   @override
   String get moreSynced => 'Tersinkron';
@@ -232,7 +265,7 @@ class AppLocalizationsId extends AppLocalizations {
   }
 
   @override
-  String get moreSessionSection => 'Sesi & Mode';
+  String get moreSessionSection => 'Preferensi';
 
   @override
   String get moreAccountSetting => 'Pengaturan Akun';
@@ -398,7 +431,7 @@ class AppLocalizationsId extends AppLocalizations {
   String get shiftOpenTitle => 'Buka Shift Kasir';
 
   @override
-  String get shiftCloseTitle => 'Tutup Shift (Blind Count)';
+  String get shiftCloseTitle => 'Tutup Shift';
 
   @override
   String get shiftBlindCountNotice =>

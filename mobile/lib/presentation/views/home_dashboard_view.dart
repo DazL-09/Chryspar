@@ -432,10 +432,10 @@ class _LowStockCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Expanded(
-            child: ProductThumb(
-              size: double.infinity,
-              lowStock: true,
+            child: ProductVisual(
+              name: product.name,
               imageUrl: product.imageUrl,
+              lowStock: true,
             ),
           ),
           Padding(

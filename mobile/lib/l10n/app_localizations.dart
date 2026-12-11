@@ -461,14 +461,20 @@ abstract class AppLocalizations {
   /// No description provided for @moreShiftSection.
   ///
   /// In id, this message translates to:
-  /// **'Shift & Kas'**
+  /// **'Operasional Kasir'**
   String get moreShiftSection;
 
   /// No description provided for @moreCloseShift.
   ///
   /// In id, this message translates to:
-  /// **'Tutup Shift (Blind Count)'**
+  /// **'Tutup Shift'**
   String get moreCloseShift;
+
+  /// No description provided for @moreCloseShiftSubtitle.
+  ///
+  /// In id, this message translates to:
+  /// **'Rekap kas akhir sesi'**
+  String get moreCloseShiftSubtitle;
 
   /// No description provided for @moreOpenRegister.
   ///
@@ -497,14 +503,74 @@ abstract class AppLocalizations {
   /// No description provided for @moreHardwareSection.
   ///
   /// In id, this message translates to:
-  /// **'Perangkat & Sinkronisasi'**
+  /// **'Data & Perangkat'**
   String get moreHardwareSection;
 
   /// No description provided for @moreOfflineQueue.
   ///
   /// In id, this message translates to:
-  /// **'Antrean Sync Offline'**
+  /// **'Sinkronisasi Data'**
   String get moreOfflineQueue;
+
+  /// No description provided for @moreBackupRestore.
+  ///
+  /// In id, this message translates to:
+  /// **'Backup & Restore (.json)'**
+  String get moreBackupRestore;
+
+  /// No description provided for @moreStoreCompanyInfo.
+  ///
+  /// In id, this message translates to:
+  /// **'Informasi Toko & Perusahaan'**
+  String get moreStoreCompanyInfo;
+
+  /// No description provided for @moreInfoUser.
+  ///
+  /// In id, this message translates to:
+  /// **'Pengguna'**
+  String get moreInfoUser;
+
+  /// No description provided for @moreInfoRole.
+  ///
+  /// In id, this message translates to:
+  /// **'Peran'**
+  String get moreInfoRole;
+
+  /// No description provided for @moreInfoEmail.
+  ///
+  /// In id, this message translates to:
+  /// **'Email'**
+  String get moreInfoEmail;
+
+  /// No description provided for @moreInfoStore.
+  ///
+  /// In id, this message translates to:
+  /// **'Toko'**
+  String get moreInfoStore;
+
+  /// No description provided for @moreInfoStoreId.
+  ///
+  /// In id, this message translates to:
+  /// **'ID Toko'**
+  String get moreInfoStoreId;
+
+  /// No description provided for @moreInfoCompany.
+  ///
+  /// In id, this message translates to:
+  /// **'Perusahaan'**
+  String get moreInfoCompany;
+
+  /// No description provided for @moreInfoCompanyId.
+  ///
+  /// In id, this message translates to:
+  /// **'ID Perusahaan'**
+  String get moreInfoCompanyId;
+
+  /// No description provided for @moreInfoMode.
+  ///
+  /// In id, this message translates to:
+  /// **'Mode'**
+  String get moreInfoMode;
 
   /// No description provided for @moreSynced.
   ///
@@ -521,7 +587,7 @@ abstract class AppLocalizations {
   /// No description provided for @moreSessionSection.
   ///
   /// In id, this message translates to:
-  /// **'Sesi & Mode'**
+  /// **'Preferensi'**
   String get moreSessionSection;
 
   /// No description provided for @moreAccountSetting.
@@ -827,7 +893,7 @@ abstract class AppLocalizations {
   /// No description provided for @shiftCloseTitle.
   ///
   /// In id, this message translates to:
-  /// **'Tutup Shift (Blind Count)'**
+  /// **'Tutup Shift'**
   String get shiftCloseTitle;
 
   /// No description provided for @shiftBlindCountNotice.

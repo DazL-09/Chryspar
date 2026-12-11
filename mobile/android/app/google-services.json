@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "312481809451",
+    "project_id": "chyrspar",
+    "storage_bucket": "chyrspar.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:312481809451:android:22c4ea3e1c2fb1f1b9d66e",
+        "android_client_info": {
+          "package_name": "com.lilylac.chryspar"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "312481809451-br60uhclg9vvf2datk5vojldfs44r5mh.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDJp4uHizkG7cR_XSzP4ctwn3mlaypqIK4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "312481809451-br60uhclg9vvf2datk5vojldfs44r5mh.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -71,14 +71,14 @@ Uint8List argon2id(
   h0Input.add(_le32(dkLen));
   h0Input.add(_le32(m));
   h0Input.add(_le32(t));
-  h0Input.add(_le32(0x13)); 
-  h0Input.add(_le32(2)); 
+  h0Input.add(_le32(0x13));
+  h0Input.add(_le32(2));
   h0Input.add(_le32(password.length));
   h0Input.add(password);
   h0Input.add(_le32(salt.length));
   h0Input.add(salt);
-  h0Input.add(_le32(0)); 
-  h0Input.add(_le32(0)); 
+  h0Input.add(_le32(0));
+  h0Input.add(_le32(0));
   final h0 = _blake2b(h0Input.toBytes(), 64);
 
   final blocks = List<Uint32List>.generate(
@@ -101,6 +101,8 @@ Uint8List argon2id(
   final tmpAddressBlock = Uint32List(256);
   final tmpInputBlock = Uint32List(256);
   final tmpZeroBlock = Uint32List(256);
+  final tmpR = Uint32List(256);
+  final tmpZ = Uint32List(256);
 
   for (var pass = 0; pass < t; pass++) {
     for (var slice = 0; slice < syncPoints; slice++) {
@@ -114,12 +116,13 @@ Uint8List argon2id(
           tmpInputBlock[4] = slice;
           tmpInputBlock[6] = memoryBlocks;
           tmpInputBlock[8] = t;
-          tmpInputBlock[10] = 2; 
+          tmpInputBlock[10] = 2;
         }
 
         final int startIndex = (pass == 0 && slice == 0) ? 2 : 0;
         for (var index = startIndex; index < segmentLength; index++) {
-          final int currentOffset = lane * laneLength + slice * segmentLength + index;
+          final int currentOffset =
+              lane * laneLength + slice * segmentLength + index;
           final int prevOffset = (currentOffset % laneLength == 0)
               ? currentOffset + laneLength - 1
               : currentOffset - 1;
@@ -127,11 +130,24 @@ Uint8List argon2id(
           int j1;
           int j2;
           if (dataIndependent) {
-            if (index % 128 == 0 || index == startIndex && addressCounter == 0) {
+            if (index % 128 == 0 ||
+                index == startIndex && addressCounter == 0) {
               addressCounter++;
               tmpInputBlock[12] = addressCounter;
-              _compress(tmpZeroBlock, tmpInputBlock, tmpAddressBlock);
-              _compress(tmpZeroBlock, tmpAddressBlock, tmpAddressBlock);
+              _compress(
+                tmpZeroBlock,
+                tmpInputBlock,
+                tmpAddressBlock,
+                tmpR,
+                tmpZ,
+              );
+              _compress(
+                tmpZeroBlock,
+                tmpAddressBlock,
+                tmpAddressBlock,
+                tmpR,
+                tmpZ,
+              );
             }
             final int addrWordIdx = (index % 128) * 2;
             j1 = tmpAddressBlock[addrWordIdx];
@@ -156,7 +172,8 @@ Uint8List argon2id(
             if (refLane == lane) {
               referenceAreaSize = laneLength - segmentLength + index - 1;
             } else {
-              referenceAreaSize = laneLength - segmentLength - (index == 0 ? 1 : 0);
+              referenceAreaSize =
+                  laneLength - segmentLength - (index == 0 ? 1 : 0);
             }
           }
 
@@ -168,9 +185,21 @@ Uint8List argon2id(
           final int refOffset = refLane * laneLength + refIndex;
 
           if (pass == 0) {
-            _compress(blocks[prevOffset], blocks[refOffset], blocks[currentOffset]);
+            _compress(
+              blocks[prevOffset],
+              blocks[refOffset],
+              blocks[currentOffset],
+              tmpR,
+              tmpZ,
+            );
           } else {
-            _compressXor(blocks[prevOffset], blocks[refOffset], blocks[currentOffset]);
+            _compressXor(
+              blocks[prevOffset],
+              blocks[refOffset],
+              blocks[currentOffset],
+              tmpR,
+              tmpZ,
+            );
           }
         }
       }
@@ -194,24 +223,34 @@ int _indexAlpha(int j1, int referenceAreaSize) {
   return referenceAreaSize - 1 - y;
 }
 
-void _compress(Uint32List x, Uint32List y, Uint32List out) {
-  final r = Uint32List(256);
+void _compress(
+  Uint32List x,
+  Uint32List y,
+  Uint32List out,
+  Uint32List r,
+  Uint32List z,
+) {
   for (var i = 0; i < 256; i++) {
     r[i] = x[i] ^ y[i];
   }
-  final z = Uint32List.fromList(r);
+  z.setAll(0, r);
   _permuteArgon2(z);
   for (var i = 0; i < 256; i++) {
     out[i] = r[i] ^ z[i];
   }
 }
 
-void _compressXor(Uint32List x, Uint32List y, Uint32List out) {
-  final r = Uint32List(256);
+void _compressXor(
+  Uint32List x,
+  Uint32List y,
+  Uint32List out,
+  Uint32List r,
+  Uint32List z,
+) {
   for (var i = 0; i < 256; i++) {
     r[i] = x[i] ^ y[i];
   }
-  final z = Uint32List.fromList(r);
+  z.setAll(0, r);
   _permuteArgon2(z);
   for (var i = 0; i < 256; i++) {
     out[i] ^= r[i] ^ z[i];
@@ -223,30 +262,66 @@ void _permuteArgon2(Uint32List v) {
     final base = i * 32;
     _p(
       v,
-      base + 0, base + 2, base + 4, base + 6,
-      base + 8, base + 10, base + 12, base + 14,
-      base + 16, base + 18, base + 20, base + 22,
-      base + 24, base + 26, base + 28, base + 30,
+      base + 0,
+      base + 2,
+      base + 4,
+      base + 6,
+      base + 8,
+      base + 10,
+      base + 12,
+      base + 14,
+      base + 16,
+      base + 18,
+      base + 20,
+      base + 22,
+      base + 24,
+      base + 26,
+      base + 28,
+      base + 30,
     );
   }
   for (var i = 0; i < 8; i++) {
     final base = i * 4;
     _p(
       v,
-      base + 0, base + 2, base + 32, base + 34,
-      base + 64, base + 66, base + 96, base + 98,
-      base + 128, base + 130, base + 160, base + 162,
-      base + 192, base + 194, base + 224, base + 226,
+      base + 0,
+      base + 2,
+      base + 32,
+      base + 34,
+      base + 64,
+      base + 66,
+      base + 96,
+      base + 98,
+      base + 128,
+      base + 130,
+      base + 160,
+      base + 162,
+      base + 192,
+      base + 194,
+      base + 224,
+      base + 226,
     );
   }
 }
 
 void _p(
   Uint32List v,
-  int i0, int i1, int i2, int i3,
-  int i4, int i5, int i6, int i7,
-  int i8, int i9, int i10, int i11,
-  int i12, int i13, int i14, int i15,
+  int i0,
+  int i1,
+  int i2,
+  int i3,
+  int i4,
+  int i5,
+  int i6,
+  int i7,
+  int i8,
+  int i9,
+  int i10,
+  int i11,
+  int i12,
+  int i13,
+  int i14,
+  int i15,
 ) {
   _gA(v, i0, i4, i8, i12);
   _gA(v, i1, i5, i9, i13);
@@ -287,7 +362,8 @@ void _fBlaMka(Uint32List v, int a, int b) {
 
   final int mid = (p00 >>> 16) + (p01 & 0xffff) + (p10 & 0xffff);
   final int mulLo = ((mid & 0xffff) << 16) | (p00 & 0xffff);
-  final int mulHi = (p11 + (p01 >>> 16) + (p10 >>> 16) + (mid >>> 16)) & 0xffffffff;
+  final int mulHi =
+      (p11 + (p01 >>> 16) + (p10 >>> 16) + (mid >>> 16)) & 0xffffffff;
 
   final int twoMulLo = (mulLo << 1) & 0xffffffff;
   final int twoMulHi = ((mulHi << 1) | (mulLo >>> 31)) & 0xffffffff;
@@ -343,14 +419,22 @@ Uint8List _blake2bLong(Uint8List input, int outLen) {
 }
 
 const List<int> _blake2bIv = [
-  0xf3bcc908, 0x6a09e667,
-  0x84caa73b, 0xbb67ae85,
-  0xfe94f82b, 0x3c6ef372,
-  0x5f1d36f1, 0xa54ff53a,
-  0xade682d1, 0x510e527f,
-  0x2b3e6c1f, 0x9b05688c,
-  0xfb41bd6b, 0x1f83d9ab,
-  0x137e2179, 0x5be0cd19,
+  0xf3bcc908,
+  0x6a09e667,
+  0x84caa73b,
+  0xbb67ae85,
+  0xfe94f82b,
+  0x3c6ef372,
+  0x5f1d36f1,
+  0xa54ff53a,
+  0xade682d1,
+  0x510e527f,
+  0x2b3e6c1f,
+  0x9b05688c,
+  0xfb41bd6b,
+  0x1f83d9ab,
+  0x137e2179,
+  0x5be0cd19,
 ];
 
 const List<List<int>> _blake2bSigma = [
@@ -399,11 +483,22 @@ Uint8List _blake2b(Uint8List input, int outLen) {
   return out;
 }
 
-void _blake2bCompress(Uint32List h, Uint8List block, int offset, int tLo, int tHi, bool isLast) {
+void _blake2bCompress(
+  Uint32List h,
+  Uint8List block,
+  int offset,
+  int tLo,
+  int tHi,
+  bool isLast,
+) {
   final m = Uint32List(32);
   for (var i = 0; i < 32; i++) {
     final j = offset + i * 4;
-    m[i] = block[j] | (block[j + 1] << 8) | (block[j + 2] << 16) | (block[j + 3] << 24);
+    m[i] =
+        block[j] |
+        (block[j + 1] << 8) |
+        (block[j + 2] << 16) |
+        (block[j + 3] << 24);
   }
 
   final v = Uint32List(32);
@@ -420,14 +515,94 @@ void _blake2bCompress(Uint32List h, Uint8List block, int offset, int tLo, int tH
 
   for (var r = 0; r < 12; r++) {
     final s = _blake2bSigma[r];
-    _bG(v, 0, 4, 8, 12, m[s[0] * 2], m[s[0] * 2 + 1], m[s[1] * 2], m[s[1] * 2 + 1]);
-    _bG(v, 1, 5, 9, 13, m[s[2] * 2], m[s[2] * 2 + 1], m[s[3] * 2], m[s[3] * 2 + 1]);
-    _bG(v, 2, 6, 10, 14, m[s[4] * 2], m[s[4] * 2 + 1], m[s[5] * 2], m[s[5] * 2 + 1]);
-    _bG(v, 3, 7, 11, 15, m[s[6] * 2], m[s[6] * 2 + 1], m[s[7] * 2], m[s[7] * 2 + 1]);
-    _bG(v, 0, 5, 10, 15, m[s[8] * 2], m[s[8] * 2 + 1], m[s[9] * 2], m[s[9] * 2 + 1]);
-    _bG(v, 1, 6, 11, 12, m[s[10] * 2], m[s[10] * 2 + 1], m[s[11] * 2], m[s[11] * 2 + 1]);
-    _bG(v, 2, 7, 8, 13, m[s[12] * 2], m[s[12] * 2 + 1], m[s[13] * 2], m[s[13] * 2 + 1]);
-    _bG(v, 3, 4, 9, 14, m[s[14] * 2], m[s[14] * 2 + 1], m[s[15] * 2], m[s[15] * 2 + 1]);
+    _bG(
+      v,
+      0,
+      4,
+      8,
+      12,
+      m[s[0] * 2],
+      m[s[0] * 2 + 1],
+      m[s[1] * 2],
+      m[s[1] * 2 + 1],
+    );
+    _bG(
+      v,
+      1,
+      5,
+      9,
+      13,
+      m[s[2] * 2],
+      m[s[2] * 2 + 1],
+      m[s[3] * 2],
+      m[s[3] * 2 + 1],
+    );
+    _bG(
+      v,
+      2,
+      6,
+      10,
+      14,
+      m[s[4] * 2],
+      m[s[4] * 2 + 1],
+      m[s[5] * 2],
+      m[s[5] * 2 + 1],
+    );
+    _bG(
+      v,
+      3,
+      7,
+      11,
+      15,
+      m[s[6] * 2],
+      m[s[6] * 2 + 1],
+      m[s[7] * 2],
+      m[s[7] * 2 + 1],
+    );
+    _bG(
+      v,
+      0,
+      5,
+      10,
+      15,
+      m[s[8] * 2],
+      m[s[8] * 2 + 1],
+      m[s[9] * 2],
+      m[s[9] * 2 + 1],
+    );
+    _bG(
+      v,
+      1,
+      6,
+      11,
+      12,
+      m[s[10] * 2],
+      m[s[10] * 2 + 1],
+      m[s[11] * 2],
+      m[s[11] * 2 + 1],
+    );
+    _bG(
+      v,
+      2,
+      7,
+      8,
+      13,
+      m[s[12] * 2],
+      m[s[12] * 2 + 1],
+      m[s[13] * 2],
+      m[s[13] * 2 + 1],
+    );
+    _bG(
+      v,
+      3,
+      4,
+      9,
+      14,
+      m[s[14] * 2],
+      m[s[14] * 2 + 1],
+      m[s[15] * 2],
+      m[s[15] * 2 + 1],
+    );
   }
 
   for (var i = 0; i < 16; i++) {
@@ -435,7 +610,17 @@ void _blake2bCompress(Uint32List h, Uint8List block, int offset, int tLo, int tH
   }
 }
 
-void _bG(Uint32List v, int a, int b, int c, int d, int xLo, int xHi, int yLo, int yHi) {
+void _bG(
+  Uint32List v,
+  int a,
+  int b,
+  int c,
+  int d,
+  int xLo,
+  int xHi,
+  int yLo,
+  int yHi,
+) {
   final ia = a * 2;
   final ib = b * 2;
   final ic = c * 2;
@@ -477,7 +662,11 @@ Uint32List _bytesToU32(Uint8List bytes) {
   final out = Uint32List(bytes.length ~/ 4);
   for (var i = 0; i < out.length; i++) {
     final j = i * 4;
-    out[i] = bytes[j] | (bytes[j + 1] << 8) | (bytes[j + 2] << 16) | (bytes[j + 3] << 24);
+    out[i] =
+        bytes[j] |
+        (bytes[j + 1] << 8) |
+        (bytes[j + 2] << 16) |
+        (bytes[j + 3] << 24);
   }
   return out;
 }

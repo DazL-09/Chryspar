@@ -2,6 +2,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import 'core/security/pin_security_service.dart';
 import 'core/theme/app_theme.dart';
 import 'l10n/app_localizations.dart';
@@ -13,19 +14,31 @@ import 'presentation/widgets/auth_ui.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  try {
-    await Firebase.initializeApp();
-  } catch (_) {
-  }
+  final firebaseFuture = () async {
+    try {
+      await Firebase.initializeApp();
+    } catch (_) {}
+  }();
   final pinSecurity = PinSecurityService();
   Map<String, dynamic>? cachedStoreInfo;
   String? cachedAppMode;
   String? cachedLocaleCode;
   try {
-    cachedStoreInfo = await pinSecurity.getStoreInfo();
-    cachedAppMode = await pinSecurity.getAppMode();
-    cachedLocaleCode = await pinSecurity.getLocaleCode();
-  } catch (_) {
+    final results = await Future.wait<Object?>([
+      pinSecurity.getStoreInfo(),
+      pinSecurity.getAppMode(),
+      pinSecurity.getLocaleCode(),
+      pinSecurity.getCashiers(),
+      pinSecurity.getServerUrl(),
+    ]);
+    cachedStoreInfo = results[0] as Map<String, dynamic>?;
+    cachedAppMode = results[1] as String?;
+    cachedLocaleCode = results[2] as String?;
+  } catch (_) {}
+  final startupPaired =
+      (cachedStoreInfo?['name'] as String?)?.isNotEmpty ?? false;
+  if (!startupPaired) {
+    await firebaseFuture;
   }
 
   runApp(
@@ -49,7 +62,9 @@ class ChrysparMobileApp extends ConsumerStatefulWidget {
 }
 
 class _ChrysparMobileAppState extends ConsumerState<ChrysparMobileApp> {
-  static const MethodChannel _deepLinkChannel = MethodChannel('chryspar/deep_link');
+  static const MethodChannel _deepLinkChannel = MethodChannel(
+    'chryspar/deep_link',
+  );
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   String? _pendingPairingLink;
 
@@ -66,12 +81,13 @@ class _ChrysparMobileAppState extends ConsumerState<ChrysparMobileApp> {
       }
     });
     try {
-      final initialLink = await _deepLinkChannel.invokeMethod<String>('getInitialLink');
+      final initialLink = await _deepLinkChannel.invokeMethod<String>(
+        'getInitialLink',
+      );
       if (initialLink != null && initialLink.isNotEmpty) {
         _handleDeepLink(initialLink);
       }
-    } catch (_) {
-    }
+    } catch (_) {}
   }
 
   void _handleDeepLink(String link) {
@@ -92,7 +108,9 @@ class _ChrysparMobileAppState extends ConsumerState<ChrysparMobileApp> {
     if (_pendingPairingLink != null) {
       final queued = _pendingPairingLink!;
       _pendingPairingLink = null;
-      WidgetsBinding.instance.addPostFrameCallback((_) => _handleDeepLink(queued));
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _handleDeepLink(queued),
+      );
     }
     return MaterialApp(
       navigatorKey: _navigatorKey,

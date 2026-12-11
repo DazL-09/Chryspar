@@ -8,7 +8,10 @@ import 'package:chryspar_mobile/presentation/views/pin_lock_view.dart';
 
 /// Pumps the PIN lock with the same pre-loaded store info that main() seeds
 /// into [initialStoreInfoProvider] before the first frame.
-Future<void> _pumpPinLock(WidgetTester tester, {Map<String, dynamic>? storeInfo}) async {
+Future<void> _pumpPinLock(
+  WidgetTester tester, {
+  Map<String, dynamic>? storeInfo,
+}) async {
   final testStorage = <String, String>{};
   final mockSecurity = PinSecurityService(inMemory: testStorage);
 
@@ -30,23 +33,31 @@ Future<void> _pumpPinLock(WidgetTester tester, {Map<String, dynamic>? storeInfo}
 }
 
 void main() {
-  testWidgets('[T-MOB-10] PIN lock shows the persisted outlet with nobody signed in',
-      (WidgetTester tester) async {
-    await _pumpPinLock(tester, storeInfo: {
-      'id': 'store-dago',
-      'name': 'Outlet Dago',
-      'company_name': 'Kopi Dago',
-    });
+  testWidgets(
+    '[T-MOB-10] PIN lock shows the persisted outlet with nobody signed in',
+    (WidgetTester tester) async {
+      await _pumpPinLock(
+        tester,
+        storeInfo: {
+          'id': 'store-dago',
+          'name': 'Outlet Dago',
+          'company_name': 'Kopi Dago',
+        },
+      );
 
-    expect(find.text('Outlet Dago · Device Bound'), findsOneWidget);
-  });
+      expect(find.text('Outlet Dago'), findsOneWidget);
+      expect(find.textContaining('Device Bound'), findsNothing);
+    },
+  );
 
-  testWidgets('[T-MOB-11] An unpaired terminal says so instead of inventing an outlet',
-      (WidgetTester tester) async {
-    await _pumpPinLock(tester);
+  testWidgets(
+    '[T-MOB-11] An unpaired terminal says so instead of inventing an outlet',
+    (WidgetTester tester) async {
+      await _pumpPinLock(tester);
 
-    expect(find.text('Terminal belum diatur'), findsOneWidget);
-    expect(find.textContaining('Device Bound'), findsNothing);
-    expect(find.textContaining('Outlet'), findsNothing);
-  });
+      expect(find.text('Terminal belum diatur'), findsOneWidget);
+      expect(find.textContaining('Device Bound'), findsNothing);
+      expect(find.textContaining('Outlet'), findsNothing);
+    },
+  );
 }

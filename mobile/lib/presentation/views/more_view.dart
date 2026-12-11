@@ -1,8 +1,10 @@
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
+
 import '../../core/l10n/l10n_ext.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/responsive.dart';
@@ -11,35 +13,53 @@ import '../../services/json_backup_service.dart';
 import '../providers/app_providers.dart';
 import '../viewmodels/profile_viewmodel.dart';
 import '../widgets/app_ui.dart';
-import 'account_view.dart';
+import '../widgets/auth_ui.dart';
 import 'pin_lock_view.dart';
+import 'setup_mode_view.dart';
 import 'shift_modal.dart';
 import 'sync_status_sheet.dart';
 
 class MoreView extends ConsumerWidget {
   const MoreView({super.key});
 
-  Future<void> _exportJsonBackup(BuildContext context, WidgetRef ref, AppDatabase db) async {
+  Future<void> _exportJsonBackup(
+    BuildContext context,
+    WidgetRef ref,
+    AppDatabase db,
+  ) async {
     try {
       final storeInfo = await ref.read(pinSecurityProvider).getStoreInfo();
-      final jsonStr = await JsonBackupService().exportToJson(db, storeInfo: storeInfo);
+      final jsonStr = await JsonBackupService().exportToJson(
+        db,
+        storeInfo: storeInfo,
+      );
       final dir = await getTemporaryDirectory();
-      final stamp = DateTime.now().toIso8601String().replaceAll(':', '-').split('.').first;
+      final stamp = DateTime.now()
+          .toIso8601String()
+          .replaceAll(':', '-')
+          .split('.')
+          .first;
       final file = File('${dir.path}/chryspar_backup_$stamp.json');
       await file.writeAsString(jsonStr);
-      await Share.shareXFiles(
-        [XFile(file.path)],
-        subject: 'Backup Chryspar Solo',
-      );
+      await Share.shareXFiles([
+        XFile(file.path),
+      ], subject: 'Backup Chryspar Solo');
     } catch (e) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal export backup: $e'), backgroundColor: AppTheme.danger),
+        SnackBar(
+          content: Text('Gagal export backup: $e'),
+          backgroundColor: AppTheme.danger,
+        ),
       );
     }
   }
 
-  Future<void> _importJsonBackup(BuildContext context, WidgetRef ref, AppDatabase db) async {
+  Future<void> _importJsonBackup(
+    BuildContext context,
+    WidgetRef ref,
+    AppDatabase db,
+  ) async {
     final raw = await showDialog<String>(
       context: context,
       builder: (_) => const _ImportJsonDialog(),
@@ -61,9 +81,164 @@ class MoreView extends ConsumerWidget {
     } catch (e) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal restore JSON: $e'), backgroundColor: AppTheme.danger),
+        SnackBar(
+          content: Text('Gagal restore JSON: $e'),
+          backgroundColor: AppTheme.danger,
+        ),
       );
     }
+  }
+
+  Future<void> _showBackupOptions(
+    BuildContext context,
+    WidgetRef ref,
+    AppDatabase db,
+  ) async {
+    final l10n = context.l10n;
+    await showAdaptiveSheet(
+      context: context,
+      builder: (sheetCtx) => Padding(
+        padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _MenuRow(
+              icon: Icons.upload_file_outlined,
+              label: l10n.moreExportBackup,
+              onTap: () {
+                Navigator.of(sheetCtx).pop();
+                _exportJsonBackup(context, ref, db);
+              },
+            ),
+            _MenuRow(
+              icon: Icons.restore_page_outlined,
+              label: l10n.moreRestoreBackup,
+              onTap: () {
+                Navigator.of(sheetCtx).pop();
+                _importJsonBackup(context, ref, db);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _detailRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              style: AppTheme.meta.copyWith(color: AppTheme.inkMuted),
+            ),
+          ),
+          const SizedBox(width: 16),
+          Flexible(
+            child: Text(
+              value,
+              textAlign: TextAlign.right,
+              style: AppTheme.row.copyWith(color: AppTheme.ink),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showStoreCompanyInfo(
+    BuildContext context,
+    WidgetRef ref,
+  ) async {
+    final l10n = context.l10n;
+    final cashier = ref.read(cashierProvider);
+    final identity = ref.read(terminalIdentityProvider);
+    final profileUserId = cashier.id ?? (identity.isSolo ? 'solo' : '');
+    final profile = ref.read(userProfileStreamProvider(profileUserId)).value;
+    if (!context.mounted) return;
+
+    final displayName = (profile?.name ?? '').isNotEmpty
+        ? profile!.name
+        : (cashier.name ?? 'Kasir');
+    final roleLabel = switch ((cashier.role ?? '').toUpperCase()) {
+      'OWNER' => 'Pemilik',
+      'MANAGER' => 'Manajer',
+      _ => 'Kasir',
+    };
+    final email = profile?.email ?? '';
+
+    await showAdaptiveSheet(
+      context: context,
+      builder: (_) => Padding(
+        padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AdaptiveSheetHeader(
+              icon: Icons.store_outlined,
+              title: l10n.moreStoreCompanyInfo,
+              iconColor: AppTheme.inkMuted,
+              iconBgColor: AppTheme.fill,
+            ),
+            const SizedBox(height: 12),
+            _detailRow(l10n.moreInfoUser, displayName),
+            _detailRow(l10n.moreInfoRole, roleLabel),
+            if (email.isNotEmpty) _detailRow(l10n.moreInfoEmail, email),
+            _detailRow(l10n.moreInfoStore, identity.outletLabel),
+            _detailRow(l10n.moreInfoCompany, identity.companyLabel),
+            _detailRow(
+              l10n.moreInfoMode,
+              identity.isSolo
+                  ? l10n.accountModeSoloValue
+                  : l10n.setupModeTeamTitle,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _logoutOrReset(
+    BuildContext context,
+    WidgetRef ref,
+    AppDatabase db,
+  ) async {
+    final l10n = context.l10n;
+    final identity = ref.read(terminalIdentityProvider);
+    if (identity.isSolo) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogCtx) => AlertDialog(
+          title: Text(l10n.accountResetTitle),
+          content: Text(l10n.accountResetBody),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogCtx).pop(false),
+              child: Text(l10n.commonCancel),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.of(dialogCtx).pop(true),
+              child: Text(l10n.commonContinue),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !context.mounted) return;
+    }
+
+    await ref.read(pinSecurityProvider).clearTerminalData();
+    await db.clearLocalSessionData();
+    ref.read(cashierProvider.notifier).logout();
+    await ref.read(terminalIdentityProvider.notifier).refresh();
+    if (!context.mounted) return;
+    Navigator.of(
+      context,
+    ).pushAndRemoveUntil(smoothRoute(const SetupModeView()), (route) => false);
   }
 
   @override
@@ -80,182 +255,237 @@ class MoreView extends ConsumerWidget {
         : (cashier.name ?? 'Kasir');
     final avatarUrl = profile?.avatarUrl;
     final queued = ref.watch(pendingOutboxProvider).value?.length ?? 0;
+    final activeShift = ref.watch(activeShiftProvider);
+    final shiftOpen = activeShift != null;
 
     return SingleChildScrollView(
       child: Stack(
-                children: [
-                  Column(
+        children: [
+          Column(
+            children: [
+              Container(
+                height: 160,
+                decoration: const BoxDecoration(color: AppTheme.ink),
+              ),
+              Container(
+                padding: const EdgeInsets.fromLTRB(16, 96, 16, 24),
+                decoration: const BoxDecoration(
+                  color: AppTheme.canvas,
+                  borderRadius: BorderRadius.vertical(
+                    top: Radius.circular(AppTheme.radiusSheet),
+                  ),
+                ),
+                child: ResponsiveCenter(
+                  maxWidth: 640,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Container(
-                        height: 160,
-                        decoration: const BoxDecoration(color: AppTheme.ink),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.fromLTRB(16, 96, 16, 24),
-                        decoration: const BoxDecoration(
-                          color: AppTheme.canvas,
-                          borderRadius: BorderRadius.vertical(top: Radius.circular(AppTheme.radiusSheet)),
-                        ),
-                        child: ResponsiveCenter(
-                          maxWidth: 640,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Column(
-                              children: [
-                                Text(
-                                  displayName,
-                                  textAlign: TextAlign.center,
-                                  style: AppTheme.pageTitle,
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  '${identity.isSolo ? l10n.pinSoloLocalBadge : identity.companyLabel} · ${identity.outletLabel}',
-                                  textAlign: TextAlign.center,
-                                  style: AppTheme.meta,
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 20),
-                            Text(l10n.moreShiftSection, style: AppTheme.sectionTitle),
-                            const SizedBox(height: 10),
-                            ListCard(
-                              children: [
-                                _MenuRow(
-                                  icon: Icons.point_of_sale_outlined,
-                                  label: l10n.moreCloseShift,
-                                  onTap: () => showAdaptiveSheet(
-                                    context: context,
-                                    builder: (_) => const ShiftModal(isOpening: false),
-                                  ),
-                                ),
-                                _MenuRow(
-                                  icon: Icons.lock_open_outlined,
-                                  label: l10n.moreOpenRegister,
-                                  onTap: () => showAdaptiveSheet(
-                                    context: context,
-                                    builder: (_) => const ShiftModal(isOpening: true),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            if (identity.isSolo) ...[
-                              const SizedBox(height: 20),
-                              Text(l10n.moreBackupSection, style: AppTheme.sectionTitle),
-                              const SizedBox(height: 10),
-                              ListCard(
-                                children: [
-                                  _MenuRow(
-                                    icon: Icons.upload_file_outlined,
-                                    label: l10n.moreExportBackup,
-                                    onTap: () => _exportJsonBackup(context, ref, db),
-                                  ),
-                                  _MenuRow(
-                                    icon: Icons.restore_page_outlined,
-                                    label: l10n.moreRestoreBackup,
-                                    onTap: () => _importJsonBackup(context, ref, db),
-                                  ),
-                                ],
-                              ),
-                            ] else ...[
-                              const SizedBox(height: 20),
-                              Text(l10n.moreHardwareSection, style: AppTheme.sectionTitle),
-                              const SizedBox(height: 10),
-                              ListCard(
-                                children: [
-                                  _MenuRow(
-                                    icon: Icons.sync_disabled_outlined,
-                                    label: l10n.moreOfflineQueue,
-                                    trailing: SyncStatusDot(
-                                      isSynced: queued == 0,
-                                      tooltip: queued == 0 ? l10n.moreSynced : l10n.moreQueuedCount(queued),
-                                    ),
-                                    onTap: () => showAdaptiveSheet(
-                                      context: context,
-                                      builder: (_) => const SyncStatusSheet(),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                            const SizedBox(height: 20),
-                            Text(l10n.moreSessionSection, style: AppTheme.sectionTitle),
-                            const SizedBox(height: 10),
-                            ListCard(
-                              children: [
-                                _MenuRow(
-                                  icon: Icons.manage_accounts_outlined,
-                                  label: l10n.moreAccountSetting,
-                                  onTap: () => Navigator.of(context).push(
-                                    MaterialPageRoute(builder: (_) => const AccountView()),
-                                  ),
-                                ),
-                                _MenuRow(
-                                  icon: Icons.language_outlined,
-                                  label: l10n.languageLabel,
-                                  trailing: StatusPill(
-                                    label: locale.languageCode.toUpperCase(),
-                                    tone: PillTone.neutral,
-                                  ),
-                                  onTap: () => showLanguagePickerDialog(
-                                    context,
-                                    currentCode: locale.languageCode,
-                                    onSelected: (code) =>
-                                        ref.read(localeProvider.notifier).setLocale(code),
-                                  ),
-                                ),
-                                _MenuRow(
-                                  icon: Icons.lock_outline,
-                                  label: l10n.moreLockScreen,
-                                  onTap: () {
-                                    ref.read(cashierProvider.notifier).logout();
-                                    Navigator.of(context).pushAndRemoveUntil(
-                                      MaterialPageRoute(builder: (_) => const PinLockView()),
-                                      (route) => false,
-                                    );
-                                  },
-                                ),
-                              ],
-                            ),
-                          ],
+                      Column(
+                        children: [
+                          Text(
+                            displayName,
+                            textAlign: TextAlign.center,
+                            style: AppTheme.pageTitle,
                           ),
-                        ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${identity.isSolo ? l10n.pinSoloLocalBadge : identity.companyLabel} · ${identity.outletLabel}',
+                            textAlign: TextAlign.center,
+                            style: AppTheme.meta,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 20),
+                      _SectionHeader(label: l10n.moreShiftSection),
+                      const SizedBox(height: 10),
+                      ListCard(
+                        children: [
+                          if (shiftOpen)
+                            _MenuRow(
+                              icon: Icons.point_of_sale_outlined,
+                              label: l10n.moreCloseShift,
+                              subtitle: l10n.moreCloseShiftSubtitle,
+                              onTap: () => showAdaptiveSheet(
+                                context: context,
+                                builder: (_) =>
+                                    const ShiftModal(isOpening: false),
+                              ),
+                            )
+                          else
+                            _MenuRow(
+                              icon: Icons.lock_open_outlined,
+                              label: l10n.moreOpenRegister,
+                              onTap: () => showAdaptiveSheet(
+                                context: context,
+                                builder: (_) =>
+                                    const ShiftModal(isOpening: true),
+                              ),
+                            ),
+                          _MenuRow(
+                            icon: Icons.lock_outline,
+                            label: l10n.moreLockScreen,
+                            onTap: () {
+                              ref.read(cashierProvider.notifier).logout();
+                              Navigator.of(context).pushAndRemoveUntil(
+                                MaterialPageRoute(
+                                  builder: (_) => const PinLockView(),
+                                ),
+                                (route) => false,
+                              );
+                            },
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 20),
+                      _SectionHeader(label: l10n.moreHardwareSection),
+                      const SizedBox(height: 10),
+                      ListCard(
+                        children: [
+                          _MenuRow(
+                            icon: Icons.sync_outlined,
+                            label: l10n.moreOfflineQueue,
+                            trailing: queued == 0
+                                ? Text(
+                                    l10n.moreSynced,
+                                    style: AppTheme.meta.copyWith(
+                                      color: AppTheme.inkMuted,
+                                    ),
+                                  )
+                                : Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 4,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppTheme.ink,
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                    child: Text(
+                                      '$queued',
+                                      style: AppTheme.meta.copyWith(
+                                        color: AppTheme.surface,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                            onTap: () => showAdaptiveSheet(
+                              context: context,
+                              builder: (_) => const SyncStatusSheet(),
+                            ),
+                          ),
+                          if (identity.isSolo)
+                            _MenuRow(
+                              icon: Icons.backup_outlined,
+                              label: l10n.moreBackupRestore,
+                              onTap: () => _showBackupOptions(context, ref, db),
+                            ),
+                          _MenuRow(
+                            icon: Icons.store_outlined,
+                            label: l10n.moreStoreCompanyInfo,
+                            onTap: () => _showStoreCompanyInfo(context, ref),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 20),
+                      _SectionHeader(label: l10n.moreSessionSection),
+                      const SizedBox(height: 10),
+                      ListCard(
+                        children: [
+                          _MenuRow(
+                            icon: Icons.language_outlined,
+                            label: l10n.languageLabel,
+                            trailing: Text(
+                              locale.languageCode == 'en'
+                                  ? 'English'
+                                  : 'Indonesia',
+                              style: AppTheme.meta.copyWith(
+                                color: AppTheme.inkMuted,
+                              ),
+                            ),
+                            onTap: () => showLanguagePickerDialog(
+                              context,
+                              currentCode: locale.languageCode,
+                              onSelected: (code) => ref
+                                  .read(localeProvider.notifier)
+                                  .setLocale(code),
+                            ),
+                          ),
+                          _MenuRow(
+                            icon: identity.isSolo
+                                ? Icons.delete_forever_outlined
+                                : Icons.logout,
+                            label: identity.isSolo
+                                ? l10n.accountDeleteAllData
+                                : l10n.accountLogOut,
+                            onTap: () => _logoutOrReset(context, ref, db),
+                          ),
+                        ],
                       ),
                     ],
                   ),
-                  Positioned(
-                    top: 80,
-                    left: 0,
-                    right: 0,
-                    child: Center(
-                      child: Container(
-                        width: 160,
-                        height: 160,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: AppTheme.ink,
-                          border: Border.all(color: AppTheme.canvas, width: 3),
-                        ),
-                        child: ClipOval(
-                          child: ProfileAvatarImage(
-                            avatarUrl: avatarUrl,
-                            serverUrlFuture: ref.watch(serverUrlFutureProvider.future),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+                ),
               ),
-            );
+            ],
+          ),
+          Positioned(
+            top: 80,
+            left: 0,
+            right: 0,
+            child: Center(
+              child: Container(
+                width: 160,
+                height: 160,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: AppTheme.ink,
+                  border: Border.all(color: AppTheme.canvas, width: 3),
+                ),
+                child: ClipOval(
+                  child: ProfileAvatarImage(
+                    avatarUrl: avatarUrl,
+                    serverUrlFuture: ref.watch(serverUrlFutureProvider.future),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      label.toUpperCase(),
+      style: AppTheme.meta.copyWith(
+        fontSize: 11,
+        fontWeight: FontWeight.w600,
+        color: AppTheme.inkMuted,
+        letterSpacing: 0.8,
+      ),
+    );
   }
 }
 
 class _MenuRow extends StatelessWidget {
-  const _MenuRow({required this.icon, required this.label, this.trailing, this.onTap});
+  const _MenuRow({
+    required this.icon,
+    required this.label,
+    this.subtitle,
+    this.trailing,
+    this.onTap,
+  });
 
   final IconData icon;
   final String label;
+  final String? subtitle;
   final Widget? trailing;
   final VoidCallback? onTap;
 
@@ -269,7 +499,22 @@ class _MenuRow extends StatelessWidget {
           children: [
             Icon(icon, size: 20, color: AppTheme.inkMuted),
             const SizedBox(width: 12),
-            Expanded(child: Text(label, style: AppTheme.row)),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(label, style: AppTheme.row),
+                  if (subtitle != null) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle!,
+                      style: AppTheme.meta.copyWith(color: AppTheme.inkMuted),
+                    ),
+                  ],
+                ],
+              ),
+            ),
             ?trailing,
             const SizedBox(width: 6),
             const Icon(Icons.chevron_right, size: 20, color: AppTheme.inkMuted),

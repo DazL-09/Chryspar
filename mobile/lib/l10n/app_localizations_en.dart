@@ -200,10 +200,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pinResetAndWipe => 'Reset & Erase Data';
 
   @override
-  String get moreShiftSection => 'Shift & Cash';
+  String get moreShiftSection => 'Cashier Operations';
 
   @override
-  String get moreCloseShift => 'Close Shift (Blind Count)';
+  String get moreCloseShift => 'Close Shift';
+
+  @override
+  String get moreCloseShiftSubtitle => 'End-of-session cash recap';
 
   @override
   String get moreOpenRegister => 'Open Register';
@@ -218,10 +221,40 @@ class AppLocalizationsEn extends AppLocalizations {
   String get moreRestoreBackup => 'Restore JSON Backup';
 
   @override
-  String get moreHardwareSection => 'Hardware & Sync';
+  String get moreHardwareSection => 'Data & Devices';
 
   @override
-  String get moreOfflineQueue => 'Offline Sync Queue';
+  String get moreOfflineQueue => 'Data Sync';
+
+  @override
+  String get moreBackupRestore => 'Backup & Restore (.json)';
+
+  @override
+  String get moreStoreCompanyInfo => 'Store & Company Information';
+
+  @override
+  String get moreInfoUser => 'User';
+
+  @override
+  String get moreInfoRole => 'Role';
+
+  @override
+  String get moreInfoEmail => 'Email';
+
+  @override
+  String get moreInfoStore => 'Store';
+
+  @override
+  String get moreInfoStoreId => 'Store ID';
+
+  @override
+  String get moreInfoCompany => 'Company';
+
+  @override
+  String get moreInfoCompanyId => 'Company ID';
+
+  @override
+  String get moreInfoMode => 'Mode';
 
   @override
   String get moreSynced => 'Synced';
@@ -232,7 +265,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get moreSessionSection => 'Session & Mode';
+  String get moreSessionSection => 'Preferences';
 
   @override
   String get moreAccountSetting => 'Account Settings';
@@ -399,7 +432,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get shiftOpenTitle => 'Open Cashier Shift';
 
   @override
-  String get shiftCloseTitle => 'Close Shift (Blind Count)';
+  String get shiftCloseTitle => 'Close Shift';
 
   @override
   String get shiftBlindCountNotice =>

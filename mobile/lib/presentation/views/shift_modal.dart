@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../core/l10n/l10n_ext.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/currency_formatter.dart';
@@ -7,7 +8,7 @@ import '../providers/app_providers.dart';
 import '../widgets/app_ui.dart';
 
 class ShiftModal extends ConsumerStatefulWidget {
-  final bool isOpening; 
+  final bool isOpening;
 
   const ShiftModal({super.key, required this.isOpening});
 
@@ -85,7 +86,9 @@ class _ShiftModalState extends ConsumerState<ShiftModal> {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               backgroundColor: AppTheme.primaryEmerald,
-              content: Text('Shift berhasil dibuka dengan modal ${CurrencyFormatter.format(_amount)}'),
+              content: Text(
+                'Shift berhasil dibuka dengan modal ${CurrencyFormatter.format(_amount)}',
+              ),
             ),
           );
         }
@@ -117,7 +120,7 @@ class _ShiftModalState extends ConsumerState<ShiftModal> {
               content: Text(
                 isSolo
                     ? 'Shift berhasil ditutup dengan kas fisik ${CurrencyFormatter.format(_amount)}.'
-                    : 'Shift berhasil ditutup dengan kas fisik ${CurrencyFormatter.format(_amount)} (Blind Count). Mengirim ke Web CMS...',
+                    : 'Shift berhasil ditutup dengan kas fisik ${CurrencyFormatter.format(_amount)}. Mengirim ke Web CMS...',
               ),
             ),
           );
@@ -145,123 +148,111 @@ class _ShiftModalState extends ConsumerState<ShiftModal> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           AdaptiveSheetHeader(
-            icon: widget.isOpening ? Icons.lock_open_rounded : Icons.lock_outline_rounded,
-            title: widget.isOpening ? l10n.shiftOpenTitle : l10n.shiftCloseTitle,
+            icon: widget.isOpening
+                ? Icons.lock_open_rounded
+                : Icons.lock_outline_rounded,
+            title: widget.isOpening
+                ? l10n.shiftOpenTitle
+                : l10n.shiftCloseTitle,
             iconColor: widget.isOpening ? AppTheme.success : AppTheme.warn,
-            iconBgColor: widget.isOpening ? AppTheme.successSoft : AppTheme.warnSoft,
+            iconBgColor: widget.isOpening
+                ? AppTheme.successSoft
+                : AppTheme.warnSoft,
           ),
           const SizedBox(height: 16),
 
-          if (!widget.isOpening) ...[
-            Container(
-              padding: const EdgeInsets.all(15),
-              decoration: BoxDecoration(
-                color: AppTheme.warnSoft,
-                borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-                border: Border.all(color: AppTheme.warn.withValues(alpha: 0.4)),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Padding(
-                    padding: EdgeInsets.only(top: 2),
-                    child: Icon(Icons.visibility_off_outlined, color: AppTheme.warn, size: 20),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      l10n.shiftBlindCountNotice,
-                      style: AppTheme.meta.copyWith(
-                        color: AppTheme.warn,
-                        fontWeight: FontWeight.w400,
-                      ),
-                    ),
-                  ),
-                ],
+          Text(
+            widget.isOpening
+                ? 'Modal Kas Awal (Start Cash)'
+                : 'Hitung Fisik Uang Laci (Actual Cash)',
+            style: const TextStyle(
+              fontWeight: FontWeight.bold,
+              color: AppTheme.slateDark,
+            ),
+          ),
+          const SizedBox(height: 8),
+
+          TextField(
+            controller: _amountController,
+            keyboardType: TextInputType.number,
+            autofocus: true,
+            decoration: InputDecoration(
+              prefixText: 'Rp ',
+              hintText: '0',
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
               ),
             ),
-            const SizedBox(height: 16),
-          ],
+            onChanged: (val) {
+              setState(() {
+                _amount = CurrencyFormatter.parse(val);
+              });
+            },
+          ),
+          const SizedBox(height: 12),
 
-            Text(
-              widget.isOpening ? 'Modal Kas Awal (Start Cash)' : 'Hitung Fisik Uang Laci (Actual Cash)',
-              style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.slateDark),
-            ),
-            const SizedBox(height: 8),
-
-            TextField(
-              controller: _amountController,
-              keyboardType: TextInputType.number,
-              autofocus: true,
-              decoration: InputDecoration(
-                prefixText: 'Rp ',
-                hintText: '0',
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              ActionChip(
+                label: const Text('Rp 50.000'),
+                onPressed: () {
+                  setState(() {
+                    _amount = 50000;
+                    _amountController.text = '50000';
+                  });
+                },
               ),
-              onChanged: (val) {
-                setState(() {
-                  _amount = CurrencyFormatter.parse(val);
-                });
-              },
-            ),
-            const SizedBox(height: 12),
+              ActionChip(
+                label: const Text('Rp 100.000'),
+                onPressed: () {
+                  setState(() {
+                    _amount = 100000;
+                    _amountController.text = '100000';
+                  });
+                },
+              ),
+              ActionChip(
+                label: const Text('Rp 200.000'),
+                onPressed: () {
+                  setState(() {
+                    _amount = 200000;
+                    _amountController.text = '200000';
+                  });
+                },
+              ),
+              ActionChip(
+                label: const Text('Rp 500.000'),
+                onPressed: () {
+                  setState(() {
+                    _amount = 500000;
+                    _amountController.text = '500000';
+                  });
+                },
+              ),
+            ],
+          ),
 
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                ActionChip(
-                  label: const Text('Rp 50.000'),
-                  onPressed: () {
-                    setState(() {
-                      _amount = 50000;
-                      _amountController.text = '50000';
-                    });
-                  },
-                ),
-                ActionChip(
-                  label: const Text('Rp 100.000'),
-                  onPressed: () {
-                    setState(() {
-                      _amount = 100000;
-                      _amountController.text = '100000';
-                    });
-                  },
-                ),
-                ActionChip(
-                  label: const Text('Rp 200.000'),
-                  onPressed: () {
-                    setState(() {
-                      _amount = 200000;
-                      _amountController.text = '200000';
-                    });
-                  },
-                ),
-                ActionChip(
-                  label: const Text('Rp 500.000'),
-                  onPressed: () {
-                    setState(() {
-                      _amount = 500000;
-                      _amountController.text = '500000';
-                    });
-                  },
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 24),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: widget.isOpening ? AppTheme.primaryEmerald : AppTheme.accentAmber,
-                ),
-                onPressed: _submitting ? null : _handleShiftAction,
-                child: Text(widget.isOpening ? 'Buka Shift Sekarang' : 'Tutup Shift Sekarang'),
+          const SizedBox(height: 24),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: widget.isOpening
+                    ? AppTheme.primaryEmerald
+                    : AppTheme.accentAmber,
+              ),
+              onPressed: _submitting ? null : _handleShiftAction,
+              child: Text(
+                widget.isOpening
+                    ? 'Buka Shift Sekarang'
+                    : 'Tutup Shift Sekarang',
               ),
             ),
-          ],
-        ),
-      );
+          ),
+        ],
+      ),
+    );
   }
 }

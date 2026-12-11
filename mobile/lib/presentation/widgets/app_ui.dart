@@ -1,5 +1,7 @@
 import 'dart:io';
+
 import 'package:flutter/material.dart';
+
 import '../../core/constants/api_constants.dart';
 import '../../core/l10n/l10n_ext.dart';
 import '../../core/theme/app_theme.dart';
@@ -61,14 +63,14 @@ class ScreenHeader extends StatelessWidget {
                     tooltip: actionTooltip ?? actionLabel,
                   )
                 : actionLabel == null
-                    ? null
-                    : TextButton(
-                        onPressed: onAction,
-                        child: Text(
-                          actionLabel!,
-                          style: AppTheme.label.copyWith(color: AppTheme.inkMuted),
-                        ),
-                      ),
+                ? null
+                : TextButton(
+                    onPressed: onAction,
+                    child: Text(
+                      actionLabel!,
+                      style: AppTheme.label.copyWith(color: AppTheme.inkMuted),
+                    ),
+                  ),
           ),
         ],
       ),
@@ -118,7 +120,9 @@ class DarkHeader extends StatelessWidget {
                     if (eyebrow != null)
                       Text(
                         eyebrow!,
-                        style: AppTheme.label.copyWith(color: AppTheme.inkSubtle),
+                        style: AppTheme.label.copyWith(
+                          color: AppTheme.inkSubtle,
+                        ),
                       ),
                     Text(
                       title,
@@ -148,7 +152,12 @@ class DarkHeader extends StatelessWidget {
 }
 
 class DarkStat extends StatelessWidget {
-  const DarkStat({super.key, required this.label, required this.value, this.valueColor});
+  const DarkStat({
+    super.key,
+    required this.label,
+    required this.value,
+    this.valueColor,
+  });
 
   final String label;
   final String value;
@@ -166,7 +175,10 @@ class DarkStat extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: AppTheme.label.copyWith(color: AppTheme.inkSubtle)),
+          Text(
+            label,
+            style: AppTheme.label.copyWith(color: AppTheme.inkSubtle),
+          ),
           const SizedBox(height: 2),
           Text(
             value,
@@ -197,7 +209,7 @@ class PillTabs extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 44,
+      height: 36,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: padding,
@@ -205,19 +217,26 @@ class PillTabs extends StatelessWidget {
         separatorBuilder: (_, _) => const SizedBox(width: 8),
         itemBuilder: (context, index) {
           final selected = index == selectedIndex;
-          return GestureDetector(
-            onTap: () => onSelected(index),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-              decoration: BoxDecoration(
-                color: selected ? AppTheme.ink : AppTheme.surface,
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: selected ? AppTheme.ink : AppTheme.border),
-              ),
-              child: Text(
-                labels[index],
-                style: AppTheme.label.copyWith(
-                  color: selected ? Colors.white : AppTheme.inkMuted,
+          return Center(
+            child: GestureDetector(
+              onTap: () => onSelected(index),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 7,
+                ),
+                decoration: BoxDecoration(
+                  color: selected ? AppTheme.ink : AppTheme.surface,
+                  borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+                  border: Border.all(
+                    color: selected ? AppTheme.ink : AppTheme.border,
+                  ),
+                ),
+                child: Text(
+                  labels[index],
+                  style: AppTheme.label.copyWith(
+                    color: selected ? Colors.white : AppTheme.inkMuted,
+                  ),
                 ),
               ),
             ),
@@ -231,7 +250,11 @@ class PillTabs extends StatelessWidget {
 enum PillTone { success, warn, danger, neutral }
 
 class StatusPill extends StatelessWidget {
-  const StatusPill({super.key, required this.label, this.tone = PillTone.neutral});
+  const StatusPill({
+    super.key,
+    required this.label,
+    this.tone = PillTone.neutral,
+  });
 
   final String label;
   final PillTone tone;
@@ -257,7 +280,12 @@ class StatusPill extends StatelessWidget {
 }
 
 class SectionTitleRow extends StatelessWidget {
-  const SectionTitleRow({super.key, required this.title, this.actionLabel, this.onAction});
+  const SectionTitleRow({
+    super.key,
+    required this.title,
+    this.actionLabel,
+    this.onAction,
+  });
 
   final String title;
   final String? actionLabel;
@@ -347,7 +375,9 @@ class ProductThumb extends StatelessWidget {
         color: AppTheme.fill,
         borderRadius: BorderRadius.circular(AppTheme.radiusSm),
         border: Border.all(
-          color: lowStock ? AppTheme.warn.withValues(alpha: 0.35) : AppTheme.border,
+          color: lowStock
+              ? AppTheme.warn.withValues(alpha: 0.35)
+              : AppTheme.border,
         ),
       ),
       child: child,
@@ -355,8 +385,167 @@ class ProductThumb extends StatelessWidget {
   }
 }
 
+String _productInitials(String name) {
+  final parts = name
+      .trim()
+      .split(RegExp(r'\s+'))
+      .where((e) => e.isNotEmpty)
+      .toList();
+  if (parts.isEmpty) return '?';
+  if (parts.length == 1)
+    return parts[0].substring(0, parts[0].length >= 2 ? 2 : 1).toUpperCase();
+  return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
+}
+
+class ProductVisual extends StatelessWidget {
+  const ProductVisual({
+    super.key,
+    required this.name,
+    this.imageUrl,
+    this.lowStock = false,
+    this.size = double.infinity,
+  });
+
+  final String name;
+  final String? imageUrl;
+  final bool lowStock;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final trimmed = (imageUrl ?? '').trim();
+    if (trimmed.isNotEmpty) {
+      return ProductThumb(size: size, lowStock: lowStock, imageUrl: trimmed);
+    }
+    return Container(
+      width: size.isFinite ? size : null,
+      height: size.isFinite ? size : null,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: AppTheme.fill,
+        borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+        border: Border.all(
+          color: lowStock
+              ? AppTheme.warn.withValues(alpha: 0.35)
+              : AppTheme.border,
+        ),
+      ),
+      alignment: Alignment.center,
+      child: Text(
+        _productInitials(name),
+        style: AppTheme.pageTitle.copyWith(
+          color: AppTheme.inkMuted,
+          fontSize: 22,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+}
+
+class StockPillBadge extends StatelessWidget {
+  const StockPillBadge({
+    super.key,
+    required this.stock,
+    required this.lowStock,
+  });
+
+  final int stock;
+  final bool lowStock;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: lowStock ? AppTheme.ink : AppTheme.surface,
+        borderRadius: BorderRadius.circular(999),
+        border: lowStock ? null : Border.all(color: AppTheme.border),
+      ),
+      child: Text(
+        '$stock Unit',
+        style: AppTheme.label.copyWith(
+          fontSize: 10,
+          color: lowStock ? Colors.white : AppTheme.ink,
+        ),
+      ),
+    );
+  }
+}
+
+class QtyStepperControl extends StatelessWidget {
+  const QtyStepperControl({
+    super.key,
+    required this.qty,
+    required this.onAdd,
+    required this.onDecrement,
+    required this.onIncrement,
+  });
+
+  final int qty;
+  final VoidCallback onAdd;
+  final VoidCallback onDecrement;
+  final VoidCallback onIncrement;
+
+  @override
+  Widget build(BuildContext context) {
+    if (qty <= 0) {
+      return GestureDetector(
+        onTap: onAdd,
+        child: Container(
+          width: 32,
+          height: 32,
+          decoration: const BoxDecoration(
+            color: AppTheme.ink,
+            shape: BoxShape.circle,
+          ),
+          child: const Icon(Icons.add, color: Colors.white, size: 18),
+        ),
+      );
+    }
+    return Container(
+      height: 32,
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      decoration: BoxDecoration(
+        color: AppTheme.fill,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          GestureDetector(
+            onTap: onDecrement,
+            child: const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+              child: Icon(Icons.remove, size: 15, color: AppTheme.ink),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Text(
+              '$qty',
+              style: AppTheme.label.copyWith(color: AppTheme.ink, fontSize: 12),
+            ),
+          ),
+          GestureDetector(
+            onTap: onIncrement,
+            child: const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+              child: Icon(Icons.add, size: 15, color: AppTheme.ink),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class ListCard extends StatelessWidget {
-  const ListCard({super.key, required this.children, this.padding = EdgeInsets.zero});
+  const ListCard({
+    super.key,
+    required this.children,
+    this.padding = EdgeInsets.zero,
+  });
 
   final List<Widget> children;
   final EdgeInsets padding;
@@ -380,7 +569,11 @@ class ListCard extends StatelessWidget {
 }
 
 class EmptyState extends StatelessWidget {
-  const EmptyState({super.key, required this.message, this.icon = Icons.inbox_outlined});
+  const EmptyState({
+    super.key,
+    required this.message,
+    this.icon = Icons.inbox_outlined,
+  });
 
   final String message;
   final IconData icon;
@@ -504,18 +697,15 @@ Future<T?> showAdaptiveSheet<T>({
           child: SizedBox(
             width: tabletWidth,
             height: double.infinity,
-            child: SafeArea(
-              left: false,
-              child: Builder(builder: builder),
-            ),
+            child: SafeArea(left: false, child: Builder(builder: builder)),
           ),
         ),
       ),
       transitionBuilder: (_, animation, _, child) {
-        final offset = Tween<Offset>(
-          begin: const Offset(1, 0),
-          end: Offset.zero,
-        ).animate(CurvedAnimation(parent: animation, curve: Curves.easeOutCubic));
+        final offset =
+            Tween<Offset>(begin: const Offset(1, 0), end: Offset.zero).animate(
+              CurvedAnimation(parent: animation, curve: Curves.easeOutCubic),
+            );
         return SlideTransition(position: offset, child: child);
       },
     );
@@ -590,8 +780,12 @@ class ProfileAvatarImage extends StatelessWidget {
         future: serverUrlFuture,
         builder: (context, snap) {
           final rawBase = (snap.data ?? '').trim();
-          final base = rawBase.isNotEmpty ? rawBase : ApiConstants.defaultBaseUrl;
-          final cleanBase = base.endsWith('/') ? base.substring(0, base.length - 1) : base;
+          final base = rawBase.isNotEmpty
+              ? rawBase
+              : ApiConstants.defaultBaseUrl;
+          final cleanBase = base.endsWith('/')
+              ? base.substring(0, base.length - 1)
+              : base;
           return Image.network(
             '$cleanBase$trimmed',
             width: size,
@@ -637,10 +831,7 @@ class SyncStatusDot extends StatelessWidget {
         width: size,
         height: size,
         alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: color,
-          shape: BoxShape.circle,
-        ),
+        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
         child: Icon(icon, size: size * 0.6, color: Colors.white),
       ),
     );

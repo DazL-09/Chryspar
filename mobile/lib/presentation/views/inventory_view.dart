@@ -217,7 +217,8 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
                                       padding: const EdgeInsets.all(12),
                                       child: Row(
                                         children: [
-                                          ProductThumb(
+                                          ProductVisual(
+                                            name: product.name,
                                             size: 56,
                                             lowStock: low,
                                             imageUrl: product.imageUrl,

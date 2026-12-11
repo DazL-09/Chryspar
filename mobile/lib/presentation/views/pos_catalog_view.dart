@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+
 import '../../core/l10n/l10n_ext.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/currency_formatter.dart';
@@ -15,7 +16,9 @@ class PosCatalogView extends ConsumerWidget {
 
   Future<void> _refreshCatalog(BuildContext context, WidgetRef ref) async {
     try {
-      final err = await ref.read(catalogViewModelProvider.notifier).refreshCatalog();
+      final err = await ref
+          .read(catalogViewModelProvider.notifier)
+          .refreshCatalog();
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(err ?? 'Katalog produk & stok diperbarui.')),
@@ -41,13 +44,15 @@ class PosCatalogView extends ConsumerWidget {
     if (!context.mounted) return;
     if (product != null) {
       ref.read(cartProvider.notifier).addProduct(product);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Ditambahkan: ${product.name}')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Ditambahkan: ${product.name}')));
     } else {
       vm.setSearchQuery(code);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Barcode $code tidak ditemukan di katalog lokal')),
+        SnackBar(
+          content: Text('Barcode $code tidak ditemukan di katalog lokal'),
+        ),
       );
     }
   }
@@ -78,8 +83,14 @@ class PosCatalogView extends ConsumerWidget {
                       onChanged: vm.setSearchQuery,
                       decoration: InputDecoration(
                         hintText: l10n.catalogSearchHint,
-                        prefixIcon: const Icon(Icons.search, size: 20, color: AppTheme.inkMuted),
-                        contentPadding: const EdgeInsets.symmetric(vertical: 14),
+                        prefixIcon: const Icon(
+                          Icons.search,
+                          size: 20,
+                          color: AppTheme.inkMuted,
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(
+                          vertical: 14,
+                        ),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(999),
                           borderSide: const BorderSide(color: AppTheme.border),
@@ -110,11 +121,17 @@ class PosCatalogView extends ConsumerWidget {
                           padding: const EdgeInsets.symmetric(horizontal: 12),
                           child: Row(
                             children: [
-                              const Icon(Icons.qr_code_scanner, size: 20, color: Colors.white),
+                              const Icon(
+                                Icons.qr_code_scanner,
+                                size: 20,
+                                color: Colors.white,
+                              ),
                               const SizedBox(width: 4),
                               Text(
                                 l10n.catalogScan,
-                                style: AppTheme.label.copyWith(color: Colors.white),
+                                style: AppTheme.label.copyWith(
+                                  color: Colors.white,
+                                ),
                               ),
                             ],
                           ),
@@ -138,13 +155,16 @@ class PosCatalogView extends ConsumerWidget {
                             children: [
                               _categoryPill(
                                 l10n.catalogAll,
-                                selected: catalogState.selectedCategoryName == null,
+                                selected:
+                                    catalogState.selectedCategoryName == null,
                                 onTap: () => vm.selectCategory(null),
                               ),
                               for (final cat in categories)
                                 _categoryPill(
                                   cat.name,
-                                  selected: catalogState.selectedCategoryName == cat.name,
+                                  selected:
+                                      catalogState.selectedCategoryName ==
+                                      cat.name,
                                   onTap: () => vm.selectCategory(cat.name),
                                 ),
                             ],
@@ -190,66 +210,88 @@ class PosCatalogView extends ConsumerWidget {
               final products = vm.filterProducts(allProducts);
               final listContent = products.isEmpty
                   ? (isSolo
-                      ? EmptyState(
-                          message: l10n.catalogEmpty,
-                          icon: Icons.inventory_2_outlined,
-                        )
-                      : ListView(
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          children: [
-                            const SizedBox(height: 80),
-                            EmptyState(
-                              message: l10n.catalogEmpty,
-                              icon: Icons.inventory_2_outlined,
-                            ),
-                          ],
-                        ))
+                        ? EmptyState(
+                            message: l10n.catalogEmpty,
+                            icon: Icons.inventory_2_outlined,
+                          )
+                        : ListView(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            children: [
+                              const SizedBox(height: 80),
+                              EmptyState(
+                                message: l10n.catalogEmpty,
+                                icon: Icons.inventory_2_outlined,
+                              ),
+                            ],
+                          ))
                   : catalogState.isGridView
-                      ? LayoutBuilder(
-                          builder: (context, constraints) => GridView.builder(
-                            physics: isSolo ? null : const AlwaysScrollableScrollPhysics(),
-                            padding: const EdgeInsets.all(16),
-                            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: Responsive.gridColumns(constraints.maxWidth),
-                              mainAxisExtent: 232,
-                              crossAxisSpacing: 12,
-                              mainAxisSpacing: 12,
-                            ),
-                            itemCount: products.length,
-                            itemBuilder: (context, index) {
-                              final product = products[index];
-                              final cartItems = ref.watch(cartProvider);
-                              final cartQty = cartItems[product.id]?.quantity ?? 0;
-                              return _ProductCard(
-                                product: product,
-                                lowStock: product.currentStock <= CatalogViewModel.lowStockThreshold,
-                                cartQty: cartQty,
-                                onAdd: () => ref.read(cartProvider.notifier).addProduct(product),
-                                onDecrement: () => ref.read(cartProvider.notifier).updateQuantity(product.id, cartQty - 1),
-                                onIncrement: () => ref.read(cartProvider.notifier).updateQuantity(product.id, cartQty + 1),
-                              );
-                            },
+                  ? LayoutBuilder(
+                      builder: (context, constraints) => GridView.builder(
+                        physics: isSolo
+                            ? null
+                            : const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.all(16),
+                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: Responsive.gridColumns(
+                            constraints.maxWidth,
                           ),
-                        )
-                      : ListView.separated(
-                          physics: isSolo ? null : const AlwaysScrollableScrollPhysics(),
-                          padding: const EdgeInsets.all(16),
-                          itemCount: products.length,
-                          separatorBuilder: (_, _) => const SizedBox(height: 10),
-                          itemBuilder: (context, index) {
-                            final product = products[index];
-                            final cartItems = ref.watch(cartProvider);
-                            final cartQty = cartItems[product.id]?.quantity ?? 0;
-                            return _ProductListTile(
-                              product: product,
-                              lowStock: product.currentStock <= CatalogViewModel.lowStockThreshold,
-                              cartQty: cartQty,
-                              onAdd: () => ref.read(cartProvider.notifier).addProduct(product),
-                              onDecrement: () => ref.read(cartProvider.notifier).updateQuantity(product.id, cartQty - 1),
-                              onIncrement: () => ref.read(cartProvider.notifier).updateQuantity(product.id, cartQty + 1),
-                            );
-                          },
+                          mainAxisExtent: 232,
+                          crossAxisSpacing: 12,
+                          mainAxisSpacing: 12,
+                        ),
+                        itemCount: products.length,
+                        itemBuilder: (context, index) {
+                          final product = products[index];
+                          final cartItems = ref.watch(cartProvider);
+                          final cartQty = cartItems[product.id]?.quantity ?? 0;
+                          return _ProductCard(
+                            product: product,
+                            lowStock:
+                                product.currentStock <=
+                                CatalogViewModel.lowStockThreshold,
+                            cartQty: cartQty,
+                            onAdd: () => ref
+                                .read(cartProvider.notifier)
+                                .addProduct(product),
+                            onDecrement: () => ref
+                                .read(cartProvider.notifier)
+                                .updateQuantity(product.id, cartQty - 1),
+                            onIncrement: () => ref
+                                .read(cartProvider.notifier)
+                                .updateQuantity(product.id, cartQty + 1),
+                          );
+                        },
+                      ),
+                    )
+                  : ListView.separated(
+                      physics: isSolo
+                          ? null
+                          : const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.all(16),
+                      itemCount: products.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 10),
+                      itemBuilder: (context, index) {
+                        final product = products[index];
+                        final cartItems = ref.watch(cartProvider);
+                        final cartQty = cartItems[product.id]?.quantity ?? 0;
+                        return _ProductListTile(
+                          product: product,
+                          lowStock:
+                              product.currentStock <=
+                              CatalogViewModel.lowStockThreshold,
+                          cartQty: cartQty,
+                          onAdd: () => ref
+                              .read(cartProvider.notifier)
+                              .addProduct(product),
+                          onDecrement: () => ref
+                              .read(cartProvider.notifier)
+                              .updateQuantity(product.id, cartQty - 1),
+                          onIncrement: () => ref
+                              .read(cartProvider.notifier)
+                              .updateQuantity(product.id, cartQty + 1),
                         );
+                      },
+                    );
 
               if (isSolo) {
                 return listContent;
@@ -289,22 +331,30 @@ class PosCatalogView extends ConsumerWidget {
     );
   }
 
-  Widget _categoryPill(String label, {required bool selected, required VoidCallback onTap}) {
+  Widget _categoryPill(
+    String label, {
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
     return Padding(
       padding: const EdgeInsets.only(right: 8),
       child: GestureDetector(
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: selected ? AppTheme.ink : AppTheme.surface,
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: selected ? AppTheme.ink : AppTheme.border),
+            borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+            border: Border.all(
+              color: selected ? AppTheme.ink : AppTheme.border,
+            ),
           ),
           child: Text(
             label,
-            style: AppTheme.label.copyWith(color: selected ? Colors.white : AppTheme.inkMuted),
+            style: AppTheme.label.copyWith(
+              color: selected ? Colors.white : AppTheme.inkMuted,
+            ),
           ),
         ),
       ),
@@ -364,7 +414,10 @@ class _ProductCard extends StatelessWidget {
                   Positioned(
                     top: 8,
                     right: 8,
-                    child: StockPillBadge(stock: product.currentStock, lowStock: lowStock),
+                    child: StockPillBadge(
+                      stock: product.currentStock,
+                      lowStock: lowStock,
+                    ),
                   ),
                 ],
               ),
@@ -375,7 +428,10 @@ class _ProductCard extends StatelessWidget {
             product.name,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: AppTheme.row.copyWith(fontSize: 13, fontWeight: FontWeight.w600),
+            style: AppTheme.row.copyWith(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
           ),
           const SizedBox(height: 8),
           Row(
@@ -385,7 +441,10 @@ class _ProductCard extends StatelessWidget {
                   CurrencyFormatter.formatBigInt(product.sellingPrice),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: AppTheme.row.copyWith(fontSize: 13, fontWeight: FontWeight.w600),
+                  style: AppTheme.row.copyWith(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
               QtyStepperControl(
@@ -462,10 +521,16 @@ class _ProductListTile extends StatelessWidget {
                   children: [
                     Text(
                       CurrencyFormatter.formatBigInt(product.sellingPrice),
-                      style: AppTheme.meta.copyWith(color: AppTheme.ink, fontWeight: FontWeight.w600),
+                      style: AppTheme.meta.copyWith(
+                        color: AppTheme.ink,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                     const SizedBox(width: 8),
-                    StockPillBadge(stock: product.currentStock, lowStock: lowStock),
+                    StockPillBadge(
+                      stock: product.currentStock,
+                      lowStock: lowStock,
+                    ),
                   ],
                 ),
               ],

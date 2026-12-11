@@ -1,15 +1,18 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../core/constants/api_constants.dart';
+import '../../core/l10n/l10n_ext.dart';
 import '../../core/theme/app_theme.dart';
 import '../providers/app_providers.dart';
 import '../widgets/auth_ui.dart';
 import 'pin_lock_view.dart';
 import 'pos_shell.dart';
 
-/// Self-service 6-digit POS PIN setup using the same 6-dot + circular keypad UI as PinLockView.
 class SetupPinView extends ConsumerStatefulWidget {
   final String userId;
   final String userName;
@@ -33,63 +36,38 @@ class SetupPinView extends ConsumerStatefulWidget {
 }
 
 class _SetupPinViewState extends ConsumerState<SetupPinView> {
-  String _firstPin = '';
-  String _enteredPin = '';
-  bool _confirming = false;
+  final TextEditingController _pinController = TextEditingController();
+  final TextEditingController _confirmPinController = TextEditingController();
+  final FocusNode _pinFocus = FocusNode();
+  final FocusNode _confirmPinFocus = FocusNode();
+  bool _showPin = false;
   bool _loading = false;
   String? _error;
 
-  void _onKeyPress(String digit) {
-    if (_loading || _enteredPin.length >= 6) return;
-    setState(() {
-      _enteredPin += digit;
-      _error = null;
-    });
+  @override
+  void dispose() {
+    _pinController.dispose();
+    _confirmPinController.dispose();
+    _pinFocus.dispose();
+    _confirmPinFocus.dispose();
+    super.dispose();
+  }
 
-    if (_enteredPin.length == 6) {
-      if (!_confirming) {
-        setState(() {
-          _firstPin = _enteredPin;
-          _enteredPin = '';
-          _confirming = true;
-        });
-      } else {
-        if (_enteredPin != _firstPin) {
-          setState(() {
-            _enteredPin = '';
-            _error = 'Konfirmasi PIN tidak cocok. Ulangi konfirmasi PIN.';
-          });
-        } else {
-          _submitPin(_firstPin);
-        }
-      }
+  void _submit() {
+    final pin = _pinController.text.trim();
+    final confirmPin = _confirmPinController.text.trim();
+    if (!RegExp(r'^\d{6}$').hasMatch(pin)) {
+      setState(() => _error = context.l10n.soloSetupPinFormatError);
+      return;
     }
-  }
-
-  void _onBackspace() {
-    if (_loading || _enteredPin.isEmpty) return;
-    setState(() {
-      _enteredPin = _enteredPin.substring(0, _enteredPin.length - 1);
-      _error = null;
-    });
-  }
-
-  void _onClear() {
-    if (_loading) return;
-    setState(() {
-      _enteredPin = '';
-      _error = null;
-    });
-  }
-
-  void _restartPin() {
-    if (_loading) return;
-    setState(() {
-      _firstPin = '';
-      _enteredPin = '';
-      _confirming = false;
-      _error = null;
-    });
+    if (pin != confirmPin) {
+      setState(() {
+        _confirmPinController.clear();
+        _error = context.l10n.soloSetupPinMismatchError;
+      });
+      return;
+    }
+    _submitPin(pin);
   }
 
   Future<void> _submitPin(String pin) async {
@@ -101,16 +79,23 @@ class _SetupPinViewState extends ConsumerState<SetupPinView> {
     try {
       final security = ref.read(pinSecurityProvider);
       final dio = ref.read(dioProvider);
-      final serverUrl = await security.getServerUrl() ?? ApiConstants.defaultBaseUrl;
+      final serverUrl =
+          await security.getServerUrl() ?? ApiConstants.defaultBaseUrl;
       final deviceToken = await security.getDeviceToken();
       final fingerprint = await security.getOrCreateDeviceFingerprint();
 
       if (deviceToken == null || deviceToken.isEmpty) {
-        throw Exception('Token perangkat tidak ditemukan. Silakan pasangkan ulang.');
+        throw Exception(
+          'Token perangkat tidak ditemukan. Silakan pasangkan ulang.',
+        );
       }
 
-      final hasFirebaseUser = FirebaseAuth.instance.currentUser != null;
-      final isStaffSetup = widget.staffUserId != null &&
+      bool hasFirebaseUser = false;
+      try {
+        hasFirebaseUser = FirebaseAuth.instance.currentUser != null;
+      } catch (_) {}
+      final isStaffSetup =
+          widget.staffUserId != null &&
           (deviceToken.startsWith('chrdev_') || !hasFirebaseUser);
 
       await dio.post(
@@ -129,51 +114,39 @@ class _SetupPinViewState extends ConsumerState<SetupPinView> {
         },
       );
 
-      final staffRes = await dio.get(
-        '$serverUrl${ApiConstants.storeStaff(widget.storeId)}',
-        options: Options(
-          headers: {
-            'Authorization': 'Bearer $deviceToken',
-            'X-Device-Fingerprint': fingerprint,
-          },
-        ),
-      );
-      if (staffRes.data['success'] == true) {
-        final rawStaff = staffRes.data['data'] as List<dynamic>? ?? const [];
-        final synced = rawStaff.map((c) => Map<String, dynamic>.from(c as Map)).map((c) {
-          return {
-            'id': c['id'],
-            'name': c['name'],
-            'role': c['role'],
-            'pin_hash': c['pin_hash'],
-            'pin_updated_at': c['pin_updated_at'],
-            'failed_attempts': c['failed_attempts'] ?? 0,
-            'cooldown_count': c['cooldown_count'] ?? 0,
-            'locked_until': c['locked_until'],
-            'is_banned': c['is_banned'] ?? false,
-            'store_id': widget.storeId,
-            'store_name': widget.storeName,
-            'company_name': widget.companyName,
-          };
-        }).toList();
-        await security.saveCashiers(synced);
-        if (!isStaffSetup) {
-          final current = synced.where((c) => c['id'] == widget.userId).firstOrNull;
-          ref.read(cashierProvider.notifier).setLoggedInCashier(
-                id: widget.userId,
-                name: (current?['name'] as String?) ?? widget.userName,
-                role: (current?['role'] as String?) ?? 'CASHIER',
-                storeId: widget.storeId,
-                storeName: widget.storeName,
-                companyName: widget.companyName,
-                token: deviceToken,
-              );
-        }
-      } else if (!isStaffSetup) {
-        ref.read(cashierProvider.notifier).setLoggedInCashier(
+      final targetUserId = isStaffSetup ? widget.staffUserId : widget.userId;
+      final localCashiers = await security.getCashiers();
+      final localHash = await security.hashPinAsync(pin);
+      final patched = localCashiers.map((c) {
+        if (c['id'] != targetUserId) return c;
+        return {
+          ...c,
+          'pin_hash': localHash,
+          'pin_updated_at': DateTime.now().toUtc().toIso8601String(),
+          'failed_attempts': 0,
+          'cooldown_count': 0,
+          'locked_until': null,
+          'is_banned': false,
+        };
+      }).toList();
+      if (patched.any((c) => c['id'] == targetUserId)) {
+        await security.saveCashiers(patched);
+        unawaited(() async {
+          try {
+            await ref.read(databaseProvider).syncStaffProfiles(patched);
+          } catch (_) {}
+        }());
+      }
+      if (!isStaffSetup) {
+        final current = patched
+            .where((c) => c['id'] == widget.userId)
+            .firstOrNull;
+        ref
+            .read(cashierProvider.notifier)
+            .setLoggedInCashier(
               id: widget.userId,
-              name: widget.userName,
-              role: 'CASHIER',
+              name: (current?['name'] as String?) ?? widget.userName,
+              role: (current?['role'] as String?) ?? 'CASHIER',
               storeId: widget.storeId,
               storeName: widget.storeName,
               companyName: widget.companyName,
@@ -194,13 +167,15 @@ class _SetupPinViewState extends ConsumerState<SetupPinView> {
           ? body['message'] as String
           : 'Gagal menyimpan PIN. Coba lagi.';
       setState(() {
-        _enteredPin = '';
+        _pinController.clear();
+        _confirmPinController.clear();
         _error = msg;
       });
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _enteredPin = '';
+        _pinController.clear();
+        _confirmPinController.clear();
         _error = 'Gagal menyimpan PIN: $e';
       });
     } finally {
@@ -212,181 +187,144 @@ class _SetupPinViewState extends ConsumerState<SetupPinView> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppTheme.canvas,
-      body: Column(
-        children: [
-          Container(
-            color: AppTheme.ink,
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
-            child: SafeArea(
-              bottom: false,
-              child: Column(
-                children: [
-                  Text(
-                    widget.storeName.toUpperCase(),
-                    textAlign: TextAlign.center,
-                    style: AppTheme.label.copyWith(color: AppTheme.inkSubtle),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    _confirming ? 'Konfirmasi PIN 6-Digit' : 'Buat PIN 6-Digit',
-                    textAlign: TextAlign.center,
-                    style: AppTheme.pageTitle.copyWith(color: Colors.white),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    _confirming
-                        ? 'Masukkan ulang PIN yang baru dibuat (${widget.userName}).'
-                        : 'Halo ${widget.userName}, buat PIN baru untuk membuka POS.',
-                    textAlign: TextAlign.center,
-                    style: AppTheme.meta.copyWith(color: AppTheme.inkSubtle),
-                  ),
-                  const SizedBox(height: 20),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: List.generate(6, (index) {
-                      final filled = index < _enteredPin.length;
-                      return Container(
-                        width: 44,
-                        height: 44,
-                        margin: const EdgeInsets.symmetric(horizontal: 4),
-                        alignment: Alignment.center,
-                        child: filled
-                            ? Container(
-                                width: 32,
-                                height: 32,
-                                decoration: const BoxDecoration(
-                                  color: Colors.white,
-                                  shape: BoxShape.circle,
-                                ),
-                              )
-                            : Container(
-                                width: 16,
-                                height: 16,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: Colors.white.withValues(alpha: 0.2),
-                                  border: Border.all(
-                                    color: AppTheme.inkSubtle.withValues(alpha: 0.4),
-                                  ),
-                                ),
-                              ),
-                      );
-                    }),
-                  ),
-                ],
-              ),
+      body: SafeArea(
+        child: Column(
+          children: [
+            StepBackBar(
+              padding: const EdgeInsets.fromLTRB(12, 8, 20, 0),
+              stepLabel: '2 / 2',
+              onBack: _loading ? null : () => Navigator.of(context).maybePop(),
             ),
-          ),
-          Expanded(
-            child: Container(
-              width: double.infinity,
-              decoration: const BoxDecoration(
-                color: AppTheme.canvas,
-                borderRadius: BorderRadius.vertical(top: Radius.circular(AppTheme.radiusSheet)),
-              ),
+            Expanded(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
-                child: Column(
-                  children: [
-                    if (_error != null) ...[
-                      AuthErrorBanner(message: _error!),
-                      const SizedBox(height: 16),
-                    ],
-                    if (_loading)
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 48),
-                        child: CircularProgressIndicator(),
-                      )
-                    else
-                      _buildKeypad(),
-                    if (_confirming && !_loading) ...[
-                      const SizedBox(height: 16),
-                      TextButton(
-                        onPressed: _restartPin,
-                        child: Text(
-                          'Buat Ulang PIN',
-                          style: AppTheme.label.copyWith(
-                            color: AppTheme.inkMuted,
-                            decoration: TextDecoration.underline,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
+                padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 420),
+                    child: _buildPinStep(context),
+                  ),
                 ),
               ),
             ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildKeypad() {
-    return SizedBox(
-      width: 280,
-      child: Column(
-        children: [
-          for (final row in [
-            ['1', '2', '3'],
-            ['4', '5', '6'],
-            ['7', '8', '9'],
-          ]) ...[
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: row.map((d) => _buildNumpadButton(d)).toList(),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 8, 24, 20),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 420),
+                  child: PillActionButton(
+                    label: 'Simpan PIN',
+                    trailingIcon: Icons.check,
+                    loading: _loading,
+                    onPressed: _loading ? null : _submit,
+                  ),
+                ),
+              ),
             ),
-            const SizedBox(height: 16),
           ],
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              _buildActionKey(label: 'C', onTap: _onClear),
-              _buildNumpadButton('0'),
-              _buildActionKey(icon: Icons.backspace_outlined, onTap: _onBackspace),
-            ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPinStep(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Container(
+          width: 48,
+          height: 48,
+          decoration: const BoxDecoration(
+            color: Color(0xFFF4F4F5),
+            shape: BoxShape.circle,
           ),
+          child: const Icon(Icons.lock_outline, color: AppTheme.ink, size: 22),
+        ),
+        const SizedBox(height: 16),
+        Text(
+          'Buat PIN Kasir',
+          textAlign: TextAlign.center,
+          style: AppTheme.pageTitle.copyWith(
+            fontSize: 22,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 8),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 290),
+          child: Text(
+            'Halo ${widget.userName}, buat PIN 6 angka untuk membuka POS.',
+            textAlign: TextAlign.center,
+            style: AppTheme.body.copyWith(
+              color: AppTheme.inkMuted,
+              fontSize: 13,
+              height: 1.45,
+            ),
+          ),
+        ),
+        const SizedBox(height: 24),
+        if (_error != null) ...[
+          AuthErrorBanner(message: _error!),
+          const SizedBox(height: 16),
         ],
-      ),
-    );
-  }
-
-  Widget _buildNumpadButton(String digit) {
-    return _keypadButton(
-      onTap: () => _onKeyPress(digit),
-      child: Text(digit, style: AppTheme.hero.copyWith(color: AppTheme.ink)),
-    );
-  }
-
-  Widget _buildActionKey({String? label, IconData? icon, required VoidCallback onTap}) {
-    return _keypadButton(
-      onTap: onTap,
-      filled: false,
-      child: label != null
-          ? Text(label, style: AppTheme.hero.copyWith(color: AppTheme.inkMuted))
-          : Icon(icon, color: AppTheme.inkMuted, size: 24),
-    );
-  }
-
-  Widget _keypadButton({
-    required VoidCallback onTap,
-    required Widget child,
-    bool filled = true,
-  }) {
-    return SizedBox(
-      width: 80,
-      height: 80,
-      child: Material(
-        color: filled ? AppTheme.surface : Colors.transparent,
-        shape: CircleBorder(
-          side: filled ? const BorderSide(color: AppTheme.border) : BorderSide.none,
+        Text(
+          'Masukkan PIN Baru',
+          style: AppTheme.label.copyWith(
+            color: AppTheme.inkMuted,
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+          ),
         ),
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: onTap,
-          child: Center(child: child),
+        const SizedBox(height: 10),
+        PinBoxesField(
+          fieldKey: const Key('setupPinField'),
+          controller: _pinController,
+          focusNode: _pinFocus,
+          obscure: !_showPin,
+          enabled: !_loading,
+          onChanged: (v) {
+            setState(() {});
+            if (v.length == 6) {
+              _confirmPinFocus.requestFocus();
+            }
+          },
         ),
-      ),
+        const SizedBox(height: 20),
+        Text(
+          'Konfirmasi PIN',
+          style: AppTheme.label.copyWith(
+            color: AppTheme.inkMuted,
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 10),
+        PinBoxesField(
+          fieldKey: const Key('setupConfirmPinField'),
+          controller: _confirmPinController,
+          focusNode: _confirmPinFocus,
+          obscure: !_showPin,
+          enabled: !_loading,
+          onChanged: (_) => setState(() {}),
+        ),
+        const SizedBox(height: 20),
+        TextButton.icon(
+          onPressed: () => setState(() => _showPin = !_showPin),
+          icon: Icon(
+            _showPin
+                ? Icons.visibility_off_outlined
+                : Icons.visibility_outlined,
+            size: 18,
+            color: AppTheme.inkMuted,
+          ),
+          label: Text(
+            _showPin ? 'Sembunyikan angka PIN' : 'Tampilkan angka PIN',
+            style: AppTheme.label.copyWith(
+              color: AppTheme.inkMuted,
+              fontSize: 13,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

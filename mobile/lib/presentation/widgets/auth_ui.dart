@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/responsive.dart';
 import '../views/legal_document_view.dart';
@@ -409,6 +410,153 @@ class _AuthFieldState extends State<AuthField> {
   }
 }
 
+class PillActionButton extends StatelessWidget {
+  const PillActionButton({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.icon,
+    this.trailingIcon,
+    this.loading = false,
+    this.outlined = false,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+  final IconData? icon;
+  final IconData? trailingIcon;
+  final bool loading;
+  final bool outlined;
+
+  @override
+  Widget build(BuildContext context) {
+    final spinnerColor = outlined ? AppTheme.ink : Colors.white;
+    final Widget child;
+    if (loading && icon == null) {
+      child = SizedBox(
+        width: 20,
+        height: 20,
+        child: CircularProgressIndicator(color: spinnerColor, strokeWidth: 2),
+      );
+    } else if (loading) {
+      child = Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          SizedBox(
+            width: 18,
+            height: 18,
+            child: CircularProgressIndicator(color: spinnerColor, strokeWidth: 2),
+          ),
+          const SizedBox(width: 8),
+          Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
+        ],
+      );
+    } else if (icon != null || trailingIcon != null) {
+      child = Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          if (icon != null) ...[Icon(icon, size: 20), const SizedBox(width: 8)],
+          Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
+          if (trailingIcon != null) ...[const SizedBox(width: 8), Icon(trailingIcon, size: 18)],
+        ],
+      );
+    } else {
+      child = Text(label);
+    }
+
+    final textStyle = AppTheme.label.copyWith(
+      fontSize: 14,
+      fontWeight: FontWeight.w600,
+      letterSpacing: 0.1,
+    );
+    if (outlined) {
+      return OutlinedButton(
+        onPressed: loading ? null : onPressed,
+        style: OutlinedButton.styleFrom(
+          foregroundColor: AppTheme.ink,
+          minimumSize: const Size.fromHeight(48),
+          side: const BorderSide(color: AppTheme.inkSubtle),
+          shape: const StadiumBorder(),
+          textStyle: textStyle,
+        ),
+        child: child,
+      );
+    }
+    return ElevatedButton(
+      onPressed: loading ? null : onPressed,
+      style: ElevatedButton.styleFrom(
+        backgroundColor: AppTheme.ink,
+        foregroundColor: Colors.white,
+        minimumSize: const Size.fromHeight(52),
+        shape: const StadiumBorder(),
+        textStyle: textStyle,
+      ),
+      child: child,
+    );
+  }
+}
+
+class StepBackBar extends StatelessWidget {
+  const StepBackBar({
+    super.key,
+    required this.onBack,
+    this.title,
+    this.stepLabel,
+    this.backTooltip = 'Kembali',
+    this.padding = const EdgeInsets.fromLTRB(12, 8, 12, 0),
+  });
+
+  final VoidCallback? onBack;
+  final String? title;
+  final String? stepLabel;
+  final String backTooltip;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: padding,
+      child: Row(
+        children: [
+          SizedBox(
+            width: 48,
+            height: 48,
+            child: IconButton(
+              onPressed: onBack,
+              icon: const Icon(Icons.arrow_back, color: AppTheme.ink),
+              tooltip: backTooltip,
+            ),
+          ),
+          if (title != null)
+            Expanded(
+              child: Text(
+                title!,
+                textAlign: TextAlign.center,
+                style: AppTheme.pageTitle.copyWith(fontSize: 20, fontWeight: FontWeight.w600),
+              ),
+            )
+          else
+            const Spacer(),
+          if (stepLabel != null)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                color: AppTheme.fill,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                stepLabel!,
+                style: AppTheme.label.copyWith(color: AppTheme.ink, fontWeight: FontWeight.w600),
+              ),
+            )
+          else
+            const SizedBox(width: 48),
+        ],
+      ),
+    );
+  }
+}
+
 class AuthSubmitButton extends StatelessWidget {
   const AuthSubmitButton({
     super.key,
@@ -423,19 +571,95 @@ class AuthSubmitButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ElevatedButton(
-      onPressed: loading ? null : onPressed,
-      style: ElevatedButton.styleFrom(
-        shape: const StadiumBorder(),
-        minimumSize: const Size.fromHeight(52),
-      ),
-      child: loading
-          ? const SizedBox(
-              width: 20,
-              height: 20,
-              child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
-            )
-          : Text(label),
+    return PillActionButton(label: label, loading: loading, onPressed: onPressed);
+  }
+}
+
+class PinBoxesField extends StatelessWidget {
+  const PinBoxesField({
+    super.key,
+    required this.fieldKey,
+    required this.controller,
+    required this.focusNode,
+    required this.obscure,
+    required this.enabled,
+    required this.onChanged,
+  });
+
+  final Key fieldKey;
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final bool obscure;
+  final bool enabled;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = controller.text;
+    final activeIndex = text.length.clamp(0, 5);
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        GestureDetector(
+          onTap: enabled ? () => focusNode.requestFocus() : null,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: List.generate(6, (index) {
+              final hasChar = index < text.length;
+              final isActive = focusNode.hasFocus && index == activeIndex;
+              return Container(
+                width: 46,
+                height: 52,
+                margin: const EdgeInsets.symmetric(horizontal: 4),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: AppTheme.surface,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: isActive ? AppTheme.ink : AppTheme.border,
+                    width: isActive ? 1.5 : 1,
+                  ),
+                ),
+                child: hasChar
+                    ? (obscure
+                        ? Container(
+                            width: 10,
+                            height: 10,
+                            decoration: const BoxDecoration(
+                              color: AppTheme.ink,
+                              shape: BoxShape.circle,
+                            ),
+                          )
+                        : Text(
+                            text[index],
+                            style: AppTheme.pageTitle.copyWith(fontSize: 18),
+                          ))
+                    : (isActive
+                        ? Container(width: 1.5, height: 20, color: AppTheme.ink)
+                        : null),
+              );
+            }),
+          ),
+        ),
+        SizedBox(
+          width: 320,
+          height: 52,
+          child: Opacity(
+            opacity: 0,
+            child: TextField(
+              key: fieldKey,
+              controller: controller,
+              focusNode: focusNode,
+              enabled: enabled,
+              keyboardType: TextInputType.number,
+              maxLength: 6,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: const InputDecoration(counterText: '', border: InputBorder.none),
+              onChanged: onChanged,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

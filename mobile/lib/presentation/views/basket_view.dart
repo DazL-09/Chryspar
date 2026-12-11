@@ -225,7 +225,7 @@ class _BasketRow extends ConsumerWidget {
       decoration: AppTheme.card(),
       child: Row(
         children: [
-          ProductThumb(size: 64, imageUrl: item.product.imageUrl),
+          ProductVisual(name: item.product.name, size: 64, imageUrl: item.product.imageUrl),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -240,42 +240,13 @@ class _BasketRow extends ConsumerWidget {
               ],
             ),
           ),
-          _StepperButton(
-            icon: Icons.remove,
-            onTap: () => ref.read(cartProvider.notifier).updateQuantity(item.product.id, item.quantity - 1),
-          ),
-          SizedBox(
-            width: 32,
-            child: Center(child: Text('${item.quantity}', style: AppTheme.row)),
-          ),
-          _StepperButton(
-            icon: Icons.add,
-            onTap: () => ref.read(cartProvider.notifier).updateQuantity(item.product.id, item.quantity + 1),
+          QtyStepperControl(
+            qty: item.quantity,
+            onAdd: () => ref.read(cartProvider.notifier).updateQuantity(item.product.id, item.quantity + 1),
+            onDecrement: () => ref.read(cartProvider.notifier).updateQuantity(item.product.id, item.quantity - 1),
+            onIncrement: () => ref.read(cartProvider.notifier).updateQuantity(item.product.id, item.quantity + 1),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _StepperButton extends StatelessWidget {
-  const _StepperButton({required this.icon, required this.onTap});
-
-  final IconData icon;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 40,
-        height: 40,
-        decoration: BoxDecoration(
-          color: AppTheme.fill,
-          borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-        ),
-        child: Icon(icon, size: 18, color: AppTheme.ink),
       ),
     );
   }

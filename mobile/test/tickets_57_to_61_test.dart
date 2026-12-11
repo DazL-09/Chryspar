@@ -32,7 +32,7 @@ void main() {
     expect(find.byType(Image), findsOneWidget);
   });
 
-  testWidgets('[#58] PosCatalogView highlights selected cart item with green border and + to - toggle', (tester) async {
+  testWidgets('[#58] PosCatalogView highlights selected cart item and switches + circle to - qty + pill', (tester) async {
     final db = AppDatabase(NativeDatabase.memory());
     await db.upsertLocalProduct(
       id: 'prod-1',
@@ -62,7 +62,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byIcon(Icons.remove), findsOneWidget);
-    expect(find.byIcon(Icons.add), findsNothing);
+    expect(find.byIcon(Icons.add), findsOneWidget);
+    expect(find.text('1'), findsOneWidget);
 
     await tester.tap(find.byIcon(Icons.remove));
     await tester.pumpAndSettle();
