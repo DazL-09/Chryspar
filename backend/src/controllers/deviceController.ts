@@ -469,6 +469,23 @@ export async function pairReviewerDevice(req: Request, res: Response): Promise<v
       );
     }
 
+    if (enrolledUser && !enrolledUser.pin_hash) {
+      const existingCode = await pool.query(
+        `SELECT id FROM device_pairing_codes
+         WHERE used_by_device_id = $1 AND target_user_id = $2 AND pin_setup_at IS NULL AND expires_at > NOW()
+         LIMIT 1`,
+        [bound.device.id, enrolledUser.id]
+      );
+      if (existingCode.rows.length === 0) {
+        const activationRaw = crypto.randomBytes(24).toString('base64url');
+        await pool.query(
+          `INSERT INTO device_pairing_codes (company_id, store_id, code, created_by, target_user_id, used_by_device_id, used_at, expires_at)
+           VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW() + INTERVAL '30 minutes')`,
+          [bound.info.company_id, bound.info.id, hashDeviceToken(activationRaw), enrolledUser.id, enrolledUser.id, bound.device.id]
+        );
+      }
+    }
+
     const responseData = buildPairResponseData(bound.deviceToken, bound.device, bound.info, enrolledUser);
     res.status(200).json({
       success: true,
