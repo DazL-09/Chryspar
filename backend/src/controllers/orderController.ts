@@ -116,6 +116,26 @@ export async function getOrders(req: Request, res: Response): Promise<void> {
       pool.query(queryText, queryParams),
       pool.query(summaryQuery, params),
     ]);
+    const includeItems = req.query.include_items === 'true';
+    const itemsByOrderId = new Map<string, any[]>();
+    if (includeItems && result.rows.length > 0) {
+      const orderIds = result.rows.map((r) => r.id);
+      const itemsRes = await pool.query(
+        `SELECT id, order_id, product_id, product_name, quantity, unit_price::text AS unit_price, subtotal::text AS subtotal
+         FROM order_items
+         WHERE order_id = ANY($1::uuid[])`,
+        [orderIds]
+      );
+      for (const item of itemsRes.rows) {
+        const list = itemsByOrderId.get(item.order_id) ?? [];
+        list.push({
+          ...item,
+          unit_price: parseInt(item.unit_price, 10),
+          subtotal: parseInt(item.subtotal, 10),
+        });
+        itemsByOrderId.set(item.order_id, list);
+      }
+    }
     const sRow = summaryRes.rows[0] || {};
     const total = Number(sRow.total_count || 0);
 
@@ -128,6 +148,7 @@ export async function getOrders(req: Request, res: Response): Promise<void> {
         payment_amount: parseInt(r.payment_amount, 10),
         change_amount: parseInt(r.change_amount, 10),
         item_count: parseInt(r.item_count, 10),
+        ...(includeItems ? { items: itemsByOrderId.get(r.id) ?? [] } : {}),
       })),
       summary: {
         completed_revenue: parseInt(sRow.completed_revenue || '0', 10),

@@ -34,7 +34,7 @@ export async function getUsers(req: Request, res: Response): Promise<void> {
 
 export async function createUser(req: Request, res: Response): Promise<void> {
   const companyId = req.user!.companyId;
-  const { name, role = 'CASHIER', pin, store_id, email, password } = req.body;
+  const { name, role = 'CASHIER', pin, store_id, email, password, avatar_url } = req.body;
 
   if (!name || name.trim() === '') {
     res.status(400).json({ success: false, message: 'Nama staf wajib diisi' });
@@ -87,11 +87,14 @@ export async function createUser(req: Request, res: Response): Promise<void> {
         ? `${role === 'CASHIER' ? 'pending' : 'legacy'}-${crypto.randomUUID()}`
         : null;
 
+    const normalizedAvatarUrl =
+      typeof avatar_url === 'string' && avatar_url.trim() !== '' ? avatar_url.trim() : null;
+
     const result = await pool.query(
-      `INSERT INTO users (company_id, store_id, firebase_uid, name, email, password_hash, pin_hash, pin_updated_at, auth_provider, role, is_active)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, true)
-       RETURNING id, name, email, role, store_id, pin_updated_at, failed_attempts, locked_until, is_active, created_at`,
-      [companyId, targetStoreId, firebaseUid, name.trim(), normalizedEmail, passwordHash, pinHash, pinUpdatedAt, authProvider, role]
+      `INSERT INTO users (company_id, store_id, firebase_uid, name, email, password_hash, pin_hash, pin_updated_at, auth_provider, role, avatar_url, is_active)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, true)
+       RETURNING id, name, email, role, store_id, avatar_url, pin_updated_at, failed_attempts, locked_until, is_active, created_at`,
+      [companyId, targetStoreId, firebaseUid, name.trim(), normalizedEmail, passwordHash, pinHash, pinUpdatedAt, authProvider, role, normalizedAvatarUrl]
     );
 
     await recordAuditLog({
@@ -125,7 +128,7 @@ export async function createUser(req: Request, res: Response): Promise<void> {
 export async function updateUser(req: Request, res: Response): Promise<void> {
   const companyId = req.user!.companyId;
   const { id } = req.params;
-  const { name, store_id, pin, is_active, unlock } = req.body;
+  const { name, store_id, pin, is_active, unlock, avatar_url } = req.body;
 
   try {
     const existingUser = await pool.query('SELECT id, role FROM users WHERE id = $1 AND company_id = $2', [id, companyId]);
@@ -134,8 +137,23 @@ export async function updateUser(req: Request, res: Response): Promise<void> {
       return;
     }
 
+    const hasAvatar = avatar_url !== undefined;
+    const normalizedAvatar = hasAvatar
+      ? typeof avatar_url === 'string' && avatar_url.trim() !== ''
+        ? avatar_url.trim()
+        : null
+      : null;
+
     let pinUpdateClause = '';
-    const params: any[] = [name ? name.trim() : undefined, store_id, is_active ?? true, id, companyId];
+    const params: any[] = [
+      name ? name.trim() : undefined,
+      store_id,
+      is_active ?? true,
+      hasAvatar,
+      normalizedAvatar,
+      id,
+      companyId,
+    ];
 
     if (pin !== undefined && pin !== '') {
       if (!/^\d{6}$/.test(pin.toString().trim())) {
@@ -154,10 +172,11 @@ export async function updateUser(req: Request, res: Response): Promise<void> {
       SET name = COALESCE($1, name),
           store_id = COALESCE($2, store_id),
           is_active = COALESCE($3, is_active),
+          avatar_url = CASE WHEN $4::boolean THEN $5 ELSE avatar_url END,
           updated_at = NOW()
           ${pinUpdateClause}
-      WHERE id = $4 AND company_id = $5
-      RETURNING id, name, email, role, store_id, pin_updated_at, failed_attempts, cooldown_count, locked_until, is_banned, is_active, updated_at
+      WHERE id = $6 AND company_id = $7
+      RETURNING id, name, email, role, store_id, avatar_url, pin_updated_at, failed_attempts, cooldown_count, locked_until, is_banned, is_active, updated_at
     `;
 
     const result = await pool.query(queryText, params);
@@ -327,7 +346,18 @@ export async function updateMyProfile(req: Request, res: Response): Promise<void
     return;
   }
 
-  const { userId, companyId } = req.user;
+  const { companyId } = req.user;
+  const userId = req.device
+    ? typeof req.body?.user_id === 'string'
+      ? req.body.user_id.trim()
+      : ''
+    : req.user.userId;
+
+  if (!userId) {
+    res.status(400).json({ success: false, message: 'user_id wajib disertakan' });
+    return;
+  }
+
   const { name, avatar_url } = req.body ?? {};
 
   const setClauses: string[] = [];

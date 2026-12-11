@@ -5,6 +5,7 @@ import {
   getDevices,
   pairDemoDevice,
   pairDevice,
+  pairReviewerDevice,
   setupStaffPin,
   updateDevice,
 } from '../controllers/deviceController';
@@ -21,6 +22,7 @@ const pairDeviceLimiter = createRateLimiter({
 });
 
 router.post('/pair', pairDeviceLimiter, pairDevice);
+router.post('/pair-reviewer', pairDeviceLimiter, pairReviewerDevice);
 router.post('/pairing-codes', authenticateToken, requireRole(['OWNER', 'MANAGER']), createPairingCode);
 router.post('/pair-demo', pairDeviceLimiter, authenticateToken, pairDemoDevice);
 router.post('/setup-staff-pin', pairDeviceLimiter, authenticateToken, setupStaffPin);

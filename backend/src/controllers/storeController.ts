@@ -107,7 +107,7 @@ export async function getStoreStaff(req: Request, res: Response): Promise<void> 
     }
 
     const staffRes = await pool.query(
-      `SELECT id, name, role, store_id, pin_hash, pin_updated_at, failed_attempts, cooldown_count, locked_until, is_banned
+      `SELECT id, name, role, store_id, avatar_url, pin_hash, pin_updated_at, failed_attempts, cooldown_count, locked_until, is_banned
        FROM users
        WHERE company_id = $2
          AND (store_id = $1 OR (role = 'OWNER' AND store_id IS NULL))

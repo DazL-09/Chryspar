@@ -497,7 +497,7 @@ export async function getStoreSyncProfile(req: Request, res: Response): Promise<
     const store = storeRes.rows[0];
 
     const cashiersRes = await pool.query(
-      `SELECT id, name, pin_hash, role
+      `SELECT id, name, pin_hash, role, avatar_url
        FROM users
        WHERE store_id = $1 AND company_id = $2 AND is_active = true AND pin_hash IS NOT NULL`,
       [storeId, companyId]
@@ -520,6 +520,7 @@ export async function getStoreSyncProfile(req: Request, res: Response): Promise<
           id: c.id,
           name: c.name,
           role: c.role,
+          avatar_url: c.avatar_url || null,
           pin_hash: c.pin_hash,
         })),
       },
