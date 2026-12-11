@@ -6,7 +6,7 @@ const router = Router();
 
 router.use(authenticateToken);
 
-router.get('/', getStores);
+router.get('/', requireRole(['OWNER', 'MANAGER']), getStores);
 router.post('/', requireRole(['OWNER']), createStore);
 router.patch('/:storeId', requireRole(['OWNER']), updateStore);
 router.get('/:storeId/staff', requireBoundDevice, getStoreStaff);

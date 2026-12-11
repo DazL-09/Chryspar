@@ -142,10 +142,12 @@ export async function authenticateToken(req: Request, res: Response, next: NextF
 
     let userId = decoded.userId || '';
     let userName = decoded.name || 'User';
+    let dbRole: string | undefined;
+    let dbStoreId: string | null | undefined;
 
     if (decoded.uid) {
       const userRes = await pool.query(
-        'SELECT id, name, is_active FROM users WHERE firebase_uid = $1 AND company_id = $2 LIMIT 1',
+        'SELECT id, name, role, store_id, is_active FROM users WHERE firebase_uid = $1 AND company_id = $2 LIMIT 1',
         [decoded.uid, decoded.companyId]
       );
       if (userRes.rows.length === 0) {
@@ -160,14 +162,16 @@ export async function authenticateToken(req: Request, res: Response, next: NextF
         userId = userRes.rows[0].id;
       }
       userName = userRes.rows[0].name || userName;
+      dbRole = userRes.rows[0].role;
+      dbStoreId = userRes.rows[0].store_id;
     }
 
     req.user = {
       userId: userId || decoded.uid,
       firebaseUid: decoded.uid,
       companyId: decoded.companyId,
-      storeId: decoded.storeId || null,
-      role: decoded.role,
+      storeId: dbStoreId !== undefined ? dbStoreId : decoded.storeId || null,
+      role: (dbRole || decoded.role) as AuthPayload['role'],
       email: decoded.email,
       name: userName,
     };
@@ -200,64 +204,29 @@ export async function requireBoundDevice(req: Request, res: Response, next: Next
     return;
   }
 
-  const rawFp = req.headers['x-device-fingerprint'];
-  const deviceFingerprint = typeof rawFp === 'string' ? rawFp.trim() : '';
-
-  if (!deviceFingerprint) {
+  if (!req.device) {
     res.status(403).json({
       success: false,
-      code: 'DEVICE_NOT_BOUND',
-      message: 'Header X-Device-Fingerprint wajib disertakan untuk Device POS.',
+      code: 'DEVICE_TOKEN_REQUIRED',
+      message: 'Perangkat POS harus terautentikasi dengan token perangkat yang valid.',
     });
     return;
   }
 
-  try {
-    const devRes = await pool.query(
-      `SELECT id, company_id, store_id, device_fingerprint, device_name, is_active
-       FROM devices
-       WHERE company_id = $1 AND device_fingerprint = $2
-       LIMIT 1`,
-      [req.user.companyId, deviceFingerprint]
-    );
+  const requestedStoreId =
+    (typeof req.params?.storeId === 'string' ? req.params.storeId : undefined) ||
+    (typeof req.query?.store_id === 'string' ? req.query.store_id : undefined) ||
+    (typeof req.body?.store_id === 'string' ? req.body.store_id : undefined);
 
-    const device = devRes.rows[0];
-
-    if (!device || !device.is_active) {
-      res.status(403).json({
-        success: false,
-        code: 'DEVICE_NOT_BOUND',
-        message: 'Perangkat POS belum terdaftar atau tidak aktif.',
-      });
-      return;
-    }
-
-    const requestedStoreId =
-      (typeof req.params?.storeId === 'string' ? req.params.storeId : undefined) ||
-      (typeof req.query?.store_id === 'string' ? req.query.store_id : undefined) ||
-      (typeof req.body?.store_id === 'string' ? req.body.store_id : undefined);
-
-    if (requestedStoreId && device.store_id !== requestedStoreId) {
-      res.status(403).json({
-        success: false,
-        code: 'DEVICE_STORE_MISMATCH',
-        message: 'Perangkat POS tidak terikat pada store yang diminta.',
-      });
-      return;
-    }
-
-    req.device = {
-      id: device.id,
-      companyId: device.company_id,
-      storeId: device.store_id,
-      deviceFingerprint: device.device_fingerprint,
-      deviceName: device.device_name,
-    };
-
-    pool.query('UPDATE devices SET last_sync_at = NOW() WHERE id = $1', [device.id]).catch(() => {});
-    next();
-  } catch (error) {
-    console.error('[AuthMiddleware.requireBoundDevice] Error:', error);
-    res.status(500).json({ success: false, message: 'Gagal memverifikasi perangkat POS' });
+  if (requestedStoreId && req.device.storeId !== requestedStoreId) {
+    res.status(403).json({
+      success: false,
+      code: 'DEVICE_STORE_MISMATCH',
+      message: 'Perangkat POS tidak terikat pada store yang diminta.',
+    });
+    return;
   }
+
+  pool.query('UPDATE devices SET last_sync_at = NOW() WHERE id = $1', [req.device.id]).catch(() => {});
+  next();
 }

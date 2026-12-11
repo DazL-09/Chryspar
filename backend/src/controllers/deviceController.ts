@@ -598,9 +598,15 @@ export async function bindDevice(req: Request, res: Response): Promise<void> {
 
 export async function getDevices(req: Request, res: Response): Promise<void> {
   const companyId = req.user!.companyId;
-  const storeId = typeof req.query.store_id === 'string' ? req.query.store_id.trim() : null;
+  const requestedStoreId = typeof req.query.store_id === 'string' ? req.query.store_id.trim() : null;
+  const storeId = req.user!.role === 'MANAGER' ? req.user!.storeId || null : requestedStoreId;
 
   try {
+    if (req.user!.role === 'MANAGER' && !storeId) {
+      res.json({ success: true, data: [] });
+      return;
+    }
+
     const params: any[] = [companyId];
     let storeFilter = '';
     if (storeId) {
@@ -609,7 +615,7 @@ export async function getDevices(req: Request, res: Response): Promise<void> {
     }
 
     const result = await pool.query(
-      `SELECT d.id, d.company_id, d.store_id, s.name AS store_name, d.device_fingerprint, d.device_name,
+      `SELECT d.id, d.company_id, d.store_id, s.name AS store_name, d.device_name,
               d.registered_by, d.is_active, d.last_sync_at, d.created_at, d.updated_at
        FROM devices d
        JOIN stores s ON s.id = d.store_id

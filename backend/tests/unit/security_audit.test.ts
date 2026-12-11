@@ -1496,11 +1496,179 @@ test('Audit: requireBoundDevice rejects unbound device even for OWNER without au
     );
     assert.equal(nextCalled, false);
     assert.equal(res.statusCode, 403);
-    assert.equal(res.body?.code, 'DEVICE_NOT_BOUND');
+    assert.equal(res.body?.code, 'DEVICE_TOKEN_REQUIRED');
     assert.equal(queries.some((q) => q.includes('INSERT INTO devices')), false);
   } finally {
     (pool as any).query = origQuery;
   }
+});
+
+test('Issue #103: requireBoundDevice passes only with a device token scoped to the requested store', async () => {
+  const { requireBoundDevice } = await import('../../src/middleware/auth.ts');
+  const { pool } = await import('../../src/config/db.ts');
+  const origQuery = pool.query.bind(pool);
+  (pool as any).query = async () => ({ rows: [] });
+  const device = {
+    id: 'dev-1',
+    companyId: 'comp-1',
+    storeId: 'store-1',
+    deviceFingerprint: 'fp-1',
+    deviceName: 'POS',
+  };
+  const baseUser = {
+    companyId: 'comp-1',
+    userId: 'dev-1',
+    firebaseUid: 'device:dev-1',
+    role: 'CASHIER',
+    storeId: 'store-1',
+  };
+
+  try {
+    let nextOk = false;
+    await requireBoundDevice(
+      { user: baseUser, device, params: { storeId: 'store-1' }, headers: {} } as any,
+      mockRes(),
+      () => {
+        nextOk = true;
+      }
+    );
+    assert.equal(nextOk, true);
+
+    let nextMismatch = false;
+    const res = mockRes();
+    await requireBoundDevice(
+      { user: baseUser, device, params: { storeId: 'store-2' }, headers: {} } as any,
+      res,
+      () => {
+        nextMismatch = true;
+      }
+    );
+    assert.equal(nextMismatch, false);
+    assert.equal(res.statusCode, 403);
+    assert.equal(res.body?.code, 'DEVICE_STORE_MISMATCH');
+  } finally {
+    (pool as any).query = origQuery;
+  }
+});
+
+test('Issue #103: authenticateToken loads role and store from the database, not token claims', async () => {
+  const { authenticateToken } = await import('../../src/middleware/auth.ts');
+  const { getFirebaseAuthService } = await import('../../src/services/firebaseAuthService.ts');
+  const { pool } = await import('../../src/config/db.ts');
+
+  const origQuery = pool.query.bind(pool);
+  const firebaseAuth = getFirebaseAuthService();
+  const origVerify = firebaseAuth.verifyIdToken.bind(firebaseAuth);
+  (firebaseAuth as any).verifyIdToken = async () => ({
+    uid: 'fb-1',
+    companyId: 'comp-1',
+    role: 'OWNER',
+    storeId: 'claim-store',
+    email: 'user@chryspar.test',
+    name: 'Claim Name',
+    userId: '',
+  });
+  (pool as any).query = async () => ({
+    rows: [{ id: 'user-1', name: 'DB Name', role: 'CASHIER', store_id: 'db-store', is_active: true }],
+  });
+
+  try {
+    const req: any = { headers: { authorization: 'Bearer fake-firebase-jwt' } };
+    let nextCalled = false;
+    await authenticateToken(req, mockRes(), () => {
+      nextCalled = true;
+    });
+    assert.equal(nextCalled, true);
+    assert.equal(req.user.role, 'CASHIER');
+    assert.equal(req.user.storeId, 'db-store');
+    assert.equal(req.user.userId, 'user-1');
+  } finally {
+    (pool as any).query = origQuery;
+    (firebaseAuth as any).verifyIdToken = origVerify;
+  }
+});
+
+test('Issue #103: getDevices hides fingerprints and scopes MANAGER; getStoreStaff pin_hash only for devices; getUsers scopes MANAGER', async () => {
+  const { getDevices } = await import('../../src/controllers/deviceController.ts');
+  const { getStoreStaff } = await import('../../src/controllers/storeController.ts');
+  const { getUsers } = await import('../../src/controllers/userController.ts');
+  const { pool } = await import('../../src/config/db.ts');
+
+  const queries: Array<{ sql: string; params: any[] }> = [];
+  const origQuery = pool.query.bind(pool);
+  (pool as any).query = async (sql: string, params: any[] = []) => {
+    queries.push({ sql, params });
+    if (sql.includes('FROM stores')) {
+      return { rows: [{ id: 'store-1', name: 'Store' }] };
+    }
+    return { rows: [] };
+  };
+
+  try {
+    await getDevices(
+      {
+        user: { companyId: 'comp-1', userId: 'mgr-1', role: 'MANAGER', storeId: 'store-1' },
+        query: { store_id: 'store-2' },
+      } as any,
+      mockRes()
+    );
+    const devicesQuery = queries[queries.length - 1];
+    assert.ok(!devicesQuery.sql.includes('device_fingerprint'));
+    assert.deepEqual(devicesQuery.params, ['comp-1', 'store-1']);
+
+    queries.length = 0;
+    await getStoreStaff(
+      {
+        user: { companyId: 'comp-1', userId: 'dev-1', role: 'CASHIER', storeId: 'store-1' },
+        params: { storeId: 'store-1' },
+      } as any,
+      mockRes()
+    );
+    const staffNoDeviceSql = queries.map((q) => q.sql).join('\n');
+    assert.ok(!staffNoDeviceSql.includes('pin_hash'));
+
+    queries.length = 0;
+    await getStoreStaff(
+      {
+        user: { companyId: 'comp-1', userId: 'dev-1', role: 'CASHIER', storeId: 'store-1' },
+        device: { id: 'dev-1', companyId: 'comp-1', storeId: 'store-1', deviceFingerprint: 'fp-1', deviceName: 'POS' },
+        params: { storeId: 'store-1' },
+      } as any,
+      mockRes()
+    );
+    const staffDeviceSql = queries.map((q) => q.sql).join('\n');
+    assert.ok(staffDeviceSql.includes('pin_hash,'));
+
+    queries.length = 0;
+    await getUsers(
+      { user: { companyId: 'comp-1', userId: 'mgr-1', role: 'MANAGER', storeId: 'store-1' } } as any,
+      mockRes()
+    );
+    const usersQuery = queries[queries.length - 1];
+    assert.deepEqual(usersQuery.params, ['comp-1', 'store-1']);
+  } finally {
+    (pool as any).query = origQuery;
+  }
+});
+
+test('Issue #103: authRoutes POST /login-cashier requires authenticateToken and requireBoundDevice', async () => {
+  const authRoutesModule = await import('../../src/routes/authRoutes.ts');
+  const router = authRoutesModule.default as any;
+  const layer = router.stack.find((l: any) => l.route?.path === '/login-cashier' && l.route?.methods?.post);
+  assert.ok(layer, 'POST /login-cashier route must exist on authRoutes');
+  const handlerNames = layer.route.stack.map((s: any) => s.handle?.name);
+  assert.ok(
+    handlerNames.includes('authenticateToken'),
+    `Expected authenticateToken on POST /login-cashier, got ${handlerNames.join(', ')}`
+  );
+  assert.ok(
+    handlerNames.includes('requireBoundDevice'),
+    `Expected requireBoundDevice on POST /login-cashier, got ${handlerNames.join(', ')}`
+  );
+  assert.ok(
+    handlerNames.includes('loginCashier'),
+    `Expected loginCashier on POST /login-cashier, got ${handlerNames.join(', ')}`
+  );
 });
 
 test('Audit: authenticateToken rejects Firebase user missing from users table', async () => {

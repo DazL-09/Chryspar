@@ -9,17 +9,23 @@ import { resolveStoreForCompany } from '../services/storeService';
 
 export async function getUsers(req: Request, res: Response): Promise<void> {
   const companyId = req.user!.companyId;
+  const managerStoreId = req.user!.role === 'MANAGER' ? req.user!.storeId || null : null;
 
   try {
+    if (req.user!.role === 'MANAGER' && !managerStoreId) {
+      res.json({ success: true, data: [] });
+      return;
+    }
+
     const result = await pool.query(
       `SELECT u.id, u.name, u.email, u.role, u.avatar_url, u.is_active, u.created_at,
               u.store_id, s.name AS store_name,
               u.pin_updated_at, u.failed_attempts, u.cooldown_count, u.locked_until, u.is_banned
        FROM users u
        LEFT JOIN stores s ON s.id = u.store_id
-       WHERE u.company_id = $1
+       WHERE u.company_id = $1 AND ($2::uuid IS NULL OR u.store_id = $2)
        ORDER BY (CASE WHEN u.role = 'OWNER' THEN 1 WHEN u.role = 'MANAGER' THEN 2 ELSE 3 END), u.name ASC`,
-      [companyId]
+      [companyId, managerStoreId]
     );
 
     res.json({

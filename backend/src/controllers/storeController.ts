@@ -3,17 +3,23 @@ import { pool } from '../config/db';
 
 export async function getStores(req: Request, res: Response): Promise<void> {
   const companyId = req.user!.companyId;
+  const managerStoreId = req.user!.role === 'MANAGER' ? req.user!.storeId || null : null;
 
   try {
+    if (req.user!.role === 'MANAGER' && !managerStoreId) {
+      res.json({ success: true, data: [] });
+      return;
+    }
+
     const result = await pool.query(
       `SELECT s.id, s.name, s.address, s.phone, s.is_default, s.created_at,
               COUNT(u.id) AS staff_count
        FROM stores s
        LEFT JOIN users u ON u.store_id = s.id AND u.is_active = true
-       WHERE s.company_id = $1
+       WHERE s.company_id = $1 AND ($2::uuid IS NULL OR s.id = $2)
        GROUP BY s.id
        ORDER BY s.is_default DESC, s.name ASC`,
-      [companyId]
+      [companyId, managerStoreId]
     );
 
     res.json({
@@ -107,7 +113,7 @@ export async function getStoreStaff(req: Request, res: Response): Promise<void> 
     }
 
     const staffRes = await pool.query(
-      `SELECT id, name, role, store_id, avatar_url, pin_hash, pin_updated_at, failed_attempts, cooldown_count, locked_until, is_banned
+      `SELECT id, name, role, store_id, avatar_url, ${req.device ? 'pin_hash, ' : ''}pin_updated_at, failed_attempts, cooldown_count, locked_until, is_banned
        FROM users
        WHERE company_id = $2
          AND (store_id = $1 OR (role = 'OWNER' AND store_id IS NULL))

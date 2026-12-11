@@ -7,7 +7,13 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 export async function getDashboardSummary(req: Request, res: Response): Promise<void> {
   const companyId = req.user!.companyId;
-  const storeId = ((req.query.store_id as string) || '').trim() || null;
+  const isManager = req.user!.role === 'MANAGER';
+  const storeId = isManager ? req.user!.storeId || null : ((req.query.store_id as string) || '').trim() || null;
+
+  if (isManager && !storeId) {
+    res.status(403).json({ success: false, message: 'Manager tidak memiliki store assignment' });
+    return;
+  }
 
   if (storeId && !UUID_RE.test(storeId)) {
     res.status(400).json({ success: false, message: 'Parameter store_id tidak valid' });
@@ -30,14 +36,14 @@ export async function getDashboardSummary(req: Request, res: Response): Promise<
     const totalProducts = parseInt(prodCountRes.rows[0].count, 10);
 
     const staffCountRes = await pool.query(
-      "SELECT COUNT(id) AS count FROM users WHERE company_id = $1 AND is_active = true AND role IN ('CASHIER', 'MANAGER')",
-      [companyId]
+      "SELECT COUNT(id) AS count FROM users WHERE company_id = $1 AND is_active = true AND role IN ('CASHIER', 'MANAGER') AND ($2::uuid IS NULL OR store_id = $2)",
+      [companyId, storeId]
     );
     const totalStaff = parseInt(staffCountRes.rows[0].count, 10);
 
     const storeCountRes = await pool.query(
-      'SELECT COUNT(id) AS count FROM stores WHERE company_id = $1',
-      [companyId]
+      'SELECT COUNT(id) AS count FROM stores WHERE company_id = $1 AND ($2::uuid IS NULL OR id = $2)',
+      [companyId, storeId]
     );
     const totalStores = parseInt(storeCountRes.rows[0].count, 10);
 

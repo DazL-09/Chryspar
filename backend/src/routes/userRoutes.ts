@@ -6,7 +6,7 @@ const router = Router();
 
 router.use(authenticateToken);
 
-router.get('/', getUsers);
+router.get('/', requireRole(['OWNER', 'MANAGER']), getUsers);
 router.post('/me/pin', setMyPin);
 router.patch('/me', updateMyProfile);
 router.post('/', requireRole(['OWNER', 'MANAGER']), createUser);
