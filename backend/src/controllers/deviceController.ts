@@ -263,7 +263,7 @@ export async function pairDevice(req: Request, res: Response): Promise<void> {
     );
 
     const storeRes = await client.query(
-      `SELECT s.id, s.name, s.address, s.phone, s.tax_rate_bps, s.tax_mode, s.currency_code, c.id AS company_id, c.name AS company_name
+      `SELECT s.id, s.name, s.address, s.phone, s.tax_rate_bps, s.tax_mode, s.currency_code, c.id AS company_id, c.name AS company_name, c.logo_url AS company_logo_url
        FROM stores s
        JOIN companies c ON c.id = s.company_id
        WHERE s.id = $1 AND s.company_id = $2`,
@@ -318,6 +318,7 @@ function buildPairResponseData(
     tax_rate_bps?: number;
     tax_mode?: string;
     currency_code?: string | null;
+    company_logo_url?: string | null;
     company_id: string;
     company_name: string;
   },
@@ -329,6 +330,7 @@ function buildPairResponseData(
     company: {
       id: info.company_id,
       name: info.company_name,
+      logo_url: info.company_logo_url && info.company_logo_url.trim() ? info.company_logo_url.trim() : null,
     },
     store: {
       id: info.id,
@@ -361,7 +363,7 @@ async function bindReviewerStoreDevice(
   registeredBy: string | null
 ) {
   const storeRes = await pool.query(
-    `SELECT s.id, s.name, s.address, s.phone, s.tax_rate_bps, s.tax_mode, s.currency_code, c.id AS company_id, c.name AS company_name
+    `SELECT s.id, s.name, s.address, s.phone, s.tax_rate_bps, s.tax_mode, s.currency_code, c.id AS company_id, c.name AS company_name, c.logo_url AS company_logo_url
      FROM stores s
      JOIN companies c ON c.id = s.company_id
      WHERE s.id = $1`,

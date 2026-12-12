@@ -3,9 +3,9 @@ import fs from 'fs';
 import path from 'path';
 import { config } from '../config/env';
 
-export type MediaFolder = 'avatars' | 'products' | 'qris-proofs';
+export type MediaFolder = 'avatars' | 'products' | 'qris-proofs' | 'companies';
 
-const VALID_FOLDERS = new Set<MediaFolder>(['avatars', 'products', 'qris-proofs']);
+const VALID_FOLDERS = new Set<MediaFolder>(['avatars', 'products', 'qris-proofs', 'companies']);
 
 const ALLOWED_IMAGE_TYPES: Record<string, string> = {
   'image/png': '.png',
@@ -117,7 +117,7 @@ export async function uploadMedia(input: UploadMediaInput): Promise<UploadMediaR
   const { companyId, folder, fileName, contentType, dataBase64 } = input;
 
   if (!VALID_FOLDERS.has(folder as MediaFolder)) {
-    throw new MediaValidationError("Folder media tidak valid. Gunakan 'avatars', 'products', atau 'qris-proofs'");
+    throw new MediaValidationError("Folder media tidak valid. Gunakan 'avatars', 'products', 'qris-proofs', atau 'companies'");
   }
   const validFolder = folder as MediaFolder;
 
@@ -137,7 +137,7 @@ export async function uploadMedia(input: UploadMediaInput): Promise<UploadMediaR
     throw new MediaValidationError('Ukuran gambar harus antara 1 byte dan 5 MB');
   }
 
-  const defaultBase = validFolder === 'avatars' ? 'avatar' : validFolder === 'qris-proofs' ? 'qris-proof' : 'product';
+  const defaultBase = validFolder === 'avatars' ? 'avatar' : validFolder === 'qris-proofs' ? 'qris-proof' : validFolder === 'companies' ? 'logo' : 'product';
   const safeBase = (fileName || defaultBase).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40) || defaultBase;
   const objectName = `${safeBase}-${crypto.randomUUID().slice(0, 8)}${ext}`;
   const bucket = resolveBucket(validFolder);

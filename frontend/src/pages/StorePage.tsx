@@ -63,7 +63,6 @@ export const StorePage: React.FC = () => {
     taxMode: 'EXCLUSIVE' as 'EXCLUSIVE' | 'INCLUSIVE',
     currencyCode: DEFAULT_CURRENCY_CODE,
   });
-  const [confirmCurrencyOpen, setConfirmCurrencyOpen] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const storesQuery = useQuery({
@@ -98,7 +97,9 @@ export const StorePage: React.FC = () => {
       if (isOwner) {
         body.tax_rate_bps = payload.tax_rate_bps;
         body.tax_mode = payload.tax_mode;
-        body.currency_code = payload.currency_code;
+        if (!payload.id) {
+          body.currency_code = payload.currency_code;
+        }
       }
       if (payload.id) {
         const res = await api.patch(`/stores/${payload.id}`, body);
@@ -174,10 +175,6 @@ export const StorePage: React.FC = () => {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.name.trim() || saving) return;
-    if (editingStore && form.currencyCode !== (editingStore.currency_code || DEFAULT_CURRENCY_CODE)) {
-      setConfirmCurrencyOpen(true);
-      return;
-    }
     doSubmit();
   };
 
@@ -399,7 +396,7 @@ export const StorePage: React.FC = () => {
                 </div>
               </div>
             )}
-            {isOwner && (
+            {isOwner && !editingStore && (
               <div className="pt-1">
                 <label className="block text-xs font-semibold uppercase text-[#18181B]">Mata Uang</label>
                 <Select
@@ -418,7 +415,18 @@ export const StorePage: React.FC = () => {
                   </SelectContent>
                 </Select>
                 <p className="mt-1 text-[11px] text-[#71717A]">
-                  Harga &amp; nominal tersimpan tidak dikonversi saat mata uang diganti.
+                  Mata uang dikunci untuk cabang ini dan tidak bisa diganti setelah disimpan.
+                </p>
+              </div>
+            )}
+            {isOwner && editingStore && (
+              <div className="pt-1">
+                <label className="block text-xs font-semibold uppercase text-[#18181B]">Mata Uang</label>
+                <div className="mt-1 px-3 py-2 text-sm text-[#3F3F46] border border-[#E5E7EB] rounded-xl bg-[#F9FAFB] tabular-nums">
+                  {form.currencyCode}
+                </div>
+                <p className="mt-1 text-[11px] text-[#71717A]">
+                  Dikunci saat cabang dibuat dan tidak bisa diganti.
                 </p>
               </div>
             )}
@@ -438,33 +446,6 @@ export const StorePage: React.FC = () => {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={confirmCurrencyOpen} onOpenChange={setConfirmCurrencyOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Ganti Mata Uang Toko?</DialogTitle>
-          </DialogHeader>
-          <p className="text-sm text-[#3F3F46]">
-            Harga dan nominal yang sudah tersimpan tidak dikonversi — hanya tampilannya yang berubah mengikuti mata uang baru.
-            Tinjau ulang harga setelah mengganti.
-          </p>
-          <DialogFooter className="pt-2">
-            <Button type="button" variant="outline" onClick={() => setConfirmCurrencyOpen(false)} disabled={saving}>
-              Batal
-            </Button>
-            <LoadingButton
-              type="button"
-              loading={saving}
-              className="bg-[#18181B] hover:bg-[#27272A] text-white font-semibold"
-              onClick={() => {
-                setConfirmCurrencyOpen(false);
-                doSubmit();
-              }}
-            >
-              Ganti Mata Uang
-            </LoadingButton>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 };

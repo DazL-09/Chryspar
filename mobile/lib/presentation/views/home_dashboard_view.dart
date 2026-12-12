@@ -286,11 +286,25 @@ class HomeDashboardView extends ConsumerWidget {
                       shape: BoxShape.circle,
                       color: AppTheme.inkBorder,
                     ),
-                    child: const Icon(
-                      Icons.store_outlined,
-                      size: 26,
-                      color: Colors.white,
-                    ),
+                    child: (identity.companyLogoUrl?.trim().isNotEmpty ?? false)
+                        ? ClipOval(
+                            child: Image.network(
+                              identity.companyLogoUrl!,
+                              width: 52,
+                              height: 52,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) => const Icon(
+                                Icons.store_outlined,
+                                size: 26,
+                                color: Colors.white,
+                              ),
+                            ),
+                          )
+                        : const Icon(
+                            Icons.store_outlined,
+                            size: 26,
+                            color: Colors.white,
+                          ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(

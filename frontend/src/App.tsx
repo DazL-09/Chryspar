@@ -22,6 +22,7 @@ const ReportsPage = React.lazy(() => import('./pages/ReportsPage').then((m) => (
 const AuditLogsPage = React.lazy(() => import('./pages/AuditLogsPage').then((m) => ({ default: m.AuditLogsPage })));
 const AccountSettingsPage = React.lazy(() => import('./pages/AccountSettingsPage').then((m) => ({ default: m.AccountSettingsPage })));
 const TaxesPage = React.lazy(() => import('./pages/TaxesPage').then((m) => ({ default: m.TaxesPage })));
+const SetupWizardPage = React.lazy(() => import('./pages/SetupWizardPage').then((m) => ({ default: m.SetupWizardPage })));
 
 const RequireAdmin: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user } = useAuth();
@@ -43,6 +44,7 @@ export const App: React.FC = () => {
               <Route path="/privacy" element={<PrivacyPolicyPage />} />
               <Route path="/terms" element={<TermsPage />} />
               <Route path="/pair" element={<PairRedirectPage />} />
+              <Route path="/setup" element={<SetupWizardPage />} />
               <Route path="/p/:token" element={<PairRedirectPage />} />
 
               <Route element={<Layout />}>

@@ -37,15 +37,12 @@ function getAuthErrorMessage(err: any, fallback: string): string {
 export const LoginPage: React.FC = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [companyName, setCompanyName] = useState('');
-  const [storeName, setStoreName] = useState('');
-  const [onboardingPassword, setOnboardingPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [resetSuccess, setResetSuccess] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [resetLoading, setResetLoading] = useState(false);
 
-  const { needsOnboarding, loginWithEmail, loginWithGoogle, completeOnboarding } = useAuth();
+  const { loginWithEmail, loginWithGoogle } = useAuth();
   const navigate = useNavigate();
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -56,9 +53,7 @@ export const LoginPage: React.FC = () => {
 
     try {
       const result = await loginWithEmail(email, password);
-      if (!result.needsOnboarding) {
-        navigate('/');
-      }
+      navigate(result.needsOnboarding ? '/setup' : '/');
     } catch (err: any) {
       console.error('Login error:', err);
       setError(getAuthErrorMessage(err, 'Kredensial tidak valid'));
@@ -73,9 +68,7 @@ export const LoginPage: React.FC = () => {
     setLoading(true);
     try {
       const result = await loginWithGoogle();
-      if (!result.needsOnboarding) {
-        navigate('/');
-      }
+      navigate(result.needsOnboarding ? '/setup' : '/');
     } catch (err: any) {
       console.error('Google Sign-In error:', err);
       setError(getAuthErrorMessage(err, err?.message || 'Gagal masuk dengan Google.'));
@@ -109,27 +102,6 @@ export const LoginPage: React.FC = () => {
     }
   };
 
-  const handleCompleteOnboarding = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    if (onboardingPassword.trim() && onboardingPassword.trim().length < 6) {
-      setError('Password minimal 6 karakter.');
-      return;
-    }
-    setLoading(true);
-    try {
-      await completeOnboarding({
-        company_name: companyName,
-        store_name: storeName,
-        password: onboardingPassword.trim() || undefined,
-      });
-      navigate('/');
-    } catch (err: any) {
-      setError(getAuthErrorMessage(err, 'Gagal menyelesaikan onboarding.'));
-    } finally {
-      setLoading(false);
-    }
-  };
 
   return (
     <div className="grid min-h-svh lg:grid-cols-2 bg-white text-[#18181B]">
@@ -147,16 +119,14 @@ export const LoginPage: React.FC = () => {
         <div className="flex flex-1 items-center justify-center">
           <div className="w-full max-w-xs">
             <div className="flex flex-col gap-6">
-              {!needsOnboarding && (
-                <div className="flex flex-col items-center gap-2 text-center">
-                  <h1 className="text-2xl font-bold tracking-tight text-[#18181B]">
-                    Masuk ke akun Anda
-                  </h1>
-                  <p className="text-balance text-sm text-[#71717A]">
-                    Masukkan email dan password Anda untuk masuk
-                  </p>
-                </div>
-              )}
+              <div className="flex flex-col items-center gap-2 text-center">
+                <h1 className="text-2xl font-bold tracking-tight text-[#18181B]">
+                  Masuk ke akun Anda
+                </h1>
+                <p className="text-balance text-sm text-[#71717A]">
+                  Masukkan email dan password Anda untuk masuk
+                </p>
+              </div>
 
               {error && (
                 <div className="p-3 rounded-lg bg-[#FEF2F2] border border-[#FECACA] flex items-start gap-2.5 text-[#B91C1C] text-xs">
@@ -172,63 +142,6 @@ export const LoginPage: React.FC = () => {
                 </div>
               )}
 
-              {needsOnboarding ? (
-                <form className="grid gap-5" onSubmit={handleCompleteOnboarding}>
-                  <div className="flex flex-col items-center gap-1.5 text-center">
-                    <h1 className="text-2xl font-bold tracking-tight text-[#18181B]">
-                      Lengkapi profil usaha
-                    </h1>
-                    <p className="text-sm text-[#71717A]">
-                      Akun Google Anda terautentikasi. Isi identitas bisnis Anda.
-                    </p>
-                  </div>
-                  <div className="grid gap-2">
-                    <label htmlFor="companyName" className="text-sm font-medium text-[#18181B]">
-                      Nama Perusahaan *
-                    </label>
-                    <Input
-                      id="companyName"
-                      type="text"
-                      required
-                      value={companyName}
-                      onChange={(e) => setCompanyName(e.target.value)}
-                      placeholder="Kopi Nusantara Group"
-                    />
-                  </div>
-                  <div className="grid gap-2">
-                    <label htmlFor="storeName" className="text-sm font-medium text-[#18181B]">
-                      Nama Gerai Utama
-                    </label>
-                    <Input
-                      id="storeName"
-                      type="text"
-                      value={storeName}
-                      onChange={(e) => setStoreName(e.target.value)}
-                      placeholder="Toko Utama"
-                    />
-                  </div>
-                  <div className="grid gap-2">
-                    <label htmlFor="onboardingPassword" className="text-sm font-medium text-[#18181B]">
-                      Password Login Email (Opsional)
-                    </label>
-                    <Input
-                      id="onboardingPassword"
-                      type="password"
-                      minLength={6}
-                      value={onboardingPassword}
-                      onChange={(e) => setOnboardingPassword(e.target.value)}
-                      placeholder="Min. 6 karakter agar bisa login via email"
-                    />
-                  </div>
-                  <LoadingButton
-                    type="submit"
-                    loading={loading}
-                    className="w-full h-10 px-4 py-2 rounded-xl text-sm font-medium bg-[#18181B] text-white hover:bg-[#27272A] transition-colors"
-                  >
-                    Simpan &amp; Masuk Dashboard
-                  </LoadingButton>
-                </form>
-              ) : (
                 <div className="grid gap-6">
                   <form className="grid gap-5" onSubmit={handleSubmit}>
                     <div className="grid gap-2">
@@ -302,7 +215,6 @@ export const LoginPage: React.FC = () => {
                     Masuk dengan Google
                   </Button>
                 </div>
-              )}
 
               <div className="text-center text-sm text-[#71717A] space-y-3">
                 <p>

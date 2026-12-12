@@ -2,7 +2,7 @@ import { Request, Response } from 'express';
 import { pool } from '../config/db';
 import { DEFAULT_CURRENCY_CODE, parseCurrencyCodeInput } from '../utils/currency';
 
-function parseStoreTaxInput(body: any): { taxRateBps?: number; taxMode?: 'EXCLUSIVE' | 'INCLUSIVE'; error?: string } {
+export function parseStoreTaxInput(body: any): { taxRateBps?: number; taxMode?: 'EXCLUSIVE' | 'INCLUSIVE'; error?: string } {
   let taxRateBps: number | undefined;
   if (body?.tax_rate_bps !== undefined && body?.tax_rate_bps !== null && body?.tax_rate_bps !== '') {
     const bps = Number(body.tax_rate_bps);
@@ -117,12 +117,6 @@ export async function updateStore(req: Request, res: Response): Promise<void> {
     return;
   }
 
-  const parsedCurrency = parseCurrencyCodeInput(req.body);
-  if (parsedCurrency.error) {
-    res.status(400).json({ success: false, message: parsedCurrency.error });
-    return;
-  }
-
   try {
     const result = await pool.query(
       `UPDATE stores
@@ -131,9 +125,8 @@ export async function updateStore(req: Request, res: Response): Promise<void> {
            phone = $3,
            tax_rate_bps = COALESCE($4, tax_rate_bps),
            tax_mode = COALESCE($5, tax_mode),
-           currency_code = COALESCE($6, currency_code),
            updated_at = NOW()
-       WHERE id = $7 AND company_id = $8
+       WHERE id = $6 AND company_id = $7
        RETURNING id, name, address, phone, tax_rate_bps, tax_mode, currency_code, is_default, created_at`,
       [
         String(name).trim(),
@@ -141,7 +134,6 @@ export async function updateStore(req: Request, res: Response): Promise<void> {
         phone ? String(phone).trim() : null,
         parsedTax.taxRateBps ?? null,
         parsedTax.taxMode ?? null,
-        parsedCurrency.currencyCode ?? null,
         storeId,
         companyId,
       ]

@@ -25,6 +25,7 @@ export interface User {
 export interface Company {
   id: string;
   name: string;
+  logo_url?: string | null;
 }
 
 export interface Store {
@@ -47,13 +48,22 @@ interface AuthContextType {
   loginWithEmail: (email: string, password: string) => Promise<{ needsOnboarding: boolean }>;
   loginWithGoogle: () => Promise<{ needsOnboarding: boolean }>;
   registerOwnerWithEmail: (input: {
-    company_name: string;
-    store_name?: string;
     name: string;
     email: string;
     password: string;
+  }) => Promise<{ needsOnboarding: boolean }>;
+  completeOnboarding: (input: {
+    company_name: string;
+    store_name?: string;
+    name?: string;
+    password?: string;
+    logo_url?: string | null;
+    address?: string;
+    phone?: string;
+    currency_code?: string;
+    tax_rate_bps?: number;
+    tax_mode?: 'EXCLUSIVE' | 'INCLUSIVE';
   }) => Promise<void>;
-  completeOnboarding: (input: { company_name: string; store_name?: string; name?: string; password?: string }) => Promise<void>;
   logout: () => Promise<void>;
   refreshProfile: () => Promise<{ needsOnboarding: boolean }>;
 }
@@ -239,12 +249,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const registerOwnerWithEmail = async (input: {
-    company_name: string;
-    store_name?: string;
     name: string;
     email: string;
     password: string;
-  }): Promise<void> => {
+  }): Promise<{ needsOnboarding: boolean }> => {
     if (!isFirebaseConfigured) {
       throw new Error('Firebase authentication is not configured.');
     }
@@ -254,11 +262,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       await updateProfile(cred.user, { displayName: input.name });
       const idToken = await cred.user.getIdToken();
       setToken(idToken);
-      await completeOnboarding({
-        company_name: input.company_name,
-        store_name: input.store_name,
-        name: input.name,
-      });
+      return await refreshProfile();
     } finally {
       authActionInFlightRef.current = false;
     }
@@ -269,6 +273,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     store_name?: string;
     name?: string;
     password?: string;
+    logo_url?: string | null;
+    address?: string;
+    phone?: string;
+    currency_code?: string;
+    tax_rate_bps?: number;
+    tax_mode?: 'EXCLUSIVE' | 'INCLUSIVE';
   }): Promise<void> => {
     const trimmedPassword = input.password?.trim() || '';
     if (trimmedPassword && auth.currentUser?.email) {
@@ -284,6 +294,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       company_name: input.company_name,
       store_name: input.store_name,
       name: input.name,
+      logo_url: input.logo_url ?? null,
+      address: input.address,
+      phone: input.phone,
+      currency_code: input.currency_code,
+      tax_rate_bps: input.tax_rate_bps,
+      tax_mode: input.tax_mode,
     });
     if (auth.currentUser) {
       const freshToken = await auth.currentUser.getIdToken(true);

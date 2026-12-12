@@ -100,6 +100,7 @@ class TerminalIdentity {
   final String taxMode;
   final List<StoreTaxRule> taxes;
   final String currencyCode;
+  final String? companyLogoUrl;
 
   const TerminalIdentity({
     this.storeId,
@@ -110,6 +111,7 @@ class TerminalIdentity {
     this.taxMode = 'EXCLUSIVE',
     this.taxes = const [],
     this.currencyCode = CurrencyFormatter.defaultCurrencyCode,
+    this.companyLogoUrl,
   });
 
   factory TerminalIdentity.fromStoreInfo(Map<String, dynamic>? info, {String? mode}) {
@@ -128,6 +130,8 @@ class TerminalIdentity {
     final currencyCode = CurrencyFormatter.supportedCurrencies.containsKey(rawCurrency)
         ? rawCurrency!
         : CurrencyFormatter.defaultCurrencyCode;
+    final rawLogoUrl = (info?['company_logo_url'] as String?)?.trim();
+    final companyLogoUrl = rawLogoUrl != null && rawLogoUrl.isNotEmpty ? rawLogoUrl : null;
     return TerminalIdentity(
       storeId: info?['id'] as String?,
       storeName: info?['name'] as String?,
@@ -137,6 +141,7 @@ class TerminalIdentity {
       taxMode: rawTaxMode == 'INCLUSIVE' ? 'INCLUSIVE' : 'EXCLUSIVE',
       taxes: parsedTaxes,
       currencyCode: currencyCode,
+      companyLogoUrl: companyLogoUrl,
     );
   }
 

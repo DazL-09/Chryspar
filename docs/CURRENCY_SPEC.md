@@ -58,7 +58,7 @@
 2. Sumber currency aktif: store yang sedang dipilih di CMS (`currency_code` dari data store). Semua halaman yang menampilkan uang memakai currency store aktif; tidak ada currency global di frontend.
 3. `rupiah-input.tsx` → generik: prefix = simbol currency aktif (`Intl` parts / map simbol), grouping & desimal mengikuti exponent. Rename komponen `MoneyInput` (alias lama boleh sementara).
 4. Hardcoded `(Rp)` / `Rp 0` di ProductFormModal, ProductStockModal, ShiftsPage, ReportsPage, NeedsReviewPage: ganti dengan simbol/formatter currency aktif.
-5. Settings toko di CMS: dropdown currency (allowlist fase 1 dengan nama currency), simpan lewat endpoint store yang ada. Mengganti currency menampilkan dialog peringatan: harga & nominal lama **tidak dikonversi**, hanya tampilannya berubah — operator wajib meninjau harga setelah mengganti.
+5. Settings toko di CMS: dropdown currency (allowlist fase 1 dengan nama currency) hanya muncul saat membuat store baru. Currency terkunci saat store dibuat (lihat §13); form edit menampilkan currency sebagai badge read-only, dan backend mengabaikan `currency_code` pada update store.
 
 ## 5. Mobile — Mode Team
 
@@ -78,7 +78,7 @@
 ## 6. Mobile — Mode Solo (scope khusus)
 
 1. **Setup solo**: `solo_setup_view.dart` tambah field pemilih currency (dropdown allowlist fase 1, default IDR), disimpan lewat `PinSecurityService.setupSoloStore(..., currencyCode)` ke `storeInfo['currency_code']`. `TerminalIdentity` membacanya seperti mode team.
-2. **Ganti currency setelah setup**: dari pengaturan solo yang ada (More/Account mode solo) dengan dialog konfirmasi yang sama seperti CMS: nominal lama tidak dikonversi, harga/transaksi historis ditafsir ulang dalam currency baru. Tidak ada lock berdasarkan jumlah transaksi di fase 1 (keputusan produk: boleh ganti kapan pun dengan peringatan).
+2. **Currency solo dikunci saat setup**: currency hanya dipilih sekali saat setup solo dan tidak dapat diganti dari pengaturan setelahnya. Alasan: mengganti di tengah jalan (setelah ada transaksi) akan menafsir ulang semua harga dan histori dengan angka minor unit yang sama — membingungkan dan rawan salah. Satu-satunya jalur mengganti adalah mengulang setup (hapus data) atau restore backup yang membawa currency sendiri.
 3. **Backup JSON**: `json_backup_service.dart` menyertakan `currency_code` toko pada export; restore backup lama tanpa field tersebut default ke IDR. Restore backup dengan currency berbeda dari currency aktif saat ini: ikuti currency dari backup (sumber data dipulihkan utuh).
 4. Solo tidak tersentuh pajak (`computeTax` selalu 0 untuk solo) — perubahan ini tidak mengubah itu.
 5. Semua tampilan uang solo memakai `CurrencyFormatter` yang sama dengan mode team (satu jalur kode, beda sumber config), termasuk receipt PDF solo.
@@ -87,7 +87,7 @@
 
 1. **Tanpa konversi nilai di mana pun.** Minor unit yang tersimpan tidak berubah angka. Mengganti currency toko dari IDR ke USD membuat harga tersimpan `15000` tampil dari `Rp 15.000` menjadi `$150.00`. Ini disengaja dan diperingatkan di UI; SKILL issue implementasi tidak boleh menambahkan konversi FX diam-diam.
 2. Database & backup lama: semua store/order/backup tanpa `currency_code` diperlakukan sebagai IDR exponent 0 — identik dengan perilaku hari ini.
-3. Receipt & laporan historis memakai snapshot `orders.currency_code` (backend) / currency pada order lokal bila ada; order lokal solo memakai currency aktif saat order dibuat yang tersimpan di `storeInfo` pada saat itu tidak disnapshot per order di fase 1 (solo single-store: mengikuti currency aktif; pergantian currency solo mengubah tampilan histori — risiko diterima & dinyatakan di dialog konfirmasi poin 6.2).
+3. Receipt & laporan historis memakai snapshot `orders.currency_code` (backend) / currency pada order lokal bila ada; order lokal solo mengikuti currency yang dikunci saat setup (poin 6.2), sehingga histori solo tidak pernah berubah currency kecuali lewat restore backup.
 
 ## 8. Acceptance Criteria
 
@@ -109,7 +109,7 @@ Mobile team:
 
 Mobile solo:
 - [ ] Setup solo meminta pilihan currency (default IDR) dan menyimpannya; terminal solo langsung memakai currency tsb di semua layar.
-- [ ] Ganti currency solo dari pengaturan memunculkan dialog peringatan; setelah konfirmasi semua tampilan berubah, nominal tersimpan tidak berubah angka.
+- [ ] Currency solo hanya bisa dipilih saat setup; tidak ada menu ganti mata uang di pengaturan solo, dan nominal tersimpan tidak berubah angka.
 - [ ] Export backup memuat `currency_code`; restore backup lama (tanpa field) tetap berfungsi sebagai IDR.
 
 ## 9. Rencana Pengujian
@@ -137,5 +137,14 @@ Mobile solo:
 1. Backend: kolom `currency_code` stores+orders, validasi allowlist, response store/pairing/onboarding, snapshot sync.
 2. Frontend: formatter generik + MoneyInput, threading currency store aktif, selector di store settings + dialog peringatan, bersihkan hardcode `(Rp)`.
 3. Mobile team: `TerminalIdentity.currencyCode`, pairing menyimpan currency, `CurrencyFormatter` dinamis per currency, prefix/chip/label dinamis.
-4. Mobile solo: selector currency di solo setup + pengaturan, backup/restore membawa `currency_code`.
+4. Mobile solo: selector currency di solo setup (terkunci setelahnya), backup/restore membawa `currency_code`.
 5. Test & verifikasi: unit test ketiga sisi (§9), snapshot kompatibilitas IDR, smoke test pairing store non-IDR.
+
+## 13. Keputusan Lanjutan (grill): Wizard Setup Company -> Store, Kunci Currency CMS, Logo Company
+
+Diputuskan lewat sesi grilling setelah spec awal terbit:
+
+1. **Currency CMS terkunci saat store dibuat** — sama seperti solo (§6.2). Selector hanya di form buat store baru (termasuk langkah Store pada wizard); form edit hanya menampilkan badge read-only. Backend `updateStore` mengabaikan `currency_code` sepenuhnya. Store yang sudah ada sebelum fitur ini terkunci di IDR default migrasi.
+2. **Halaman wizard baru `Setup Company -> Store`** menggantikan onboarding lama: route `/setup` khusus `needsOnboarding`, wajib selesai (tidak bisa skip), tombol kembali antar-langkah saja. RegisterPage dipangkas jadi nama/email/password; wizard mengumpulkan sisanya. LoginPage tidak lagi punya branch onboarding inline. Jalur Google tetap bisa menautkan password lewat field opsional di langkah Company bila belum punya password provider.
+3. **Kontrak backend tetap atomik**: `POST /auth/onboard` diperluas menerima `logo_url`, `address`, `phone`, `currency_code`, `tax_rate_bps`, `tax_mode` dalam satu transaksi company + store pertama.
+4. **Logo company**: kolom `companies.logo_url`; upload lewat endpoint media yang ada dengan folder baru `companies` (bucket publik `product-images`). Logo opsional di wizard (gagal upload = lanjut tanpa logo), dapat ditambah/diganti/dihapus kapan saja dari Account Settings CMS (`PATCH /auth/company/logo`, OWNER). Logo dikirim di response pairing/onboarding/sync-profile/`/auth/me` dan tampil di mobile team (header Home + lingkaran profil More). Mobile solo tidak berubah (ikon generik).

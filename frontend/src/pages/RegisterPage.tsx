@@ -9,8 +9,6 @@ import { AlertCircle } from 'lucide-react';
 
 export const RegisterPage: React.FC = () => {
   const [formData, setFormData] = useState({
-    company_name: '',
-    store_name: '',
     name: '',
     email: '',
     password: '',
@@ -36,8 +34,8 @@ export const RegisterPage: React.FC = () => {
 
     setLoading(true);
     try {
-      await registerOwnerWithEmail(formData);
-      navigate('/');
+      const result = await registerOwnerWithEmail(formData);
+      navigate(result.needsOnboarding ? '/setup' : '/');
     } catch (err: any) {
       console.error('Registration error:', err);
       const msg = err.response?.data?.message || err.message || 'Registrasi gagal. Silakan coba kembali.';
@@ -53,7 +51,7 @@ export const RegisterPage: React.FC = () => {
     try {
       const result = await loginWithGoogle();
       if (result.needsOnboarding) {
-        navigate('/login');
+        navigate('/setup');
         return;
       }
       navigate('/');
@@ -86,7 +84,7 @@ export const RegisterPage: React.FC = () => {
                   Buat akun usaha
                 </h1>
                 <p className="text-balance text-sm text-[#71717A]">
-                  Isi data usaha dan akun Anda untuk mulai
+                  Buat akun Anda, lalu lengkapi data usaha di langkah berikutnya
                 </p>
               </div>
 
@@ -99,36 +97,6 @@ export const RegisterPage: React.FC = () => {
 
               <div className="grid gap-6">
                   <form className="grid gap-4" onSubmit={handleSubmit}>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div className="grid gap-1.5">
-                        <label htmlFor="company_name" className="text-sm font-medium text-[#18181B]">
-                          Nama Usaha *
-                        </label>
-                        <Input
-                          id="company_name"
-                          type="text"
-                          name="company_name"
-                          required
-                          value={formData.company_name}
-                          onChange={handleChange}
-                          placeholder="Kopi Nusantara"
-                        />
-                      </div>
-                      <div className="grid gap-1.5">
-                        <label htmlFor="store_name" className="text-sm font-medium text-[#18181B]">
-                          Gerai Utama
-                        </label>
-                        <Input
-                          id="store_name"
-                          type="text"
-                          name="store_name"
-                          value={formData.store_name}
-                          onChange={handleChange}
-                          placeholder="Toko Utama"
-                        />
-                      </div>
-                    </div>
-
                     <div className="grid gap-1.5">
                       <label htmlFor="name" className="text-sm font-medium text-[#18181B]">
                         Nama Lengkap *

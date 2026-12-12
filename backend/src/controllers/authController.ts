@@ -4,7 +4,8 @@ import { recordAuditLog } from '../services/auditService';
 import { getFirebaseAuthService } from '../services/firebaseAuthService';
 import { HttpError } from '../utils/httpError';
 import { verifyPinHash } from '../utils/pinHash';
-import { DEFAULT_CURRENCY_CODE, normalizeCurrencyCode } from '../utils/currency';
+import { DEFAULT_CURRENCY_CODE, normalizeCurrencyCode, parseCurrencyCodeInput } from '../utils/currency';
+import { parseStoreTaxInput } from './storeController';
 
 export async function onboardOwner(req: Request, res: Response): Promise<void> {
   if (!req.firebaseIdentity) {
@@ -27,6 +28,28 @@ export async function onboardOwner(req: Request, res: Response): Promise<void> {
   const normalizedEmail = tokenEmail ? tokenEmail.trim().toLowerCase() : null;
   const targetStoreName = store_name && String(store_name).trim() !== '' ? String(store_name).trim() : 'Toko Utama';
 
+  const parsedCurrency = parseCurrencyCodeInput(req.body);
+  if (parsedCurrency.error) {
+    res.status(400).json({ success: false, message: parsedCurrency.error });
+    return;
+  }
+  const parsedTax = parseStoreTaxInput(req.body);
+  if (parsedTax.error) {
+    res.status(400).json({ success: false, message: parsedTax.error });
+    return;
+  }
+  const rawLogoUrl = req.body?.logo_url;
+  let logoUrl: string | null = null;
+  if (rawLogoUrl !== undefined && rawLogoUrl !== null && rawLogoUrl !== '') {
+    if (typeof rawLogoUrl !== 'string' || rawLogoUrl.trim().length > 2048) {
+      res.status(400).json({ success: false, message: 'logo_url tidak valid' });
+      return;
+    }
+    logoUrl = rawLogoUrl.trim();
+  }
+  const storeAddress = req.body?.address ? String(req.body.address).trim() || null : null;
+  const storePhone = req.body?.phone ? String(req.body.phone).trim() || null : null;
+
   try {
     const data = await withTransaction(async (client) => {
       const existing = await client.query(
@@ -38,14 +61,22 @@ export async function onboardOwner(req: Request, res: Response): Promise<void> {
       }
 
       const compResult = await client.query(
-        'INSERT INTO companies (name) VALUES ($1) RETURNING id, name, created_at',
-        [String(company_name).trim()]
+        'INSERT INTO companies (name, logo_url) VALUES ($1, $2) RETURNING id, name, logo_url, created_at',
+        [String(company_name).trim(), logoUrl]
       );
       const company = compResult.rows[0];
 
       const storeResult = await client.query(
-        'INSERT INTO stores (company_id, name, is_default) VALUES ($1, $2, true) RETURNING id, name, currency_code, is_default',
-        [company.id, targetStoreName]
+        'INSERT INTO stores (company_id, name, address, phone, tax_rate_bps, tax_mode, currency_code, is_default) VALUES ($1, $2, $3, $4, $5, $6, $7, true) RETURNING id, name, currency_code, is_default',
+        [
+          company.id,
+          targetStoreName,
+          storeAddress,
+          storePhone,
+          parsedTax.taxRateBps ?? 0,
+          parsedTax.taxMode ?? 'EXCLUSIVE',
+          parsedCurrency.currencyCode ?? DEFAULT_CURRENCY_CODE,
+        ]
       );
       const store = storeResult.rows[0];
 
@@ -86,6 +117,7 @@ export async function onboardOwner(req: Request, res: Response): Promise<void> {
         company: {
           id: company.id,
           name: company.name,
+          logo_url: company.logo_url || null,
         },
         store: {
           id: store.id,
@@ -119,7 +151,7 @@ export async function getMe(req: Request, res: Response): Promise<void> {
   try {
     const userRes = await pool.query(
       `SELECT u.id, u.name, u.email, u.role, u.avatar_url, u.company_id, u.store_id,
-              c.name AS company_name
+              c.name AS company_name, c.logo_url AS company_logo_url
        FROM users u
        JOIN companies c ON c.id = u.company_id
        WHERE u.id = $1 AND u.company_id = $2`,
@@ -151,6 +183,7 @@ export async function getMe(req: Request, res: Response): Promise<void> {
         company: {
           id: user.company_id,
           name: user.company_name,
+          logo_url: user.company_logo_url || null,
         },
         storeId: req.user.storeId || (storesRes.rows[0] ? storesRes.rows[0].id : null),
         stores: storesRes.rows,
@@ -159,6 +192,42 @@ export async function getMe(req: Request, res: Response): Promise<void> {
   } catch (error: any) {
     console.error('[AuthController.getMe] Error:', error);
     res.status(500).json({ success: false, message: 'Terjadi kesalahan internal server.' });
+  }
+}
+
+export async function updateCompanyLogo(req: Request, res: Response): Promise<void> {
+  if (!req.user) {
+    res.status(401).json({ success: false, message: 'Unauthenticated' });
+    return;
+  }
+
+  const rawLogoUrl = req.body?.logo_url;
+  let logoUrl: string | null = null;
+  if (rawLogoUrl !== undefined && rawLogoUrl !== null && rawLogoUrl !== '') {
+    if (typeof rawLogoUrl !== 'string' || rawLogoUrl.trim().length > 2048) {
+      res.status(400).json({ success: false, message: 'logo_url tidak valid' });
+      return;
+    }
+    logoUrl = rawLogoUrl.trim();
+  }
+
+  try {
+    const result = await pool.query(
+      'UPDATE companies SET logo_url = $1, updated_at = NOW() WHERE id = $2 RETURNING id, name, logo_url',
+      [logoUrl, req.user.companyId]
+    );
+    if (result.rows.length === 0) {
+      res.status(404).json({ success: false, message: 'Company tidak ditemukan' });
+      return;
+    }
+    res.json({
+      success: true,
+      message: 'Logo perusahaan berhasil diperbarui',
+      data: result.rows[0],
+    });
+  } catch (error: any) {
+    console.error('[AuthController.updateCompanyLogo] Error:', error);
+    res.status(500).json({ success: false, message: 'Gagal memperbarui logo perusahaan.' });
   }
 }
 
@@ -482,7 +551,7 @@ export async function getStoreSyncProfile(req: Request, res: Response): Promise<
 
   try {
     const storeRes = await pool.query(
-      `SELECT s.id, s.name, s.address, s.phone, s.tax_rate_bps, s.tax_mode, s.currency_code, s.company_id, c.name AS company_name
+      `SELECT s.id, s.name, s.address, s.phone, s.tax_rate_bps, s.tax_mode, s.currency_code, s.company_id, c.name AS company_name, c.logo_url AS company_logo_url
        FROM stores s
        JOIN companies c ON c.id = s.company_id
        WHERE s.id = $1 AND s.company_id = $2`,
@@ -533,6 +602,7 @@ export async function getStoreSyncProfile(req: Request, res: Response): Promise<
         company: {
           id: store.company_id,
           name: store.company_name,
+          logo_url: store.company_logo_url || null,
         },
         cashiers: cashiersRes.rows.map((c) => ({
           id: c.id,

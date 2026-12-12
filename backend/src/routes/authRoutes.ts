@@ -3,12 +3,13 @@ import {
   onboardOwner,
   getMe,
   updateMe,
+  updateCompanyLogo,
   deleteMe,
   logout,
   loginCashier,
   getStoreSyncProfile,
 } from '../controllers/authController';
-import { authenticateFirebaseIdentity, authenticateToken, requireBoundDevice } from '../middleware/auth';
+import { authenticateFirebaseIdentity, authenticateToken, requireBoundDevice, requireRole } from '../middleware/auth';
 import { createRateLimiter } from '../middleware/rateLimit';
 
 const router = Router();
@@ -27,6 +28,7 @@ router.get('/store-sync-profile', authenticateToken, requireBoundDevice, getStor
 router.post('/logout', authenticateToken, logout);
 router.get('/me', authenticateToken, getMe);
 router.patch('/me', authenticateToken, updateMe);
+router.patch('/company/logo', authenticateToken, requireRole(['OWNER']), updateCompanyLogo);
 router.delete('/me', authenticateToken, deleteMe);
 
 export default router;

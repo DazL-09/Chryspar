@@ -9,7 +9,6 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../core/l10n/l10n_ext.dart';
 import '../../core/theme/app_theme.dart';
-import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/responsive.dart';
 import '../../data/local/database.dart';
 import '../../services/json_backup_service.dart';
@@ -87,66 +86,6 @@ class MoreView extends ConsumerWidget {
       if (!context.mounted) return;
       showAppSnackBar(context, 'Gagal restore JSON: $e', backgroundColor: AppTheme.danger);
     }
-  }
-
-  Future<void> _pickSoloCurrency(BuildContext context, WidgetRef ref) async {
-    final identity = ref.read(terminalIdentityProvider);
-    final picked = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Mata Uang'),
-        content: SizedBox(
-          width: 320,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (final currency in CurrencyFormatter.supportedCurrencies.values)
-                ListTile(
-                  title: Text(currency.label),
-                  trailing: currency.code == identity.currencyCode
-                      ? const Icon(Icons.check, color: AppTheme.ink)
-                      : null,
-                  onTap: () => Navigator.of(dialogContext).pop(currency.code),
-                ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: Text(context.l10n.commonCancel),
-          ),
-        ],
-      ),
-    );
-    if (picked == null || picked == identity.currencyCode || !context.mounted) return;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Ganti Mata Uang?'),
-        content: const Text(
-          'Harga dan nominal tersimpan tidak dikonversi — hanya tampilannya yang berubah mengikuti mata uang baru.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(context.l10n.commonCancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Ganti Mata Uang'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !context.mounted) return;
-    await ref.read(pinSecurityProvider).setStoreCurrencyCode(picked);
-    await ref.read(terminalIdentityProvider.notifier).refresh();
-    if (!context.mounted) return;
-    showAppSnackBar(
-      context,
-      'Mata uang diganti ke ${CurrencyFormatter.supportedCurrencies[picked]?.label ?? picked}',
-    );
   }
 
   Future<void> _showBackupOptions(
@@ -561,18 +500,7 @@ class MoreView extends ConsumerWidget {
                                   .setLocale(code),
                             ),
                           ),
-                          if (identity.isSolo)
-                            _MenuRow(
-                              icon: Icons.payments_outlined,
-                              label: 'Mata Uang',
-                              trailing: Text(
-                                identity.currencyCode,
-                                style: AppTheme.meta.copyWith(
-                                  color: AppTheme.inkMuted,
-                                ),
-                              ),
-                              onTap: () => _pickSoloCurrency(context, ref),
-                            ),
+
                           _MenuRow(
                             icon: identity.isSolo
                                 ? Icons.delete_forever_outlined
@@ -604,11 +532,25 @@ class MoreView extends ConsumerWidget {
                   color: AppTheme.ink,
                   border: Border.all(color: AppTheme.canvas, width: 3),
                 ),
-                child: const Icon(
-                  Icons.store_outlined,
-                  size: 72,
-                  color: Colors.white,
-                ),
+                child: (identity.companyLogoUrl?.trim().isNotEmpty ?? false)
+                    ? ClipOval(
+                        child: Image.network(
+                          identity.companyLogoUrl!,
+                          width: 160,
+                          height: 160,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => const Icon(
+                            Icons.store_outlined,
+                            size: 72,
+                            color: Colors.white,
+                          ),
+                        ),
+                      )
+                    : const Icon(
+                        Icons.store_outlined,
+                        size: 72,
+                        color: Colors.white,
+                      ),
               ),
             ),
           ),

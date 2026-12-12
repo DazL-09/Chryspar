@@ -59,6 +59,7 @@ Future<void> completePairingSession(
     'tax_rate_bps': store['tax_rate_bps'] ?? 0,
     'tax_mode': store['tax_mode'] ?? 'EXCLUSIVE',
     'currency_code': store['currency_code'] ?? 'IDR',
+    'company_logo_url': company['logo_url'],
     'taxes': store['taxes'] ?? const [],
   });
 

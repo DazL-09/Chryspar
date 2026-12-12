@@ -6,11 +6,15 @@ import { Navbar } from './Navbar';
 import { GrainLoadingScreen } from './GrainLoadingScreen';
 
 export const Layout: React.FC = () => {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { isAuthenticated, isLoading, needsOnboarding } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   if (isLoading) {
     return <GrainLoadingScreen />;
+  }
+
+  if (needsOnboarding) {
+    return <Navigate to="/setup" replace />;
   }
 
   if (!isAuthenticated) {

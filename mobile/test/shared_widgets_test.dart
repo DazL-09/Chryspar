@@ -289,6 +289,16 @@ void main() {
       TerminalIdentity.fromStoreInfo({'currency_code': 'XXX'}).currencyCode,
       'IDR',
     );
+    expect(
+      TerminalIdentity.fromStoreInfo({
+        'company_logo_url': ' https://example.test/logo.png ',
+      }).companyLogoUrl,
+      'https://example.test/logo.png',
+    );
+    expect(
+      TerminalIdentity.fromStoreInfo(const <String, dynamic>{}).companyLogoUrl,
+      isNull,
+    );
   });
 
   testWidgets('showAppSnackBar dismisses on swipe right and left', (tester) async {
