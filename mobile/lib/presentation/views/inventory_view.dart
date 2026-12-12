@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:uuid/uuid.dart';
+
 import '../../core/l10n/l10n_ext.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/currency_formatter.dart';
@@ -21,7 +22,10 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
   int _filterIndex = 0;
   String _query = '';
 
-  Future<void> _openSoloProductModal(AppDatabase db, {LocalProduct? existing}) async {
+  Future<void> _openSoloProductModal(
+    AppDatabase db, {
+    LocalProduct? existing,
+  }) async {
     await showAdaptiveSheet<void>(
       context: context,
       builder: (_) => _SoloProductModal(db: db, existing: existing),
@@ -85,21 +89,30 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
     final isSolo = identity.isSolo;
 
     return StreamBuilder<List<LocalProduct>>(
-      stream: (db.select(db.localProducts)..where((tbl) => tbl.isActive.equals(true))).watch(),
+      stream: (db.select(
+        db.localProducts,
+      )..where((tbl) => tbl.isActive.equals(true))).watch(),
       builder: (context, snapshot) {
+        final isInitialLoading =
+            snapshot.connectionState == ConnectionState.waiting &&
+            !snapshot.hasData;
         final all = snapshot.data ?? [];
         final lowStock = all.where((p) => p.currentStock <= 5).toList();
-        final categories = all
-            .map((p) => p.categoryName)
-            .whereType<String>()
-            .where((name) => name.isNotEmpty)
-            .toSet()
-            .toList()
-          ..sort();
+        final categories =
+            all
+                .map((p) => p.categoryName)
+                .whereType<String>()
+                .where((name) => name.isNotEmpty)
+                .toSet()
+                .toList()
+              ..sort();
         final filterIndex = _filterIndex.clamp(0, categories.length + 1);
         var products = switch (filterIndex) {
           1 => lowStock,
-          > 1 => all.where((p) => p.categoryName == categories[filterIndex - 2]).toList(),
+          > 1 =>
+            all
+                .where((p) => p.categoryName == categories[filterIndex - 2])
+                .toList(),
           _ => all,
         };
         if (_query.isNotEmpty) {
@@ -126,13 +139,25 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
                           onTap: () => _openSoloProductModal(db),
                           child: Container(
                             constraints: const BoxConstraints(minHeight: 48),
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 10,
+                            ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                const Icon(Icons.add, size: 16, color: Colors.white),
+                                const Icon(
+                                  Icons.add,
+                                  size: 16,
+                                  color: Colors.white,
+                                ),
                                 const SizedBox(width: 6),
-                                Text(l10n.inventoryAddProduct, style: AppTheme.label.copyWith(color: Colors.white)),
+                                Text(
+                                  l10n.inventoryAddProduct,
+                                  style: AppTheme.label.copyWith(
+                                    color: Colors.white,
+                                  ),
+                                ),
                               ],
                             ),
                           ),
@@ -141,7 +166,10 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
                     )
                   : null,
               stats: [
-                DarkStat(label: l10n.inventoryActiveSkus, value: '${all.length}'),
+                DarkStat(
+                  label: l10n.inventoryActiveSkus,
+                  value: '${all.length}',
+                ),
                 DarkStat(
                   label: l10n.inventoryLowStock,
                   value: l10n.inventoryLowStockCount(lowStock.length),
@@ -152,10 +180,15 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
             Padding(
               padding: const EdgeInsets.all(16),
               child: TextField(
-                onChanged: (val) => setState(() => _query = val.trim().toLowerCase()),
+                onChanged: (val) =>
+                    setState(() => _query = val.trim().toLowerCase()),
                 decoration: InputDecoration(
                   hintText: l10n.inventorySearchHint,
-                  prefixIcon: const Icon(Icons.search, size: 20, color: AppTheme.inkMuted),
+                  prefixIcon: const Icon(
+                    Icons.search,
+                    size: 20,
+                    color: AppTheme.inkMuted,
+                  ),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(999),
                     borderSide: const BorderSide(color: AppTheme.border),
@@ -172,7 +205,11 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
               ),
             ),
             PillTabs(
-              labels: [l10n.inventoryFilterAll, l10n.inventoryFilterLowStock, ...categories],
+              labels: [
+                l10n.inventoryFilterAll,
+                l10n.inventoryFilterLowStock,
+                ...categories,
+              ],
               selectedIndex: filterIndex,
               onSelected: (index) => setState(() => _filterIndex = index),
             ),
@@ -180,16 +217,124 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
             Expanded(
               child: Builder(
                 builder: (context) {
-                  final listContent = products.isEmpty
+                  final listContent = isInitialLoading
+                      ? LayoutBuilder(
+                          builder: (context, constraints) {
+                            final cols = Responsive.gridColumns(
+                              constraints.maxWidth,
+                              minColumnWidth: 320,
+                              minCols: 1,
+                              maxCols: 3,
+                            );
+                            Widget buildSkeleton(int index) => FadeIn(
+                              index: index,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 10,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppTheme.surface,
+                                  borderRadius: BorderRadius.circular(
+                                    AppTheme.radiusLg,
+                                  ),
+                                  border: Border.all(color: AppTheme.border),
+                                ),
+                                child: Row(
+                                  children: [
+                                    const SkeletonBox(
+                                      width: 56,
+                                      height: 56,
+                                      radius: AppTheme.radiusSm,
+                                    ),
+                                    const SizedBox(width: 12),
+                                    const Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          Align(
+                                            alignment: Alignment.centerLeft,
+                                            child: FractionallySizedBox(
+                                              widthFactor: 0.6,
+                                              child: SkeletonBox(height: 14),
+                                            ),
+                                          ),
+                                          SizedBox(height: 6),
+                                          Align(
+                                            alignment: Alignment.centerLeft,
+                                            child: FractionallySizedBox(
+                                              widthFactor: 0.35,
+                                              child: SkeletonBox(height: 12),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    if (isSolo) ...[
+                                      const SizedBox(width: 8),
+                                      const SkeletonBox(
+                                        width: 84,
+                                        height: 48,
+                                        radius: AppTheme.radiusMd,
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            );
+                            if (cols == 1) {
+                              return ListView.separated(
+                                physics: const NeverScrollableScrollPhysics(),
+                                padding: const EdgeInsets.fromLTRB(
+                                  16,
+                                  0,
+                                  16,
+                                  16,
+                                ),
+                                itemCount: 6,
+                                separatorBuilder: (_, _) =>
+                                    const SizedBox(height: 10),
+                                itemBuilder: (_, index) => buildSkeleton(index),
+                              );
+                            }
+                            final gridExtent = MediaQuery.textScalerOf(context)
+                                .scale(88)
+                                .clamp(88, 160)
+                                .toDouble();
+                            return GridView.builder(
+                              physics: const NeverScrollableScrollPhysics(),
+                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                              gridDelegate:
+                                  SliverGridDelegateWithFixedCrossAxisCount(
+                                    crossAxisCount: cols,
+                                    mainAxisExtent: gridExtent,
+                                    crossAxisSpacing: 12,
+                                    mainAxisSpacing: 12,
+                                  ),
+                              itemCount: cols * 3,
+                              itemBuilder: (_, index) => buildSkeleton(index),
+                            );
+                          },
+                        )
+                      : products.isEmpty
                       ? (isSolo
-                          ? EmptyState(message: l10n.inventoryEmpty, icon: Icons.inventory_2_outlined)
-                          : ListView(
-                              physics: const AlwaysScrollableScrollPhysics(),
-                              children: [
-                                const SizedBox(height: 80),
-                                EmptyState(message: l10n.inventoryEmpty, icon: Icons.inventory_2_outlined),
-                              ],
-                            ))
+                            ? EmptyState(
+                                message: l10n.inventoryEmpty,
+                                icon: Icons.inventory_2_outlined,
+                              )
+                            : ListView(
+                                physics: const AlwaysScrollableScrollPhysics(),
+                                children: [
+                                  const SizedBox(height: 80),
+                                  EmptyState(
+                                    message: l10n.inventoryEmpty,
+                                    icon: Icons.inventory_2_outlined,
+                                  ),
+                                ],
+                              ))
                       : LayoutBuilder(
                           builder: (context, constraints) {
                             final cols = Responsive.gridColumns(
@@ -201,59 +346,117 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
                             Widget buildItem(int index) {
                               final product = products[index];
                               final low = product.currentStock <= 5;
-                              return Semantics(
-                                button: isSolo,
-                                label: product.name,
-                                child: Material(
-                                  color: low ? AppTheme.warnSoft : AppTheme.surface,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(AppTheme.radiusLg),
-                                    side: BorderSide(color: low ? AppTheme.warn : AppTheme.border),
-                                  ),
-                                  clipBehavior: Clip.antiAlias,
-                                  child: InkWell(
-                                    onTap: isSolo ? () => _openSoloProductModal(db, existing: product) : null,
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                                      child: Row(
-                                        children: [
-                                          ProductVisual(
-                                            name: product.name,
-                                            size: 56,
-                                            lowStock: low,
-                                            imageUrl: product.imageUrl,
-                                          ),
-                                          const SizedBox(width: 12),
-                                          Expanded(
-                                            child: Column(
-                                              crossAxisAlignment: CrossAxisAlignment.start,
-                                              mainAxisAlignment: MainAxisAlignment.center,
-                                              children: [
-                                                Text(product.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTheme.row),
-                                                const SizedBox(height: 2),
-                                                Text(
-                                                  low ? l10n.inventoryOnlyLeft(product.currentStock) : l10n.inventoryUnitReady(product.currentStock),
-                                                  maxLines: 1,
-                                                  overflow: TextOverflow.ellipsis,
-                                                  style: AppTheme.meta.copyWith(color: low ? AppTheme.warn : AppTheme.inkMuted),
+                              return FadeIn(
+                                index: index,
+                                child: Semantics(
+                                  button: isSolo,
+                                  label: product.name,
+                                  child: Material(
+                                    color: low
+                                        ? AppTheme.warnSoft
+                                        : AppTheme.surface,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(
+                                        AppTheme.radiusLg,
+                                      ),
+                                      side: BorderSide(
+                                        color: low
+                                            ? AppTheme.warn
+                                            : AppTheme.border,
+                                      ),
+                                    ),
+                                    clipBehavior: Clip.antiAlias,
+                                    child: InkWell(
+                                      onTap: isSolo
+                                          ? () => _openSoloProductModal(
+                                              db,
+                                              existing: product,
+                                            )
+                                          : null,
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                          vertical: 10,
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            ProductVisual(
+                                              name: product.name,
+                                              size: 56,
+                                              lowStock: low,
+                                              imageUrl: product.imageUrl,
+                                            ),
+                                            const SizedBox(width: 12),
+                                            Expanded(
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                mainAxisAlignment:
+                                                    MainAxisAlignment.center,
+                                                children: [
+                                                  Text(
+                                                    product.name,
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: AppTheme.row,
+                                                  ),
+                                                  const SizedBox(height: 2),
+                                                  Text(
+                                                    low
+                                                        ? l10n.inventoryOnlyLeft(
+                                                            product
+                                                                .currentStock,
+                                                          )
+                                                        : l10n.inventoryUnitReady(
+                                                            product
+                                                                .currentStock,
+                                                          ),
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: AppTheme.meta
+                                                        .copyWith(
+                                                          color: low
+                                                              ? AppTheme.warn
+                                                              : AppTheme
+                                                                    .inkMuted,
+                                                        ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                            if (isSolo)
+                                              OutlinedButton(
+                                                onPressed: () =>
+                                                    _openSoloStockModal(
+                                                      db,
+                                                      product,
+                                                    ),
+                                                style: OutlinedButton.styleFrom(
+                                                  minimumSize: const Size(
+                                                    84,
+                                                    48,
+                                                  ),
+                                                  side: BorderSide(
+                                                    color: low
+                                                        ? AppTheme.warn
+                                                        : AppTheme.border,
+                                                  ),
+                                                  padding: EdgeInsets.zero,
                                                 ),
-                                              ],
-                                            ),
-                                          ),
-                                          if (isSolo)
-                                            OutlinedButton(
-                                              onPressed: () => _openSoloStockModal(db, product),
-                                              style: OutlinedButton.styleFrom(
-                                                minimumSize: const Size(84, 48),
-                                                side: BorderSide(color: low ? AppTheme.warn : AppTheme.border),
-                                                padding: EdgeInsets.zero,
+                                                child: Text(
+                                                  l10n.inventoryAdjust,
+                                                  style: AppTheme.label
+                                                      .copyWith(
+                                                        color: low
+                                                            ? AppTheme.warn
+                                                            : AppTheme.ink,
+                                                      ),
+                                                ),
                                               ),
-                                              child: Text(
-                                                l10n.inventoryAdjust,
-                                                style: AppTheme.label.copyWith(color: low ? AppTheme.warn : AppTheme.ink),
-                                              ),
-                                            ),
-                                        ],
+                                          ],
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -263,10 +466,18 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
 
                             if (cols == 1) {
                               return ListView.separated(
-                                physics: isSolo ? null : const AlwaysScrollableScrollPhysics(),
-                                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                                physics: isSolo
+                                    ? null
+                                    : const AlwaysScrollableScrollPhysics(),
+                                padding: const EdgeInsets.fromLTRB(
+                                  16,
+                                  0,
+                                  16,
+                                  16,
+                                ),
                                 itemCount: products.length,
-                                separatorBuilder: (_, _) => const SizedBox(height: 10),
+                                separatorBuilder: (_, _) =>
+                                    const SizedBox(height: 10),
                                 itemBuilder: (_, index) => buildItem(index),
                               );
                             }
@@ -276,14 +487,17 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
                                 .clamp(88, 160)
                                 .toDouble();
                             return GridView.builder(
-                              physics: isSolo ? null : const AlwaysScrollableScrollPhysics(),
+                              physics: isSolo
+                                  ? null
+                                  : const AlwaysScrollableScrollPhysics(),
                               padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                                crossAxisCount: cols,
-                                mainAxisExtent: gridExtent,
-                                crossAxisSpacing: 12,
-                                mainAxisSpacing: 12,
-                              ),
+                              gridDelegate:
+                                  SliverGridDelegateWithFixedCrossAxisCount(
+                                    crossAxisCount: cols,
+                                    mainAxisExtent: gridExtent,
+                                    crossAxisSpacing: 12,
+                                    mainAxisSpacing: 12,
+                                  ),
                               itemCount: products.length,
                               itemBuilder: (_, index) => buildItem(index),
                             );
@@ -318,9 +532,15 @@ class _SoloProductModal extends StatefulWidget {
 }
 
 class _SoloProductModalState extends State<_SoloProductModal> {
-  late final TextEditingController _nameCtrl = TextEditingController(text: widget.existing?.name ?? '');
-  late final TextEditingController _barcodeCtrl = TextEditingController(text: widget.existing?.barcode ?? '');
-  late final TextEditingController _categoryCtrl = TextEditingController(text: widget.existing?.categoryName ?? '');
+  late final TextEditingController _nameCtrl = TextEditingController(
+    text: widget.existing?.name ?? '',
+  );
+  late final TextEditingController _barcodeCtrl = TextEditingController(
+    text: widget.existing?.barcode ?? '',
+  );
+  late final TextEditingController _categoryCtrl = TextEditingController(
+    text: widget.existing?.categoryName ?? '',
+  );
   late final TextEditingController _priceCtrl = TextEditingController(
     text: widget.existing != null ? '${widget.existing!.sellingPrice}' : '',
   );
@@ -377,12 +597,16 @@ class _SoloProductModalState extends State<_SoloProductModal> {
             const SizedBox(height: 10),
             TextField(
               controller: _categoryCtrl,
-              decoration: const InputDecoration(labelText: 'Kategori (Opsional)'),
+              decoration: const InputDecoration(
+                labelText: 'Kategori (Opsional)',
+              ),
             ),
             const SizedBox(height: 10),
             TextField(
               controller: _barcodeCtrl,
-              decoration: const InputDecoration(labelText: 'Barcode (Opsional)'),
+              decoration: const InputDecoration(
+                labelText: 'Barcode (Opsional)',
+              ),
             ),
             const SizedBox(height: 10),
             Row(
@@ -391,7 +615,9 @@ class _SoloProductModalState extends State<_SoloProductModal> {
                   child: TextField(
                     controller: _priceCtrl,
                     keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'Harga Jual (Rp)'),
+                    decoration: const InputDecoration(
+                      labelText: 'Harga Jual (Rp)',
+                    ),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -407,7 +633,11 @@ class _SoloProductModalState extends State<_SoloProductModal> {
             const SizedBox(height: 12),
             Row(
               children: [
-                ProductThumb(size: 56, imageUrl: _imagePath, name: widget.existing?.name ?? ''),
+                ProductThumb(
+                  size: 56,
+                  imageUrl: _imagePath,
+                  name: widget.existing?.name ?? '',
+                ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: OutlinedButton.icon(
@@ -421,7 +651,9 @@ class _SoloProductModalState extends State<_SoloProductModal> {
                       }
                     },
                     icon: const Icon(Icons.photo_library_outlined, size: 18),
-                    label: Text(_imagePath == null ? 'Pilih Foto Produk' : 'Ganti Foto'),
+                    label: Text(
+                      _imagePath == null ? 'Pilih Foto Produk' : 'Ganti Foto',
+                    ),
                   ),
                 ),
                 if (_imagePath != null)
@@ -440,10 +672,15 @@ class _SoloProductModalState extends State<_SoloProductModal> {
                       final name = _nameCtrl.text.trim();
                       final rawPrice = _priceCtrl.text.trim();
                       final hasDigits = RegExp(r'\d').hasMatch(rawPrice);
-                      final price = hasDigits ? CurrencyFormatter.parse(rawPrice) : null;
+                      final price = hasDigits
+                          ? CurrencyFormatter.parse(rawPrice)
+                          : null;
                       final stock = int.tryParse(_stockCtrl.text.trim()) ?? 0;
                       if (name.isEmpty || price == null || price < 0) {
-                        setState(() => _errorMsg = 'Nama produk dan harga valid wajib diisi.');
+                        setState(
+                          () => _errorMsg =
+                              'Nama produk dan harga valid wajib diisi.',
+                        );
                         return;
                       }
                       setState(() => _saving = true);
@@ -469,7 +706,9 @@ class _SoloProductModalState extends State<_SoloProductModal> {
                         if (mounted) setState(() => _saving = false);
                       }
                     },
-              child: Text(existing == null ? 'Simpan Produk' : 'Simpan Perubahan'),
+              child: Text(
+                existing == null ? 'Simpan Produk' : 'Simpan Perubahan',
+              ),
             ),
             if (existing != null) ...[
               const SizedBox(height: 8),
@@ -518,7 +757,10 @@ class _SoloStockDialogState extends State<_SoloStockDialog> {
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text('Stok saat ini: ${widget.product.currentStock}', style: AppTheme.meta),
+          Text(
+            'Stok saat ini: ${widget.product.currentStock}',
+            style: AppTheme.meta,
+          ),
           const SizedBox(height: 12),
           SegmentedButton<bool>(
             segments: const [

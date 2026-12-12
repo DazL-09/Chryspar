@@ -21,7 +21,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? e]) : super(e ?? _openConnection());
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -44,6 +44,11 @@ class AppDatabase extends _$AppDatabase {
           }
           if (from < 6) {
             await m.addColumn(syncOutbox, syncOutbox.nextRetryAt);
+          }
+          if (from < 7) {
+            await m.addColumn(localOrders, localOrders.subtotal);
+            await m.addColumn(localOrders, localOrders.taxAmount);
+            await m.addColumn(localOrders, localOrders.taxBreakdownJson);
           }
         },
       );

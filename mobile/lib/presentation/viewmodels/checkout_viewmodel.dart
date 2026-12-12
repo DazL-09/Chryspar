@@ -176,6 +176,16 @@ class CheckoutViewModel extends Notifier<CheckoutState> {
         paymentMethod: paymentMethod,
         paymentAmount: BigInt.from(paymentAmount),
         changeAmount: BigInt.from(change),
+        subtotal: taxBreakdown.subtotal,
+        taxAmount: taxBreakdown.taxAmount,
+        taxBreakdown: taxBreakdown.lines
+            .map((t) => <String, dynamic>{
+                  'name': t.name,
+                  'rate_bps': t.rateBps,
+                  'tax_mode': t.taxMode,
+                  'amount': t.amount,
+                })
+            .toList(),
         cashierId: cashier.id,
         qrisProofUrl: paymentMethod == 'QRIS' ? qrisProof : null,
         customerName: customerName,

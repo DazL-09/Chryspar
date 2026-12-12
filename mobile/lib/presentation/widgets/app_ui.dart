@@ -415,8 +415,9 @@ String _productInitials(String name) {
       .where((e) => e.isNotEmpty)
       .toList();
   if (parts.isEmpty) return '?';
-  if (parts.length == 1)
+  if (parts.length == 1) {
     return parts[0].substring(0, parts[0].length >= 2 ? 2 : 1).toUpperCase();
+  }
   return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
 }
 
@@ -440,7 +441,11 @@ class ProductVisual extends StatelessWidget {
     final tint = _skuTint(name);
     if (trimmed.isNotEmpty) {
       return ProductThumb(
-          size: size, lowStock: lowStock, imageUrl: trimmed, name: name);
+        size: size,
+        lowStock: lowStock,
+        imageUrl: trimmed,
+        name: name,
+      );
     }
     return Container(
       width: size.isFinite ? size : null,
@@ -592,6 +597,153 @@ class ListCard extends StatelessWidget {
           ],
         ],
       ),
+    );
+  }
+}
+
+class SkeletonBox extends StatefulWidget {
+  const SkeletonBox({
+    super.key,
+    this.width,
+    this.height,
+    this.radius = AppTheme.radiusSm,
+  });
+
+  final double? width;
+  final double? height;
+  final double radius;
+
+  @override
+  State<SkeletonBox> createState() => _SkeletonBoxState();
+}
+
+class _SkeletonBoxState extends State<SkeletonBox>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1500),
+  );
+  bool _reduceMotion = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    if (reduceMotion != _reduceMotion) {
+      _reduceMotion = reduceMotion;
+      if (_reduceMotion) {
+        _controller.stop();
+        _controller.value = 0.5;
+      } else {
+        _controller.repeat();
+      }
+    } else if (!_reduceMotion && !_controller.isAnimating) {
+      _controller.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ExcludeSemantics(
+      child: AnimatedBuilder(
+        animation: _controller,
+        builder: (context, _) {
+          final t = Curves.easeInOut.transform(_controller.value);
+          final beginX = -2 + 4 * t;
+          return Container(
+            width: widget.width,
+            height: widget.height,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(widget.radius),
+              gradient: LinearGradient(
+                begin: Alignment(beginX, 0),
+                end: Alignment(beginX + 2, 0),
+                colors: const [
+                  Color(0xFFE8E8EC),
+                  Color(0xFFF7F7F8),
+                  Color(0xFFE8E8EC),
+                ],
+                stops: const [0, 0.5, 1],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class FadeIn extends StatefulWidget {
+  const FadeIn({super.key, required this.child, this.index = 0});
+
+  final Widget child;
+  final int index;
+
+  @override
+  State<FadeIn> createState() => _FadeInState();
+}
+
+class _FadeInState extends State<FadeIn> with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: Duration(milliseconds: 380 + widget.index.clamp(0, 8) * 45),
+  );
+  bool _reduceMotion = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    if (reduceMotion != _reduceMotion) {
+      _reduceMotion = reduceMotion;
+      if (_reduceMotion) {
+        _controller.value = 1;
+      } else if (_controller.status == AnimationStatus.completed) {
+        _controller.value = 0;
+        _controller.forward();
+      }
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.forward();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, child) {
+        final totalMs = 380 + widget.index.clamp(0, 8) * 45;
+        final begin = (totalMs - 380) / totalMs;
+        final t = Interval(
+          begin,
+          1,
+          curve: Curves.easeOutCubic,
+        ).transform(_controller.value);
+        return Opacity(
+          opacity: t,
+          child: Transform.translate(
+            offset: Offset(0, 6 * (1 - t)),
+            child: child,
+          ),
+        );
+      },
+      child: widget.child,
     );
   }
 }
@@ -868,7 +1020,10 @@ class SyncStatusDot extends StatelessWidget {
   }
 }
 
-Future<bool> showUnsyncedSyncDialog(BuildContext context, int pendingCount) async {
+Future<bool> showUnsyncedSyncDialog(
+  BuildContext context,
+  int pendingCount,
+) async {
   final choice = await showDialog<String>(
     context: context,
     builder: (dialogContext) => AlertDialog(

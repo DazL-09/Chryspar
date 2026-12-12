@@ -136,6 +136,9 @@ class SyncRepository {
     required String paymentMethod,
     required BigInt paymentAmount,
     required BigInt changeAmount,
+    int? subtotal,
+    int taxAmount = 0,
+    List<Map<String, dynamic>> taxBreakdown = const [],
     String? cashierId,
     String? qrisProofUrl,
     String? customerName,
@@ -149,6 +152,9 @@ class SyncRepository {
               id: orderId,
               shiftId: shiftId,
               invoiceNumber: invoiceNumber,
+              subtotal: Value(subtotal != null ? BigInt.from(subtotal) : null),
+              taxAmount: Value(BigInt.from(taxAmount)),
+              taxBreakdownJson: Value(taxBreakdown.isNotEmpty ? jsonEncode(taxBreakdown) : null),
               totalAmount: totalAmount,
               paymentMethod: paymentMethod,
               paymentAmount: paymentAmount,
@@ -760,11 +766,34 @@ class SyncRepository {
             final id = raw['id']?.toString() ?? '';
             if (id.isEmpty || unsyncedOrderIds.contains(id)) continue;
             final createdAt = DateTime.tryParse(raw['created_at']?.toString() ?? '') ?? DateTime.now().toUtc();
+            final rawTaxBreakdown = raw['tax_breakdown'];
+            final parsedTaxRateBps = (raw['tax_rate_bps'] as num?)?.toInt() ?? 0;
+            final parsedTaxAmount = BigInt.tryParse(raw['tax_amount']?.toString() ?? '0') ?? BigInt.zero;
+            final String? taxBreakdownJson;
+            if (rawTaxBreakdown is List && rawTaxBreakdown.isNotEmpty) {
+              taxBreakdownJson = jsonEncode(rawTaxBreakdown);
+            } else if (rawTaxBreakdown is String && rawTaxBreakdown.isNotEmpty) {
+              taxBreakdownJson = rawTaxBreakdown;
+            } else if (parsedTaxAmount > BigInt.zero && parsedTaxRateBps > 0) {
+              taxBreakdownJson = jsonEncode([
+                {
+                  'name': 'PPN',
+                  'rate_bps': parsedTaxRateBps,
+                  'tax_mode': raw['tax_mode']?.toString() ?? 'EXCLUSIVE',
+                  'amount': parsedTaxAmount.toInt(),
+                },
+              ]);
+            } else {
+              taxBreakdownJson = null;
+            }
             await database.into(database.localOrders).insertOnConflictUpdate(
                   LocalOrdersCompanion.insert(
                     id: id,
                     shiftId: raw['shift_id']?.toString() ?? '',
                     invoiceNumber: raw['invoice_number']?.toString() ?? id,
+                    subtotal: Value(BigInt.tryParse(raw['subtotal']?.toString() ?? '')),
+                    taxAmount: Value(parsedTaxAmount),
+                    taxBreakdownJson: Value(taxBreakdownJson),
                     totalAmount: BigInt.tryParse(raw['total_amount']?.toString() ?? '0') ?? BigInt.zero,
                     paymentMethod: raw['payment_method']?.toString() ?? 'CASH',
                     paymentAmount: BigInt.tryParse(raw['payment_amount']?.toString() ?? '0') ?? BigInt.zero,

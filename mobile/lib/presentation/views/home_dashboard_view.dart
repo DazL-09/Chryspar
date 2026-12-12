@@ -47,6 +47,7 @@ class HomeDashboardView extends ConsumerWidget {
     final lowStockAsync = ref.watch(homeLowStockProvider);
     final today = DateTime.now();
 
+    final isInitialLoading = ordersAsync.isLoading && ordersAsync.value == null;
     final orders = ordersAsync.value ?? [];
     final todayOrders = orders
         .where((o) => _isSameDay(o.createdAt, today))
@@ -81,7 +82,61 @@ class HomeDashboardView extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: 12),
-        if (products.isEmpty)
+        if (lowStockAsync.isLoading && lowStockAsync.value == null)
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final cols = Responsive.gridColumns(constraints.maxWidth);
+              return GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: cols,
+                  mainAxisExtent: 196,
+                  crossAxisSpacing: 12,
+                  mainAxisSpacing: 12,
+                ),
+                itemCount: cols * 2,
+                itemBuilder: (context, index) => FadeIn(
+                  index: index,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppTheme.surface,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppTheme.warn, width: 1.5),
+                    ),
+                    child: const Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(child: SkeletonBox(radius: AppTheme.radiusSm)),
+                        SizedBox(height: 10),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: FractionallySizedBox(
+                            widthFactor: 0.65,
+                            child: SkeletonBox(height: 13),
+                          ),
+                        ),
+                        SizedBox(height: 8),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: FractionallySizedBox(
+                            widthFactor: 0.4,
+                            child: SkeletonBox(height: 12),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          )
+        else if (products.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: EmptyState(
@@ -104,43 +159,49 @@ class HomeDashboardView extends ConsumerWidget {
               itemCount: products.length,
               itemBuilder: (context, index) {
                 final product = products[index];
-                return GestureDetector(
-                  onTap: onOpenInventory,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: AppTheme.surface,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppTheme.warn, width: 1.5),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Expanded(
-                          child: ProductVisual(
-                            name: product.name,
-                            lowStock: true,
-                            imageUrl: product.imageUrl,
+                return FadeIn(
+                  index: index,
+                  child: GestureDetector(
+                    onTap: onOpenInventory,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppTheme.surface,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: AppTheme.warn, width: 1.5),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(
+                            child: ProductVisual(
+                              name: product.name,
+                              lowStock: true,
+                              imageUrl: product.imageUrl,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 10),
-                        Text(
-                          product.name,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTheme.row.copyWith(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
+                          const SizedBox(height: 10),
+                          Text(
+                            product.name,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTheme.row.copyWith(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          l10n.inventoryOnlyLeft(product.currentStock),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTheme.meta.copyWith(color: AppTheme.warn),
-                        ),
-                      ],
+                          const SizedBox(height: 8),
+                          Text(
+                            l10n.inventoryOnlyLeft(product.currentStock),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTheme.meta.copyWith(color: AppTheme.warn),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 );
@@ -174,14 +235,23 @@ class HomeDashboardView extends ConsumerWidget {
                     Expanded(
                       child: Text(l10n.homeWeeklyRevenue, style: AppTheme.meta),
                     ),
-                    Text(
-                      CurrencyFormatter.formatBigInt(weekTotal),
-                      style: AppTheme.row,
-                    ),
+                    if (isInitialLoading)
+                      const SkeletonBox(width: 84, height: 18)
+                    else
+                      Text(
+                        CurrencyFormatter.formatBigInt(weekTotal),
+                        style: AppTheme.row,
+                      ),
                   ],
                 ),
                 const SizedBox(height: 20),
-                SizedBox(height: 142, child: _WeekChart(week: week, today: today)),
+                if (isInitialLoading)
+                  const SkeletonBox(height: 142, radius: AppTheme.radiusMd)
+                else
+                  SizedBox(
+                    height: 142,
+                    child: _WeekChart(week: week, today: today),
+                  ),
               ],
             ),
           ),
@@ -295,6 +365,7 @@ class HomeDashboardView extends ConsumerWidget {
                         icon: Icons.payments_outlined,
                         label: l10n.homeCashLabel,
                         value: CurrencyFormatter.formatBigInt(cash),
+                        loading: isInitialLoading,
                       ),
                     ),
                     Container(width: 1, height: 80, color: AppTheme.border),
@@ -303,6 +374,7 @@ class HomeDashboardView extends ConsumerWidget {
                         icon: Icons.qr_code_2,
                         label: 'Transfer',
                         value: CurrencyFormatter.formatBigInt(transfer),
+                        loading: isInitialLoading,
                       ),
                     ),
                   ],
@@ -387,11 +459,13 @@ class _PaymentStat extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.value,
+    this.loading = false,
   });
 
   final IconData icon;
   final String label;
   final String value;
+  final bool loading;
 
   @override
   Widget build(BuildContext context) {
@@ -415,12 +489,22 @@ class _PaymentStat extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 8),
-          Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppTheme.stat,
-          ),
+          if (loading)
+            const Align(
+              alignment: Alignment.centerLeft,
+              child: SkeletonBox(
+                width: 96,
+                height: 24,
+                radius: AppTheme.radiusMd,
+              ),
+            )
+          else
+            Text(
+              value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTheme.stat,
+            ),
         ],
       ),
     );

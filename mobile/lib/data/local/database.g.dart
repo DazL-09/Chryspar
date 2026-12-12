@@ -1438,6 +1438,39 @@ class $LocalOrdersTable extends LocalOrders
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _subtotalMeta = const VerificationMeta(
+    'subtotal',
+  );
+  @override
+  late final GeneratedColumn<BigInt> subtotal = GeneratedColumn<BigInt>(
+    'subtotal',
+    aliasedName,
+    true,
+    type: DriftSqlType.bigInt,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _taxAmountMeta = const VerificationMeta(
+    'taxAmount',
+  );
+  @override
+  late final GeneratedColumn<BigInt> taxAmount = GeneratedColumn<BigInt>(
+    'tax_amount',
+    aliasedName,
+    true,
+    type: DriftSqlType.bigInt,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _taxBreakdownJsonMeta = const VerificationMeta(
+    'taxBreakdownJson',
+  );
+  @override
+  late final GeneratedColumn<String> taxBreakdownJson = GeneratedColumn<String>(
+    'tax_breakdown_json',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _totalAmountMeta = const VerificationMeta(
     'totalAmount',
   );
@@ -1535,6 +1568,9 @@ class $LocalOrdersTable extends LocalOrders
     id,
     shiftId,
     invoiceNumber,
+    subtotal,
+    taxAmount,
+    taxBreakdownJson,
     totalAmount,
     paymentMethod,
     paymentAmount,
@@ -1579,6 +1615,27 @@ class $LocalOrdersTable extends LocalOrders
       );
     } else if (isInserting) {
       context.missing(_invoiceNumberMeta);
+    }
+    if (data.containsKey('subtotal')) {
+      context.handle(
+        _subtotalMeta,
+        subtotal.isAcceptableOrUnknown(data['subtotal']!, _subtotalMeta),
+      );
+    }
+    if (data.containsKey('tax_amount')) {
+      context.handle(
+        _taxAmountMeta,
+        taxAmount.isAcceptableOrUnknown(data['tax_amount']!, _taxAmountMeta),
+      );
+    }
+    if (data.containsKey('tax_breakdown_json')) {
+      context.handle(
+        _taxBreakdownJsonMeta,
+        taxBreakdownJson.isAcceptableOrUnknown(
+          data['tax_breakdown_json']!,
+          _taxBreakdownJsonMeta,
+        ),
+      );
     }
     if (data.containsKey('total_amount')) {
       context.handle(
@@ -1675,6 +1732,18 @@ class $LocalOrdersTable extends LocalOrders
         DriftSqlType.string,
         data['${effectivePrefix}invoice_number'],
       )!,
+      subtotal: attachedDatabase.typeMapping.read(
+        DriftSqlType.bigInt,
+        data['${effectivePrefix}subtotal'],
+      ),
+      taxAmount: attachedDatabase.typeMapping.read(
+        DriftSqlType.bigInt,
+        data['${effectivePrefix}tax_amount'],
+      ),
+      taxBreakdownJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}tax_breakdown_json'],
+      ),
       totalAmount: attachedDatabase.typeMapping.read(
         DriftSqlType.bigInt,
         data['${effectivePrefix}total_amount'],
@@ -1720,6 +1789,9 @@ class LocalOrder extends DataClass implements Insertable<LocalOrder> {
   final String id;
   final String shiftId;
   final String invoiceNumber;
+  final BigInt? subtotal;
+  final BigInt? taxAmount;
+  final String? taxBreakdownJson;
   final BigInt totalAmount;
   final String paymentMethod;
   final BigInt paymentAmount;
@@ -1732,6 +1804,9 @@ class LocalOrder extends DataClass implements Insertable<LocalOrder> {
     required this.id,
     required this.shiftId,
     required this.invoiceNumber,
+    this.subtotal,
+    this.taxAmount,
+    this.taxBreakdownJson,
     required this.totalAmount,
     required this.paymentMethod,
     required this.paymentAmount,
@@ -1747,6 +1822,15 @@ class LocalOrder extends DataClass implements Insertable<LocalOrder> {
     map['id'] = Variable<String>(id);
     map['shift_id'] = Variable<String>(shiftId);
     map['invoice_number'] = Variable<String>(invoiceNumber);
+    if (!nullToAbsent || subtotal != null) {
+      map['subtotal'] = Variable<BigInt>(subtotal);
+    }
+    if (!nullToAbsent || taxAmount != null) {
+      map['tax_amount'] = Variable<BigInt>(taxAmount);
+    }
+    if (!nullToAbsent || taxBreakdownJson != null) {
+      map['tax_breakdown_json'] = Variable<String>(taxBreakdownJson);
+    }
     map['total_amount'] = Variable<BigInt>(totalAmount);
     map['payment_method'] = Variable<String>(paymentMethod);
     map['payment_amount'] = Variable<BigInt>(paymentAmount);
@@ -1769,6 +1853,15 @@ class LocalOrder extends DataClass implements Insertable<LocalOrder> {
       id: Value(id),
       shiftId: Value(shiftId),
       invoiceNumber: Value(invoiceNumber),
+      subtotal: subtotal == null && nullToAbsent
+          ? const Value.absent()
+          : Value(subtotal),
+      taxAmount: taxAmount == null && nullToAbsent
+          ? const Value.absent()
+          : Value(taxAmount),
+      taxBreakdownJson: taxBreakdownJson == null && nullToAbsent
+          ? const Value.absent()
+          : Value(taxBreakdownJson),
       totalAmount: Value(totalAmount),
       paymentMethod: Value(paymentMethod),
       paymentAmount: Value(paymentAmount),
@@ -1795,6 +1888,9 @@ class LocalOrder extends DataClass implements Insertable<LocalOrder> {
       id: serializer.fromJson<String>(json['id']),
       shiftId: serializer.fromJson<String>(json['shiftId']),
       invoiceNumber: serializer.fromJson<String>(json['invoiceNumber']),
+      subtotal: serializer.fromJson<BigInt?>(json['subtotal']),
+      taxAmount: serializer.fromJson<BigInt?>(json['taxAmount']),
+      taxBreakdownJson: serializer.fromJson<String?>(json['taxBreakdownJson']),
       totalAmount: serializer.fromJson<BigInt>(json['totalAmount']),
       paymentMethod: serializer.fromJson<String>(json['paymentMethod']),
       paymentAmount: serializer.fromJson<BigInt>(json['paymentAmount']),
@@ -1812,6 +1908,9 @@ class LocalOrder extends DataClass implements Insertable<LocalOrder> {
       'id': serializer.toJson<String>(id),
       'shiftId': serializer.toJson<String>(shiftId),
       'invoiceNumber': serializer.toJson<String>(invoiceNumber),
+      'subtotal': serializer.toJson<BigInt?>(subtotal),
+      'taxAmount': serializer.toJson<BigInt?>(taxAmount),
+      'taxBreakdownJson': serializer.toJson<String?>(taxBreakdownJson),
       'totalAmount': serializer.toJson<BigInt>(totalAmount),
       'paymentMethod': serializer.toJson<String>(paymentMethod),
       'paymentAmount': serializer.toJson<BigInt>(paymentAmount),
@@ -1827,6 +1926,9 @@ class LocalOrder extends DataClass implements Insertable<LocalOrder> {
     String? id,
     String? shiftId,
     String? invoiceNumber,
+    Value<BigInt?> subtotal = const Value.absent(),
+    Value<BigInt?> taxAmount = const Value.absent(),
+    Value<String?> taxBreakdownJson = const Value.absent(),
     BigInt? totalAmount,
     String? paymentMethod,
     BigInt? paymentAmount,
@@ -1839,6 +1941,11 @@ class LocalOrder extends DataClass implements Insertable<LocalOrder> {
     id: id ?? this.id,
     shiftId: shiftId ?? this.shiftId,
     invoiceNumber: invoiceNumber ?? this.invoiceNumber,
+    subtotal: subtotal.present ? subtotal.value : this.subtotal,
+    taxAmount: taxAmount.present ? taxAmount.value : this.taxAmount,
+    taxBreakdownJson: taxBreakdownJson.present
+        ? taxBreakdownJson.value
+        : this.taxBreakdownJson,
     totalAmount: totalAmount ?? this.totalAmount,
     paymentMethod: paymentMethod ?? this.paymentMethod,
     paymentAmount: paymentAmount ?? this.paymentAmount,
@@ -1855,6 +1962,11 @@ class LocalOrder extends DataClass implements Insertable<LocalOrder> {
       invoiceNumber: data.invoiceNumber.present
           ? data.invoiceNumber.value
           : this.invoiceNumber,
+      subtotal: data.subtotal.present ? data.subtotal.value : this.subtotal,
+      taxAmount: data.taxAmount.present ? data.taxAmount.value : this.taxAmount,
+      taxBreakdownJson: data.taxBreakdownJson.present
+          ? data.taxBreakdownJson.value
+          : this.taxBreakdownJson,
       totalAmount: data.totalAmount.present
           ? data.totalAmount.value
           : this.totalAmount,
@@ -1884,6 +1996,9 @@ class LocalOrder extends DataClass implements Insertable<LocalOrder> {
           ..write('id: $id, ')
           ..write('shiftId: $shiftId, ')
           ..write('invoiceNumber: $invoiceNumber, ')
+          ..write('subtotal: $subtotal, ')
+          ..write('taxAmount: $taxAmount, ')
+          ..write('taxBreakdownJson: $taxBreakdownJson, ')
           ..write('totalAmount: $totalAmount, ')
           ..write('paymentMethod: $paymentMethod, ')
           ..write('paymentAmount: $paymentAmount, ')
@@ -1901,6 +2016,9 @@ class LocalOrder extends DataClass implements Insertable<LocalOrder> {
     id,
     shiftId,
     invoiceNumber,
+    subtotal,
+    taxAmount,
+    taxBreakdownJson,
     totalAmount,
     paymentMethod,
     paymentAmount,
@@ -1917,6 +2035,9 @@ class LocalOrder extends DataClass implements Insertable<LocalOrder> {
           other.id == this.id &&
           other.shiftId == this.shiftId &&
           other.invoiceNumber == this.invoiceNumber &&
+          other.subtotal == this.subtotal &&
+          other.taxAmount == this.taxAmount &&
+          other.taxBreakdownJson == this.taxBreakdownJson &&
           other.totalAmount == this.totalAmount &&
           other.paymentMethod == this.paymentMethod &&
           other.paymentAmount == this.paymentAmount &&
@@ -1931,6 +2052,9 @@ class LocalOrdersCompanion extends UpdateCompanion<LocalOrder> {
   final Value<String> id;
   final Value<String> shiftId;
   final Value<String> invoiceNumber;
+  final Value<BigInt?> subtotal;
+  final Value<BigInt?> taxAmount;
+  final Value<String?> taxBreakdownJson;
   final Value<BigInt> totalAmount;
   final Value<String> paymentMethod;
   final Value<BigInt> paymentAmount;
@@ -1944,6 +2068,9 @@ class LocalOrdersCompanion extends UpdateCompanion<LocalOrder> {
     this.id = const Value.absent(),
     this.shiftId = const Value.absent(),
     this.invoiceNumber = const Value.absent(),
+    this.subtotal = const Value.absent(),
+    this.taxAmount = const Value.absent(),
+    this.taxBreakdownJson = const Value.absent(),
     this.totalAmount = const Value.absent(),
     this.paymentMethod = const Value.absent(),
     this.paymentAmount = const Value.absent(),
@@ -1958,6 +2085,9 @@ class LocalOrdersCompanion extends UpdateCompanion<LocalOrder> {
     required String id,
     required String shiftId,
     required String invoiceNumber,
+    this.subtotal = const Value.absent(),
+    this.taxAmount = const Value.absent(),
+    this.taxBreakdownJson = const Value.absent(),
     required BigInt totalAmount,
     required String paymentMethod,
     required BigInt paymentAmount,
@@ -1978,6 +2108,9 @@ class LocalOrdersCompanion extends UpdateCompanion<LocalOrder> {
     Expression<String>? id,
     Expression<String>? shiftId,
     Expression<String>? invoiceNumber,
+    Expression<BigInt>? subtotal,
+    Expression<BigInt>? taxAmount,
+    Expression<String>? taxBreakdownJson,
     Expression<BigInt>? totalAmount,
     Expression<String>? paymentMethod,
     Expression<BigInt>? paymentAmount,
@@ -1992,6 +2125,9 @@ class LocalOrdersCompanion extends UpdateCompanion<LocalOrder> {
       if (id != null) 'id': id,
       if (shiftId != null) 'shift_id': shiftId,
       if (invoiceNumber != null) 'invoice_number': invoiceNumber,
+      if (subtotal != null) 'subtotal': subtotal,
+      if (taxAmount != null) 'tax_amount': taxAmount,
+      if (taxBreakdownJson != null) 'tax_breakdown_json': taxBreakdownJson,
       if (totalAmount != null) 'total_amount': totalAmount,
       if (paymentMethod != null) 'payment_method': paymentMethod,
       if (paymentAmount != null) 'payment_amount': paymentAmount,
@@ -2008,6 +2144,9 @@ class LocalOrdersCompanion extends UpdateCompanion<LocalOrder> {
     Value<String>? id,
     Value<String>? shiftId,
     Value<String>? invoiceNumber,
+    Value<BigInt?>? subtotal,
+    Value<BigInt?>? taxAmount,
+    Value<String?>? taxBreakdownJson,
     Value<BigInt>? totalAmount,
     Value<String>? paymentMethod,
     Value<BigInt>? paymentAmount,
@@ -2022,6 +2161,9 @@ class LocalOrdersCompanion extends UpdateCompanion<LocalOrder> {
       id: id ?? this.id,
       shiftId: shiftId ?? this.shiftId,
       invoiceNumber: invoiceNumber ?? this.invoiceNumber,
+      subtotal: subtotal ?? this.subtotal,
+      taxAmount: taxAmount ?? this.taxAmount,
+      taxBreakdownJson: taxBreakdownJson ?? this.taxBreakdownJson,
       totalAmount: totalAmount ?? this.totalAmount,
       paymentMethod: paymentMethod ?? this.paymentMethod,
       paymentAmount: paymentAmount ?? this.paymentAmount,
@@ -2045,6 +2187,15 @@ class LocalOrdersCompanion extends UpdateCompanion<LocalOrder> {
     }
     if (invoiceNumber.present) {
       map['invoice_number'] = Variable<String>(invoiceNumber.value);
+    }
+    if (subtotal.present) {
+      map['subtotal'] = Variable<BigInt>(subtotal.value);
+    }
+    if (taxAmount.present) {
+      map['tax_amount'] = Variable<BigInt>(taxAmount.value);
+    }
+    if (taxBreakdownJson.present) {
+      map['tax_breakdown_json'] = Variable<String>(taxBreakdownJson.value);
     }
     if (totalAmount.present) {
       map['total_amount'] = Variable<BigInt>(totalAmount.value);
@@ -2082,6 +2233,9 @@ class LocalOrdersCompanion extends UpdateCompanion<LocalOrder> {
           ..write('id: $id, ')
           ..write('shiftId: $shiftId, ')
           ..write('invoiceNumber: $invoiceNumber, ')
+          ..write('subtotal: $subtotal, ')
+          ..write('taxAmount: $taxAmount, ')
+          ..write('taxBreakdownJson: $taxBreakdownJson, ')
           ..write('totalAmount: $totalAmount, ')
           ..write('paymentMethod: $paymentMethod, ')
           ..write('paymentAmount: $paymentAmount, ')
@@ -4232,6 +4386,9 @@ typedef $$LocalOrdersTableCreateCompanionBuilder =
       required String id,
       required String shiftId,
       required String invoiceNumber,
+      Value<BigInt?> subtotal,
+      Value<BigInt?> taxAmount,
+      Value<String?> taxBreakdownJson,
       required BigInt totalAmount,
       required String paymentMethod,
       required BigInt paymentAmount,
@@ -4247,6 +4404,9 @@ typedef $$LocalOrdersTableUpdateCompanionBuilder =
       Value<String> id,
       Value<String> shiftId,
       Value<String> invoiceNumber,
+      Value<BigInt?> subtotal,
+      Value<BigInt?> taxAmount,
+      Value<String?> taxBreakdownJson,
       Value<BigInt> totalAmount,
       Value<String> paymentMethod,
       Value<BigInt> paymentAmount,
@@ -4304,6 +4464,21 @@ class $$LocalOrdersTableFilterComposer
 
   ColumnFilters<String> get invoiceNumber => $composableBuilder(
     column: $table.invoiceNumber,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<BigInt> get subtotal => $composableBuilder(
+    column: $table.subtotal,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<BigInt> get taxAmount => $composableBuilder(
+    column: $table.taxAmount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get taxBreakdownJson => $composableBuilder(
+    column: $table.taxBreakdownJson,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -4397,6 +4572,21 @@ class $$LocalOrdersTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<BigInt> get subtotal => $composableBuilder(
+    column: $table.subtotal,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<BigInt> get taxAmount => $composableBuilder(
+    column: $table.taxAmount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get taxBreakdownJson => $composableBuilder(
+    column: $table.taxBreakdownJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<BigInt> get totalAmount => $composableBuilder(
     column: $table.totalAmount,
     builder: (column) => ColumnOrderings(column),
@@ -4455,6 +4645,17 @@ class $$LocalOrdersTableAnnotationComposer
 
   GeneratedColumn<String> get invoiceNumber => $composableBuilder(
     column: $table.invoiceNumber,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<BigInt> get subtotal =>
+      $composableBuilder(column: $table.subtotal, builder: (column) => column);
+
+  GeneratedColumn<BigInt> get taxAmount =>
+      $composableBuilder(column: $table.taxAmount, builder: (column) => column);
+
+  GeneratedColumn<String> get taxBreakdownJson => $composableBuilder(
+    column: $table.taxBreakdownJson,
     builder: (column) => column,
   );
 
@@ -4551,6 +4752,9 @@ class $$LocalOrdersTableTableManager
                 Value<String> id = const Value.absent(),
                 Value<String> shiftId = const Value.absent(),
                 Value<String> invoiceNumber = const Value.absent(),
+                Value<BigInt?> subtotal = const Value.absent(),
+                Value<BigInt?> taxAmount = const Value.absent(),
+                Value<String?> taxBreakdownJson = const Value.absent(),
                 Value<BigInt> totalAmount = const Value.absent(),
                 Value<String> paymentMethod = const Value.absent(),
                 Value<BigInt> paymentAmount = const Value.absent(),
@@ -4564,6 +4768,9 @@ class $$LocalOrdersTableTableManager
                 id: id,
                 shiftId: shiftId,
                 invoiceNumber: invoiceNumber,
+                subtotal: subtotal,
+                taxAmount: taxAmount,
+                taxBreakdownJson: taxBreakdownJson,
                 totalAmount: totalAmount,
                 paymentMethod: paymentMethod,
                 paymentAmount: paymentAmount,
@@ -4579,6 +4786,9 @@ class $$LocalOrdersTableTableManager
                 required String id,
                 required String shiftId,
                 required String invoiceNumber,
+                Value<BigInt?> subtotal = const Value.absent(),
+                Value<BigInt?> taxAmount = const Value.absent(),
+                Value<String?> taxBreakdownJson = const Value.absent(),
                 required BigInt totalAmount,
                 required String paymentMethod,
                 required BigInt paymentAmount,
@@ -4592,6 +4802,9 @@ class $$LocalOrdersTableTableManager
                 id: id,
                 shiftId: shiftId,
                 invoiceNumber: invoiceNumber,
+                subtotal: subtotal,
+                taxAmount: taxAmount,
+                taxBreakdownJson: taxBreakdownJson,
                 totalAmount: totalAmount,
                 paymentMethod: paymentMethod,
                 paymentAmount: paymentAmount,

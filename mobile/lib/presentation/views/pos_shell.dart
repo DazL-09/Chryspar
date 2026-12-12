@@ -22,12 +22,19 @@ class PosShell extends ConsumerStatefulWidget {
 }
 
 class _PosShellState extends ConsumerState<PosShell> with WidgetsBindingObserver {
+  static const MethodChannel _exitNotifChannel = MethodChannel('chryspar/exit_notification');
   int _index = 0;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _exitNotifChannel.invokeMethod<void>('requestNotificationPermission').catchError((_) {});
+        _syncNativePendingWarning();
+      });
+    }
   }
 
   @override
@@ -39,6 +46,9 @@ class _PosShellState extends ConsumerState<PosShell> with WidgetsBindingObserver
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final identity = ref.read(terminalIdentityProvider);
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive) {
+      _syncNativePendingWarning();
+    }
     if (identity.isSolo) return;
 
     if (state == AppLifecycleState.resumed) {
@@ -46,6 +56,46 @@ class _PosShellState extends ConsumerState<PosShell> with WidgetsBindingObserver
     } else if (state == AppLifecycleState.paused) {
       ref.read(syncWorkerProvider).flushOutbox();
     }
+  }
+
+  Future<void> _syncNativePendingWarning() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      final identity = ref.read(terminalIdentityProvider);
+      final activeShift = ref.read(activeShiftProvider);
+      final unsyncedCount = identity.isSolo
+          ? 0
+          : (await ref.read(databaseProvider).getUnsyncedOutbox()).length;
+      await _exitNotifChannel.invokeMethod<void>('setPendingWarning', {
+        'hasActiveShift': activeShift != null,
+        'unsyncedCount': unsyncedCount,
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _showForcedExitNotification({
+    required int unsyncedCount,
+    required bool hasActiveShift,
+  }) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      String title = 'Chryspar POS Ditutup';
+      String body = 'Aplikasi ditutup paksa. Buka kembali untuk melanjutkan operasional kasir.';
+      if (unsyncedCount > 0 && hasActiveShift) {
+        title = 'Peringatan: Data & Shift Belum Selesai';
+        body = 'Masih ada $unsyncedCount data belum tersinkronisasi dan shift kasir masih terbuka.';
+      } else if (unsyncedCount > 0) {
+        title = 'Peringatan: Data Belum Tersinkronisasi';
+        body = 'Masih ada $unsyncedCount data transaksi/shift yang belum dikirim ke server.';
+      } else if (hasActiveShift) {
+        title = 'Peringatan: Shift Masih Terbuka';
+        body = 'Anda menutup aplikasi saat shift kasir masih aktif. Jangan lupa tutup shift.';
+      }
+      await _exitNotifChannel.invokeMethod<void>('showExitNotification', {
+        'title': title,
+        'body': body,
+      });
+    } catch (_) {}
   }
 
   Future<void> _syncOnResume(String storeId) async {
@@ -67,40 +117,74 @@ class _PosShellState extends ConsumerState<PosShell> with WidgetsBindingObserver
 
   Future<void> _handleRootPop() async {
     final identity = ref.read(terminalIdentityProvider);
-    if (!identity.isSolo) {
-      final pending = await ref.read(databaseProvider).getPendingOutbox();
-      if (pending.isNotEmpty) {
-        if (!mounted) return;
-        await showDialog<void>(
-          context: context,
-          builder: (dialogContext) => AlertDialog(
-            title: const Text('Data Belum Tersinkronisasi'),
-            content: Text(
-              'Masih ada ${pending.length} data transaksi/shift yang belum tersinkronisasi ke server.',
-            ),
-            actions: [
-              TextButton(
-                onPressed: () {
-                  Navigator.of(dialogContext).pop();
-                  SystemNavigator.pop();
-                },
-                child: const Text('Tetap Keluar'),
-              ),
-              FilledButton(
-                onPressed: () async {
-                  Navigator.of(dialogContext).pop();
-                  await ref.read(syncWorkerProvider).flushOutbox();
-                  SystemNavigator.pop();
-                },
-                child: const Text('Sync & Keluar'),
-              ),
-            ],
-          ),
-        );
-        return;
-      }
+    final activeShift = ref.read(activeShiftProvider);
+    final unsyncedCount = identity.isSolo
+        ? 0
+        : (await ref.read(databaseProvider).getUnsyncedOutbox()).length;
+
+    if (!mounted) return;
+
+    final hasActiveShift = activeShift != null;
+    final String title;
+    final String message;
+
+    if (unsyncedCount > 0 && hasActiveShift) {
+      title = 'Peringatan Keluar Aplikasi';
+      message =
+          'Masih ada $unsyncedCount data belum tersinkronisasi dan shift kasir masih terbuka. Jika memaksa keluar, data berisiko tertunda.';
+    } else if (unsyncedCount > 0) {
+      title = 'Data Belum Tersinkronisasi';
+      message =
+          'Masih ada $unsyncedCount data transaksi/shift yang belum tersinkronisasi ke server.';
+    } else if (hasActiveShift) {
+      title = 'Shift Kasir Masih Terbuka';
+      message =
+          'Shift kasir masih aktif. Tutup shift terlebih dahulu atau tetap keluar dari aplikasi?';
+    } else {
+      title = 'Tutup Aplikasi?';
+      message = 'Yakin ingin menutup Chryspar POS sekarang?';
     }
-    SystemNavigator.pop();
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Batal'),
+          ),
+          TextButton(
+            onPressed: () async {
+              Navigator.of(dialogContext).pop();
+              await _showForcedExitNotification(
+                unsyncedCount: unsyncedCount,
+                hasActiveShift: hasActiveShift,
+              );
+              SystemNavigator.pop();
+            },
+            child: const Text('Tetap Keluar'),
+          ),
+          if (unsyncedCount > 0)
+            FilledButton(
+              onPressed: () async {
+                Navigator.of(dialogContext).pop();
+                await ref.read(syncWorkerProvider).flushOutbox();
+                final remaining = (await ref.read(databaseProvider).getUnsyncedOutbox()).length;
+                if (remaining > 0 || hasActiveShift) {
+                  await _showForcedExitNotification(
+                    unsyncedCount: remaining,
+                    hasActiveShift: hasActiveShift,
+                  );
+                }
+                SystemNavigator.pop();
+              },
+              child: const Text('Sync & Keluar'),
+            ),
+        ],
+      ),
+    );
   }
 
   void _openBasket(int catalogIndex) {

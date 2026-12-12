@@ -43,6 +43,9 @@ class LocalOrders extends Table {
   TextColumn get id => text()();
   TextColumn get shiftId => text()();
   TextColumn get invoiceNumber => text()();
+  Int64Column get subtotal => int64().nullable()();
+  Int64Column get taxAmount => int64().nullable()();
+  TextColumn get taxBreakdownJson => text().nullable()();
   Int64Column get totalAmount => int64()();
   TextColumn get paymentMethod => text()(); 
   Int64Column get paymentAmount => int64()();

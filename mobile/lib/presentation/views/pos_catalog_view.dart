@@ -167,6 +167,17 @@ class PosCatalogView extends ConsumerWidget {
                                       cat.name,
                                   onTap: () => vm.selectCategory(cat.name),
                                 ),
+                              if (categoriesAsync.isLoading &&
+                                  categoriesAsync.value == null)
+                                for (var i = 0; i < 3; i++)
+                                  const Padding(
+                                    padding: EdgeInsets.only(right: 8),
+                                    child: SkeletonBox(
+                                      width: 64,
+                                      height: 36,
+                                      radius: AppTheme.radiusSm,
+                                    ),
+                                  ),
                             ],
                           ),
                         ),
@@ -204,7 +215,9 @@ class PosCatalogView extends ConsumerWidget {
         ),
         Expanded(
           child: productsAsync.when(
-            loading: () => const Center(child: CircularProgressIndicator()),
+            loading: () => catalogState.isGridView
+                ? _productGridSkeleton()
+                : _productListSkeleton(),
             error: (e, _) => Center(child: Text('$e')),
             data: (allProducts) {
               final products = vm.filterProducts(allProducts);
@@ -244,21 +257,24 @@ class PosCatalogView extends ConsumerWidget {
                           final product = products[index];
                           final cartItems = ref.watch(cartProvider);
                           final cartQty = cartItems[product.id]?.quantity ?? 0;
-                          return _ProductCard(
-                            product: product,
-                            lowStock:
-                                product.currentStock <=
-                                CatalogViewModel.lowStockThreshold,
-                            cartQty: cartQty,
-                            onAdd: () => ref
-                                .read(cartProvider.notifier)
-                                .addProduct(product),
-                            onDecrement: () => ref
-                                .read(cartProvider.notifier)
-                                .updateQuantity(product.id, cartQty - 1),
-                            onIncrement: () => ref
-                                .read(cartProvider.notifier)
-                                .updateQuantity(product.id, cartQty + 1),
+                          return FadeIn(
+                            index: index,
+                            child: _ProductCard(
+                              product: product,
+                              lowStock:
+                                  product.currentStock <=
+                                  CatalogViewModel.lowStockThreshold,
+                              cartQty: cartQty,
+                              onAdd: () => ref
+                                  .read(cartProvider.notifier)
+                                  .addProduct(product),
+                              onDecrement: () => ref
+                                  .read(cartProvider.notifier)
+                                  .updateQuantity(product.id, cartQty - 1),
+                              onIncrement: () => ref
+                                  .read(cartProvider.notifier)
+                                  .updateQuantity(product.id, cartQty + 1),
+                            ),
                           );
                         },
                       ),
@@ -274,21 +290,24 @@ class PosCatalogView extends ConsumerWidget {
                         final product = products[index];
                         final cartItems = ref.watch(cartProvider);
                         final cartQty = cartItems[product.id]?.quantity ?? 0;
-                        return _ProductListTile(
-                          product: product,
-                          lowStock:
-                              product.currentStock <=
-                              CatalogViewModel.lowStockThreshold,
-                          cartQty: cartQty,
-                          onAdd: () => ref
-                              .read(cartProvider.notifier)
-                              .addProduct(product),
-                          onDecrement: () => ref
-                              .read(cartProvider.notifier)
-                              .updateQuantity(product.id, cartQty - 1),
-                          onIncrement: () => ref
-                              .read(cartProvider.notifier)
-                              .updateQuantity(product.id, cartQty + 1),
+                        return FadeIn(
+                          index: index,
+                          child: _ProductListTile(
+                            product: product,
+                            lowStock:
+                                product.currentStock <=
+                                CatalogViewModel.lowStockThreshold,
+                            cartQty: cartQty,
+                            onAdd: () => ref
+                                .read(cartProvider.notifier)
+                                .addProduct(product),
+                            onDecrement: () => ref
+                                .read(cartProvider.notifier)
+                                .updateQuantity(product.id, cartQty - 1),
+                            onIncrement: () => ref
+                                .read(cartProvider.notifier)
+                                .updateQuantity(product.id, cartQty + 1),
+                          ),
                         );
                       },
                     );
@@ -304,6 +323,108 @@ class PosCatalogView extends ConsumerWidget {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _productGridSkeleton() {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final cols = Responsive.gridColumns(constraints.maxWidth);
+        return GridView.builder(
+          physics: const NeverScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(16),
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: cols,
+            mainAxisExtent: 232,
+            crossAxisSpacing: 12,
+            mainAxisSpacing: 12,
+          ),
+          itemCount: cols * 3,
+          itemBuilder: (context, index) => FadeIn(
+            index: index,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: AppTheme.surface,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppTheme.border),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Expanded(child: SkeletonBox(radius: AppTheme.radiusSm)),
+                  const SizedBox(height: 10),
+                  const Align(
+                    alignment: Alignment.centerLeft,
+                    child: FractionallySizedBox(
+                      widthFactor: 0.7,
+                      child: SkeletonBox(height: 13),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  const Row(
+                    children: [
+                      Expanded(child: SkeletonBox(height: 13)),
+                      SizedBox(width: 8),
+                      SkeletonBox(width: 32, height: 32, radius: 999),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _productListSkeleton() {
+    return ListView.separated(
+      physics: const NeverScrollableScrollPhysics(),
+      padding: const EdgeInsets.all(16),
+      itemCount: 6,
+      separatorBuilder: (_, _) => const SizedBox(height: 10),
+      itemBuilder: (context, index) => FadeIn(
+        index: index,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(
+            color: AppTheme.surface,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: AppTheme.border),
+          ),
+          child: const Row(
+            children: [
+              SkeletonBox(width: 56, height: 56, radius: AppTheme.radiusSm),
+              SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: FractionallySizedBox(
+                        widthFactor: 0.6,
+                        child: SkeletonBox(height: 14),
+                      ),
+                    ),
+                    SizedBox(height: 6),
+                    Row(
+                      children: [
+                        SkeletonBox(width: 70, height: 12),
+                        SizedBox(width: 8),
+                        SkeletonBox(width: 44, height: 18, radius: 999),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              SizedBox(width: 8),
+              SkeletonBox(width: 32, height: 32, radius: 999),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
