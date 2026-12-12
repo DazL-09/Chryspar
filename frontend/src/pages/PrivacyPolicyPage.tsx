@@ -63,7 +63,7 @@ const CONTENT = {
         paragraph:
           'Anda dapat menghapus akun langsung melalui menu Pengaturan Akun di Web CMS, atau mengirim permohonan lewat email.',
         steps: [
-          'Kirim email ke privacy@chryspar.com dari alamat email yang terdaftar.',
+          'Kirim email ke mabdulazizx30@gmail.com dari alamat email yang terdaftar.',
           'Tulis subjek "Permintaan Penghapusan Akun & Data" beserta nama lengkap dan nama usaha Anda.',
           'Kami memverifikasi kepemilikan akun dan menghapus data akun, token perangkat, serta data usaha maksimal dalam 14 hari kerja, kecuali catatan yang wajib disimpan oleh aturan pajak atau hukum.',
         ],
@@ -132,7 +132,7 @@ const CONTENT = {
         paragraph:
           'You can delete your account directly from Account Settings in the Web CMS, or request deletion by email.',
         steps: [
-          'Send an email to privacy@chryspar.com from your registered email address.',
+          'Send an email to mabdulazizx30@gmail.com from your registered email address.',
           'Include the subject "Account & Data Deletion Request" along with your full name and business name.',
           'We verify ownership and delete your account, device tokens, and business data within 14 business days, except records required by tax or accounting law.',
         ],
@@ -192,8 +192,8 @@ export const PrivacyPolicyPage: React.FC = () => {
         <footer className="pt-6 border-t border-[#E5E7EB] flex flex-wrap items-center justify-between gap-2 text-xs text-[#71717A]">
           <span>
             {copy.contact}{' '}
-            <a href="mailto:privacy@chryspar.com" className="text-[#18181B] underline underline-offset-4">
-              privacy@chryspar.com
+            <a href="mailto:mabdulazizx30@gmail.com" className="text-[#18181B] underline underline-offset-4">
+              mabdulazizx30@gmail.com
             </a>
           </span>
           <Link to="/terms" className="text-[#18181B] underline underline-offset-4">

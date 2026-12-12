@@ -132,8 +132,8 @@ export const TermsPage: React.FC = () => {
         <footer className="pt-6 border-t border-[#E5E7EB] flex flex-wrap items-center justify-between gap-2 text-xs text-[#71717A]">
           <span>
             {copy.contact}{' '}
-            <a href="mailto:support@chryspar.com" className="text-[#18181B] underline underline-offset-4">
-              support@chryspar.com
+            <a href="mailto:mabdulazizx30@gmail.com" className="text-[#18181B] underline underline-offset-4">
+              mabdulazizx30@gmail.com
             </a>
           </span>
           <Link to="/privacy" className="text-[#18181B] underline underline-offset-4">

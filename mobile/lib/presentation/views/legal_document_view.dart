@@ -159,7 +159,7 @@ const List<_LegalSectionData> _privacySections = [
     title: '4. Penghapusan Akun & Data',
     paragraphs: [
       'Pemilik akun (Owner) atau pengguna berhak mengajukan penghapusan akun dan data sesuai ketentuan Google Play Store Data Safety.',
-      'Kirim email ke privacy@chryspar.com dari email akun terdaftar dengan subjek "Permintaan Penghapusan Akun & Data" beserta nama lengkap dan nama perusahaan/gerai. Permintaan diproses maksimal 14 hari kerja (kecuali data yang wajib disimpan sesuai ketentuan hukum/perpajakan).',
+      'Kirim email ke mabdulazizx30@gmail.com dari email akun terdaftar dengan subjek "Permintaan Penghapusan Akun & Data" beserta nama lengkap dan nama perusahaan/gerai. Permintaan diproses maksimal 14 hari kerja (kecuali data yang wajib disimpan sesuai ketentuan hukum/perpajakan).',
     ],
   ),
 ];
@@ -194,7 +194,7 @@ const List<_LegalSectionData> _termsSections = [
   _LegalSectionData(
     title: '5. Batasan Tanggung Jawab & Hukum Berlaku',
     paragraphs: [
-      'Layanan disediakan sebagaimana adanya ("as is"). Ketentuan ini diatur berdasarkan hukum Republik Indonesia. Untuk bantuan hubungi support@chryspar.com.',
+      'Layanan disediakan sebagaimana adanya ("as is"). Ketentuan ini diatur berdasarkan hukum Republik Indonesia. Untuk bantuan hubungi mabdulazizx30@gmail.com.',
     ],
   ),
 ];
