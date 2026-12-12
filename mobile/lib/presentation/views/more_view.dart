@@ -1,12 +1,15 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../core/l10n/l10n_ext.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/responsive.dart';
 import '../../data/local/database.dart';
 import '../../services/json_backup_service.dart';
@@ -46,12 +49,7 @@ class MoreView extends ConsumerWidget {
       ], subject: 'Backup Chryspar Solo');
     } catch (e) {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Gagal export backup: $e'),
-          backgroundColor: AppTheme.danger,
-        ),
-      );
+      showAppSnackBar(context, 'Gagal export backup: $e', backgroundColor: AppTheme.danger);
     }
   }
 
@@ -68,25 +66,87 @@ class MoreView extends ConsumerWidget {
 
     try {
       final counts = await JsonBackupService().importFromJson(db, raw);
+      try {
+        final decoded = jsonDecode(raw);
+        final backupStoreInfo = decoded is Map ? decoded['store_info'] : null;
+        if (backupStoreInfo is Map && backupStoreInfo['currency_code'] is String) {
+          await ref
+              .read(pinSecurityProvider)
+              .setStoreCurrencyCode(backupStoreInfo['currency_code'] as String);
+          await ref.read(terminalIdentityProvider.notifier).refresh();
+        }
+      } catch (_) {}
       await ref.read(activeShiftProvider.notifier).refreshActiveShift();
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Restore selesai: ${counts['products']} produk, ${counts['orders']} order.',
-          ),
-          backgroundColor: AppTheme.success,
-        ),
+      showAppSnackBar(
+        context,
+        'Restore selesai: ${counts['products']} produk, ${counts['orders']} order.',
+        backgroundColor: AppTheme.success,
       );
     } catch (e) {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Gagal restore JSON: $e'),
-          backgroundColor: AppTheme.danger,
-        ),
-      );
+      showAppSnackBar(context, 'Gagal restore JSON: $e', backgroundColor: AppTheme.danger);
     }
+  }
+
+  Future<void> _pickSoloCurrency(BuildContext context, WidgetRef ref) async {
+    final identity = ref.read(terminalIdentityProvider);
+    final picked = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Mata Uang'),
+        content: SizedBox(
+          width: 320,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final currency in CurrencyFormatter.supportedCurrencies.values)
+                ListTile(
+                  title: Text(currency.label),
+                  trailing: currency.code == identity.currencyCode
+                      ? const Icon(Icons.check, color: AppTheme.ink)
+                      : null,
+                  onTap: () => Navigator.of(dialogContext).pop(currency.code),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: Text(context.l10n.commonCancel),
+          ),
+        ],
+      ),
+    );
+    if (picked == null || picked == identity.currencyCode || !context.mounted) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Ganti Mata Uang?'),
+        content: const Text(
+          'Harga dan nominal tersimpan tidak dikonversi — hanya tampilannya yang berubah mengikuti mata uang baru.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(context.l10n.commonCancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Ganti Mata Uang'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    await ref.read(pinSecurityProvider).setStoreCurrencyCode(picked);
+    await ref.read(terminalIdentityProvider.notifier).refresh();
+    if (!context.mounted) return;
+    showAppSnackBar(
+      context,
+      'Mata uang diganti ke ${CurrencyFormatter.supportedCurrencies[picked]?.label ?? picked}',
+    );
   }
 
   Future<void> _showBackupOptions(
@@ -237,9 +297,7 @@ class MoreView extends ConsumerWidget {
         final stillPending = await db.getUnsyncedOutbox();
         if (stillPending.isNotEmpty) {
           if (!context.mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Masih ada data yang belum tersinkronisasi. Logout dibatalkan.')),
-          );
+          showAppSnackBar(context, 'Masih ada data yang belum tersinkronisasi. Logout dibatalkan.');
           return;
         }
       }
@@ -255,6 +313,78 @@ class MoreView extends ConsumerWidget {
     Navigator.of(
       context,
     ).pushAndRemoveUntil(smoothRoute(const SetupModeView()), (route) => false);
+  }
+
+  Future<void> _showCustomerSupport(BuildContext context) async {
+    const supportEmail = 'mabdulazizx30@gmail.com';
+    const channel = MethodChannel('chryspar/deep_link');
+    try {
+      final launched = await channel.invokeMethod<bool>('openMailto', {
+        'email': supportEmail,
+        'subject': 'Bantuan Chryspar POS',
+      });
+      if (launched == true) return;
+    } catch (_) {}
+    if (!context.mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Customer Support'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Butuh bantuan kendala kasir, pairing perangkat, atau sinkronisasi data? Hubungi tim kami:',
+              style: AppTheme.body.copyWith(color: AppTheme.inkMuted),
+            ),
+            const SizedBox(height: 12),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppTheme.fill,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Row(
+                children: [
+                  Icon(Icons.email_outlined, size: 18, color: AppTheme.ink),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: SelectableText(
+                      supportEmail,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.ink,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Tutup'),
+          ),
+          FilledButton.icon(
+            onPressed: () async {
+              await Clipboard.setData(const ClipboardData(text: supportEmail));
+              if (dialogContext.mounted) {
+                Navigator.of(dialogContext).pop();
+              }
+              if (context.mounted) {
+                showAppSnackBar(context, 'Email support disalin ke clipboard.');
+              }
+            },
+            icon: const Icon(Icons.copy, size: 16),
+            label: const Text('Salin Email'),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -313,27 +443,29 @@ class MoreView extends ConsumerWidget {
                       const SizedBox(height: 10),
                       ListCard(
                         children: [
-                          if (shiftOpen)
-                            _MenuRow(
-                              icon: Icons.point_of_sale_outlined,
-                              label: l10n.moreCloseShift,
-                              subtitle: l10n.moreCloseShiftSubtitle,
-                              onTap: () => showAdaptiveSheet(
-                                context: context,
-                                builder: (_) =>
-                                    const ShiftModal(isOpening: false),
+                          if (!identity.isSolo) ...[
+                            if (shiftOpen)
+                              _MenuRow(
+                                icon: Icons.point_of_sale_outlined,
+                                label: l10n.moreCloseShift,
+                                subtitle: l10n.moreCloseShiftSubtitle,
+                                onTap: () => showAdaptiveSheet(
+                                  context: context,
+                                  builder: (_) =>
+                                      const ShiftModal(isOpening: false),
+                                ),
+                              )
+                            else
+                              _MenuRow(
+                                icon: Icons.lock_open_outlined,
+                                label: l10n.moreOpenRegister,
+                                onTap: () => showAdaptiveSheet(
+                                  context: context,
+                                  builder: (_) =>
+                                      const ShiftModal(isOpening: true),
+                                ),
                               ),
-                            )
-                          else
-                            _MenuRow(
-                              icon: Icons.lock_open_outlined,
-                              label: l10n.moreOpenRegister,
-                              onTap: () => showAdaptiveSheet(
-                                context: context,
-                                builder: (_) =>
-                                    const ShiftModal(isOpening: true),
-                              ),
-                            ),
+                          ],
                           _MenuRow(
                             icon: Icons.lock_outline,
                             label: l10n.moreLockScreen,
@@ -354,38 +486,39 @@ class MoreView extends ConsumerWidget {
                       const SizedBox(height: 10),
                       ListCard(
                         children: [
-                          _MenuRow(
-                            icon: Icons.sync_outlined,
-                            label: l10n.moreOfflineQueue,
-                            trailing: queued == 0
-                                ? Text(
-                                    l10n.moreSynced,
-                                    style: AppTheme.meta.copyWith(
-                                      color: AppTheme.inkMuted,
-                                    ),
-                                  )
-                                : Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 4,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: AppTheme.ink,
-                                      borderRadius: BorderRadius.circular(999),
-                                    ),
-                                    child: Text(
-                                      '$queued',
+                          if (!identity.isSolo)
+                            _MenuRow(
+                              icon: Icons.sync_outlined,
+                              label: l10n.moreOfflineQueue,
+                              trailing: queued == 0
+                                  ? Text(
+                                      l10n.moreSynced,
                                       style: AppTheme.meta.copyWith(
-                                        color: AppTheme.surface,
-                                        fontWeight: FontWeight.w600,
+                                        color: AppTheme.inkMuted,
+                                      ),
+                                    )
+                                  : Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 4,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: AppTheme.ink,
+                                        borderRadius: BorderRadius.circular(999),
+                                      ),
+                                      child: Text(
+                                        '$queued',
+                                        style: AppTheme.meta.copyWith(
+                                          color: AppTheme.surface,
+                                          fontWeight: FontWeight.w600,
+                                        ),
                                       ),
                                     ),
-                                  ),
-                            onTap: () => showAdaptiveSheet(
-                              context: context,
-                              builder: (_) => const SyncStatusSheet(),
+                              onTap: () => showAdaptiveSheet(
+                                context: context,
+                                builder: (_) => const SyncStatusSheet(),
+                              ),
                             ),
-                          ),
                           if (identity.isSolo)
                             _MenuRow(
                               icon: Icons.backup_outlined,
@@ -396,6 +529,11 @@ class MoreView extends ConsumerWidget {
                             icon: Icons.store_outlined,
                             label: l10n.moreStoreCompanyInfo,
                             onTap: () => _showStoreCompanyInfo(context, ref),
+                          ),
+                          _MenuRow(
+                            icon: Icons.support_agent_outlined,
+                            label: 'Customer Support',
+                            onTap: () => _showCustomerSupport(context),
                           ),
                         ],
                       ),
@@ -423,6 +561,18 @@ class MoreView extends ConsumerWidget {
                                   .setLocale(code),
                             ),
                           ),
+                          if (identity.isSolo)
+                            _MenuRow(
+                              icon: Icons.payments_outlined,
+                              label: 'Mata Uang',
+                              trailing: Text(
+                                identity.currencyCode,
+                                style: AppTheme.meta.copyWith(
+                                  color: AppTheme.inkMuted,
+                                ),
+                              ),
+                              onTap: () => _pickSoloCurrency(context, ref),
+                            ),
                           _MenuRow(
                             icon: identity.isSolo
                                 ? Icons.delete_forever_outlined

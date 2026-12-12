@@ -20,14 +20,10 @@ class PosCatalogView extends ConsumerWidget {
           .read(catalogViewModelProvider.notifier)
           .refreshCatalog();
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(err ?? 'Katalog produk & stok diperbarui.')),
-      );
+      showAppSnackBar(context, err ?? 'Katalog produk & stok diperbarui.');
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Gagal memperbarui katalog: $e')),
-        );
+        showAppSnackBar(context, 'Gagal memperbarui katalog: $e');
       }
     }
   }
@@ -44,16 +40,10 @@ class PosCatalogView extends ConsumerWidget {
     if (!context.mounted) return;
     if (product != null) {
       ref.read(cartProvider.notifier).addProduct(product);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Ditambahkan: ${product.name}')));
+      showAppSnackBar(context, 'Ditambahkan: ${product.name}');
     } else {
       vm.setSearchQuery(code);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Barcode $code tidak ditemukan di katalog lokal'),
-        ),
-      );
+      showAppSnackBar(context, 'Barcode $code tidak ditemukan di katalog lokal');
     }
   }
 
@@ -64,9 +54,10 @@ class PosCatalogView extends ConsumerWidget {
     final vm = ref.read(catalogViewModelProvider.notifier);
     final categoriesAsync = ref.watch(catalogCategoriesProvider);
     final productsAsync = ref.watch(catalogProductsProvider);
+    final initialSyncInProgress = ref.watch(initialSyncInProgressProvider);
     final isSolo = ref.watch(terminalIdentityProvider).isSolo;
 
-    return Column(
+    final content = Column(
       children: [
         Container(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
@@ -167,8 +158,10 @@ class PosCatalogView extends ConsumerWidget {
                                       cat.name,
                                   onTap: () => vm.selectCategory(cat.name),
                                 ),
-                              if (categoriesAsync.isLoading &&
-                                  categoriesAsync.value == null)
+                              if ((categoriesAsync.isLoading &&
+                                      categoriesAsync.value == null) ||
+                                  (initialSyncInProgress &&
+                                      categories.isEmpty))
                                 for (var i = 0; i < 3; i++)
                                   const Padding(
                                     padding: EdgeInsets.only(right: 8),
@@ -220,6 +213,11 @@ class PosCatalogView extends ConsumerWidget {
                 : _productListSkeleton(),
             error: (e, _) => Center(child: Text('$e')),
             data: (allProducts) {
+              if (initialSyncInProgress && allProducts.isEmpty) {
+                return catalogState.isGridView
+                    ? _productGridSkeleton()
+                    : _productListSkeleton();
+              }
               final products = vm.filterProducts(allProducts);
               final listContent = products.isEmpty
                   ? (isSolo
@@ -312,17 +310,19 @@ class PosCatalogView extends ConsumerWidget {
                       },
                     );
 
-              if (isSolo) {
-                return listContent;
-              }
-              return RefreshIndicator(
-                onRefresh: () => _refreshCatalog(context, ref),
-                child: listContent,
-              );
+              return listContent;
             },
           ),
         ),
       ],
+    );
+
+    if (isSolo) {
+      return content;
+    }
+    return PullSpaceRefreshIndicator(
+      onRefresh: () => _refreshCatalog(context, ref),
+      child: content,
     );
   }
 
@@ -339,7 +339,7 @@ class PosCatalogView extends ConsumerWidget {
             crossAxisSpacing: 12,
             mainAxisSpacing: 12,
           ),
-          itemCount: cols * 3,
+          itemCount: cols,
           itemBuilder: (context, index) => FadeIn(
             index: index,
             child: Container(
@@ -362,12 +362,17 @@ class PosCatalogView extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  const Row(
-                    children: [
-                      Expanded(child: SkeletonBox(height: 13)),
-                      SizedBox(width: 8),
-                      SkeletonBox(width: 32, height: 32, radius: 999),
-                    ],
+                  const Align(
+                    alignment: Alignment.centerLeft,
+                    child: FractionallySizedBox(
+                      widthFactor: 0.55,
+                      child: SkeletonBox(height: 13),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  const Align(
+                    alignment: Alignment.centerRight,
+                    child: SkeletonBox(width: 40, height: 40, radius: 999),
                   ),
                 ],
               ),
@@ -382,7 +387,7 @@ class PosCatalogView extends ConsumerWidget {
     return ListView.separated(
       physics: const NeverScrollableScrollPhysics(),
       padding: const EdgeInsets.all(16),
-      itemCount: 6,
+      itemCount: 1,
       separatorBuilder: (_, _) => const SizedBox(height: 10),
       itemBuilder: (context, index) => FadeIn(
         index: index,
@@ -503,17 +508,18 @@ class _ProductCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final inCart = cartQty > 0;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: AppTheme.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: inCart ? AppTheme.ink : AppTheme.border,
-          width: inCart ? 1.5 : 1,
+    return PressableScale(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(
+          color: AppTheme.surface,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: inCart ? AppTheme.ink : AppTheme.border,
+            width: inCart ? 1.5 : 1,
+          ),
         ),
-      ),
-      child: Column(
+        child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Expanded(
@@ -548,29 +554,28 @@ class _ProductCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  CurrencyFormatter.formatBigInt(product.sellingPrice),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTheme.row.copyWith(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              QtyStepperControl(
-                qty: cartQty,
-                onAdd: onAdd,
-                onDecrement: onDecrement,
-                onIncrement: onIncrement,
-              ),
-            ],
+          Text(
+            CurrencyFormatter.formatBigInt(product.sellingPrice),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppTheme.row.copyWith(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerRight,
+            child: QtyStepperControl(
+              qty: cartQty,
+              onAdd: onAdd,
+              onDecrement: onDecrement,
+              onIncrement: onIncrement,
+            ),
           ),
         ],
       ),
+    ),
     );
   }
 }
@@ -595,17 +600,18 @@ class _ProductListTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final inCart = cartQty > 0;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: AppTheme.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: inCart ? AppTheme.ink : AppTheme.border,
-          width: inCart ? 1.5 : 1,
+    return PressableScale(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(
+          color: AppTheme.surface,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: inCart ? AppTheme.ink : AppTheme.border,
+            width: inCart ? 1.5 : 1,
+          ),
         ),
-      ),
-      child: Row(
+        child: Row(
         children: [
           SizedBox(
             width: 56,
@@ -656,6 +662,7 @@ class _ProductListTile extends StatelessWidget {
           ),
         ],
       ),
+    ),
     );
   }
 }

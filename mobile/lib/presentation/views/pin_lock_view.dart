@@ -11,6 +11,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/utils/responsive.dart';
 import '../../l10n/app_localizations.dart';
 import '../providers/app_providers.dart';
+import '../widgets/app_ui.dart';
 import '../widgets/auth_ui.dart';
 import 'pos_shell.dart';
 import 'setup_mode_view.dart';
@@ -254,21 +255,14 @@ class _PinLockViewState extends ConsumerState<PinLockView> {
           _enteredPin = '';
           _errorMessage = null;
         });
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Kunci Device kasir dibuka oleh Owner/Manager.'),
-          ),
-        );
+        showAppSnackBar(context, 'Kunci Device kasir dibuka oleh Owner/Manager.');
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Gagal override online. Pastikan sesi Owner/Manager aktif dan terhubung ke internet.',
-            ),
-            backgroundColor: AppTheme.danger,
-          ),
+        showAppSnackBar(
+          context,
+          'Gagal override online. Pastikan sesi Owner/Manager aktif dan terhubung ke internet.',
+          backgroundColor: AppTheme.danger,
         );
       }
     }
@@ -381,12 +375,7 @@ class _PinLockViewState extends ConsumerState<PinLockView> {
       );
       if (!mounted) return;
       if (!ok) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(l10n.pinBiometricFailed),
-            backgroundColor: AppTheme.danger,
-          ),
-        );
+        showAppSnackBar(context, l10n.pinBiometricFailed, backgroundColor: AppTheme.danger);
         return;
       }
       await _showSoloNewPinDialog();
@@ -443,12 +432,7 @@ class _PinLockViewState extends ConsumerState<PinLockView> {
       await _loadCashiers();
       await _checkLockoutStatus();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('PIN berhasil diperbarui.'),
-          backgroundColor: AppTheme.success,
-        ),
-      );
+      showAppSnackBar(context, 'PIN berhasil diperbarui.', backgroundColor: AppTheme.success);
     }
   }
 

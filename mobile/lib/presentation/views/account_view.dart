@@ -50,9 +50,7 @@ class AccountView extends ConsumerWidget {
         final stillPending = await db.getUnsyncedOutbox();
         if (stillPending.isNotEmpty) {
           if (!context.mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Masih ada data yang belum tersinkronisasi. Logout dibatalkan.')),
-          );
+          showAppSnackBar(context, 'Masih ada data yang belum tersinkronisasi. Logout dibatalkan.');
           return;
         }
       }
@@ -232,12 +230,7 @@ class AccountView extends ConsumerWidget {
                                                 final stillPending = await db.getPendingOutbox();
                                                 if (stillPending.isNotEmpty) {
                                                   if (!context.mounted) return;
-                                                  ScaffoldMessenger.of(context).showSnackBar(
-                                                    const SnackBar(
-                                                      content: Text(
-                                                          'Masih ada data yang belum tersinkronisasi. Logout dibatalkan.'),
-                                                    ),
-                                                  );
+                                                  showAppSnackBar(context, 'Masih ada data yang belum tersinkronisasi. Logout dibatalkan.');
                                                   return;
                                                 }
                                               }

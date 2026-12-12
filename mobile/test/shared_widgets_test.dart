@@ -1,3 +1,5 @@
+import 'package:chryspar_mobile/core/utils/currency_formatter.dart';
+import 'package:chryspar_mobile/presentation/providers/app_providers.dart';
 import 'package:chryspar_mobile/presentation/widgets/app_ui.dart';
 import 'package:chryspar_mobile/presentation/widgets/auth_ui.dart';
 import 'package:flutter/material.dart';
@@ -123,6 +125,56 @@ void main() {
     expect(adds, 1);
   });
 
+  testWidgets('QtyStepperControl animates qty number on change', (tester) async {
+    Widget buildQty(int qty) => _wrap(
+          QtyStepperControl(
+            qty: qty,
+            onAdd: () {},
+            onDecrement: () {},
+            onIncrement: () {},
+          ),
+        );
+
+    await tester.pumpWidget(buildQty(1));
+    expect(find.text('1'), findsOneWidget);
+
+    await tester.pumpWidget(buildQty(2));
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(find.text('1'), findsOneWidget);
+    expect(find.text('2'), findsOneWidget);
+
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.text('1'), findsNothing);
+    expect(find.text('2'), findsOneWidget);
+  });
+
+  testWidgets('QtyStepperControl touch targets are at least 40dp', (tester) async {
+    Widget buildQty(int qty) => _wrap(
+          QtyStepperControl(
+            qty: qty,
+            onAdd: () {},
+            onDecrement: () {},
+            onIncrement: () {},
+          ),
+        );
+
+    await tester.pumpWidget(buildQty(0));
+    final addTarget = find.ancestor(
+      of: find.byIcon(Icons.add),
+      matching: find.byType(GestureDetector),
+    );
+    expect(tester.getSize(addTarget), const Size(40, 40));
+
+    await tester.pumpWidget(buildQty(1));
+    for (final icon in [Icons.remove, Icons.add]) {
+      final target = find.ancestor(
+        of: find.byIcon(icon),
+        matching: find.byType(GestureDetector),
+      );
+      expect(tester.getSize(target), const Size(40, 40), reason: '$icon');
+    }
+  });
+
   testWidgets('PillActionButton primary and outlined variants invoke callbacks', (tester) async {
     var taps = 0;
 
@@ -190,5 +242,84 @@ void main() {
     expect(changed, '123456');
     expect(find.text('1'), findsOneWidget);
     expect(find.text('6'), findsOneWidget);
+  });
+
+  group('CurrencyFormatter', () {
+    tearDown(() => CurrencyFormatter.setCurrencyCode('IDR'));
+
+    test('IDR rendering is unchanged', () {
+      CurrencyFormatter.setCurrencyCode('IDR');
+      expect(CurrencyFormatter.formatBigInt(BigInt.from(15000)), 'Rp 15.000');
+      expect(CurrencyFormatter.format(BigInt.zero), 'Rp 0');
+      expect(CurrencyFormatter.format(BigInt.from(-1500)), '-Rp 1.500');
+      expect(CurrencyFormatter.parse('15.000'), 15000);
+    });
+
+    test('USD uses two decimal digits', () {
+      CurrencyFormatter.setCurrencyCode('USD');
+      expect(CurrencyFormatter.formatBigInt(BigInt.from(15050)), '\$150.50');
+      expect(CurrencyFormatter.formatBigInt(BigInt.from(15000)), '\$150.00');
+      expect(CurrencyFormatter.parse('150.50'), 15050);
+      expect(CurrencyFormatter.parse('150.5'), 15050);
+      expect(CurrencyFormatter.formatForInput(15050), '150.50');
+      expect(CurrencyFormatter.quickAmountMinors, [1000, 2000, 5000, 10000]);
+    });
+
+    test('JPY groups with commas and no decimals', () {
+      CurrencyFormatter.setCurrencyCode('JPY');
+      expect(CurrencyFormatter.formatBigInt(BigInt.from(15000)), '￥15,000');
+    });
+
+    test('unknown code falls back to IDR', () {
+      CurrencyFormatter.setCurrencyCode('XXX');
+      expect(CurrencyFormatter.currencyCode, 'IDR');
+    });
+  });
+
+  test('TerminalIdentity parses currency_code with IDR fallback', () {
+    expect(
+      TerminalIdentity.fromStoreInfo({'currency_code': 'usd'}).currencyCode,
+      'USD',
+    );
+    expect(
+      TerminalIdentity.fromStoreInfo(const <String, dynamic>{}).currencyCode,
+      'IDR',
+    );
+    expect(
+      TerminalIdentity.fromStoreInfo({'currency_code': 'XXX'}).currencyCode,
+      'IDR',
+    );
+  });
+
+  testWidgets('showAppSnackBar dismisses on swipe right and left', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => Center(
+              child: TextButton(
+                onPressed: () => showAppSnackBar(context, 'Toast geser'),
+                child: const Text('Tampilkan'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    Future<void> showAndSwipe(Offset offset) async {
+      await tester.tap(find.text('Tampilkan'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Toast geser'), findsOneWidget);
+
+      await tester.drag(find.text('Toast geser'), offset);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('Toast geser'), findsNothing);
+    }
+
+    await showAndSwipe(const Offset(220, 0));
+    await showAndSwipe(const Offset(-220, 0));
   });
 }

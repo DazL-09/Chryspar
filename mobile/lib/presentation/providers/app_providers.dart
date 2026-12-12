@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/local/database.dart';
 import '../../data/repositories/sync_repository.dart';
 import '../../core/security/biometric_auth_service.dart';
+import '../../core/utils/currency_formatter.dart';
 import '../../core/security/pin_security_service.dart';
 import '../../core/network/auth_interceptor.dart';
 import '../../core/auth/firebase_auth_repository.dart';
@@ -98,6 +99,7 @@ class TerminalIdentity {
   final int taxRateBps;
   final String taxMode;
   final List<StoreTaxRule> taxes;
+  final String currencyCode;
 
   const TerminalIdentity({
     this.storeId,
@@ -107,6 +109,7 @@ class TerminalIdentity {
     this.taxRateBps = 0,
     this.taxMode = 'EXCLUSIVE',
     this.taxes = const [],
+    this.currencyCode = CurrencyFormatter.defaultCurrencyCode,
   });
 
   factory TerminalIdentity.fromStoreInfo(Map<String, dynamic>? info, {String? mode}) {
@@ -121,6 +124,10 @@ class TerminalIdentity {
             .where((t) => t.rateBps > 0)
             .toList()
         : <StoreTaxRule>[];
+    final rawCurrency = (info?['currency_code'] as String?)?.trim().toUpperCase();
+    final currencyCode = CurrencyFormatter.supportedCurrencies.containsKey(rawCurrency)
+        ? rawCurrency!
+        : CurrencyFormatter.defaultCurrencyCode;
     return TerminalIdentity(
       storeId: info?['id'] as String?,
       storeName: info?['name'] as String?,
@@ -129,6 +136,7 @@ class TerminalIdentity {
       taxRateBps: parsedBps.clamp(0, 10000),
       taxMode: rawTaxMode == 'INCLUSIVE' ? 'INCLUSIVE' : 'EXCLUSIVE',
       taxes: parsedTaxes,
+      currencyCode: currencyCode,
     );
   }
 
@@ -198,16 +206,21 @@ class TerminalIdentity {
 
 class TerminalIdentityNotifier extends Notifier<TerminalIdentity> {
   @override
-  TerminalIdentity build() => TerminalIdentity.fromStoreInfo(
-        ref.read(initialStoreInfoProvider),
-        mode: ref.read(initialAppModeProvider),
-      );
+  TerminalIdentity build() {
+    final identity = TerminalIdentity.fromStoreInfo(
+      ref.read(initialStoreInfoProvider),
+      mode: ref.read(initialAppModeProvider),
+    );
+    CurrencyFormatter.setCurrencyCode(identity.currencyCode);
+    return identity;
+  }
 
   Future<void> refresh() async {
     final security = ref.read(pinSecurityProvider);
     final info = await security.getStoreInfo();
     final mode = await security.getAppMode();
     state = TerminalIdentity.fromStoreInfo(info, mode: mode);
+    CurrencyFormatter.setCurrencyCode(state.currencyCode);
   }
 }
 
@@ -272,6 +285,16 @@ final pendingOutboxProvider = StreamProvider<List<SyncOutboxData>>((ref) {
         ..where((tbl) => tbl.status.equals('PENDING')))
       .watch();
 });
+
+class InitialSyncNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void setSyncing(bool value) => state = value;
+}
+
+final initialSyncInProgressProvider =
+    NotifierProvider<InitialSyncNotifier, bool>(InitialSyncNotifier.new);
 
 final deviceFingerprintProvider = FutureProvider<String>((ref) {
   return ref.watch(pinSecurityProvider).getOrCreateDeviceFingerprint();

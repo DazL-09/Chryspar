@@ -26,12 +26,10 @@ class HomeDashboardView extends ConsumerWidget {
     try {
       final msg = await ref.read(homeViewModelProvider.notifier).refresh();
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+      showAppSnackBar(context, msg);
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Gagal menyinkronkan data: $e')));
+        showAppSnackBar(context, 'Gagal menyinkronkan data: $e');
       }
     }
   }
@@ -45,10 +43,13 @@ class HomeDashboardView extends ConsumerWidget {
     final isSolo = identity.isSolo;
     final ordersAsync = ref.watch(allOrdersProvider);
     final lowStockAsync = ref.watch(homeLowStockProvider);
+    final initialSyncInProgress = ref.watch(initialSyncInProgressProvider);
     final today = DateTime.now();
 
-    final isInitialLoading = ordersAsync.isLoading && ordersAsync.value == null;
     final orders = ordersAsync.value ?? [];
+    final isInitialLoading =
+        (ordersAsync.isLoading && ordersAsync.value == null) ||
+        (initialSyncInProgress && orders.isEmpty);
     final todayOrders = orders
         .where((o) => _isSameDay(o.createdAt, today))
         .toList();
@@ -82,7 +83,8 @@ class HomeDashboardView extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: 12),
-        if (lowStockAsync.isLoading && lowStockAsync.value == null)
+        if ((lowStockAsync.isLoading && lowStockAsync.value == null) ||
+            (initialSyncInProgress && products.isEmpty))
           LayoutBuilder(
             builder: (context, constraints) {
               final cols = Responsive.gridColumns(constraints.maxWidth);
@@ -96,7 +98,7 @@ class HomeDashboardView extends ConsumerWidget {
                   crossAxisSpacing: 12,
                   mainAxisSpacing: 12,
                 ),
-                itemCount: cols * 2,
+                itemCount: cols,
                 itemBuilder: (context, index) => FadeIn(
                   index: index,
                   child: Container(
@@ -161,9 +163,10 @@ class HomeDashboardView extends ConsumerWidget {
                 final product = products[index];
                 return FadeIn(
                   index: index,
-                  child: GestureDetector(
-                    onTap: onOpenInventory,
-                    child: Container(
+                  child: PressableScale(
+                    child: GestureDetector(
+                      onTap: onOpenInventory,
+                      child: Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 10,
                         vertical: 8,
@@ -204,6 +207,7 @@ class HomeDashboardView extends ConsumerWidget {
                       ),
                     ),
                   ),
+                ),
                 );
               },
             ),
@@ -444,7 +448,9 @@ class HomeDashboardView extends ConsumerWidget {
     if (isSolo) {
       return listView;
     }
-    return RefreshIndicator(
+    return PullSpaceRefreshIndicator(
+      backgroundColor: AppTheme.ink,
+      indicatorColor: Colors.white,
       onRefresh: () => _refreshData(context, ref),
       child: listView,
     );

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/l10n/l10n_ext.dart';
 import '../../core/security/pin_security_service.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/currency_formatter.dart';
 import '../../services/json_backup_service.dart';
 import '../providers/app_providers.dart';
 import '../widgets/auth_ui.dart';
@@ -26,6 +27,7 @@ class _SoloSetupViewState extends ConsumerState<SoloSetupView> {
   final FocusNode _pinFocus = FocusNode();
   final FocusNode _confirmPinFocus = FocusNode();
   int _step = 0;
+  String _currencyCode = CurrencyFormatter.defaultCurrencyCode;
   bool _showPin = false;
   bool _loading = false;
   String? _error;
@@ -87,6 +89,7 @@ class _SoloSetupViewState extends ConsumerState<SoloSetupView> {
         storeName: storeName,
         ownerName: ownerName,
         pin: pin,
+        currencyCode: _currencyCode,
       );
       await ref.read(terminalIdentityProvider.notifier).refresh();
       ref.read(cashierProvider.notifier).setLoggedInCashier(
@@ -141,6 +144,13 @@ class _SoloSetupViewState extends ConsumerState<SoloSetupView> {
       final db = ref.read(databaseProvider);
       final security = ref.read(pinSecurityProvider);
       await JsonBackupService().importFromJson(db, rawJson);
+      try {
+        final decoded = jsonDecode(rawJson);
+        final backupStoreInfo = decoded is Map ? decoded['store_info'] : null;
+        if (backupStoreInfo is Map && backupStoreInfo['currency_code'] is String) {
+          await security.setStoreCurrencyCode(backupStoreInfo['currency_code'] as String);
+        }
+      } catch (_) {}
       await security.saveAppMode(PinSecurityService.modeSolo);
       await ref.read(terminalIdentityProvider.notifier).refresh();
 
@@ -341,6 +351,51 @@ class _SoloSetupViewState extends ConsumerState<SoloSetupView> {
               borderSide: const BorderSide(color: AppTheme.ink, width: 1.5),
             ),
           ),
+        ),
+        const SizedBox(height: 18),
+        Text(
+          'Mata Uang',
+          style: AppTheme.label.copyWith(color: AppTheme.ink, fontSize: 13, fontWeight: FontWeight.w600),
+        ),
+        const SizedBox(height: 8),
+        DropdownButtonFormField<String>(
+          initialValue: _currencyCode,
+          isExpanded: true,
+          alignment: Alignment.centerLeft,
+          items: CurrencyFormatter.supportedCurrencies.values
+              .map(
+                (currency) => DropdownMenuItem(
+                  value: currency.code,
+                  child: Text(currency.label, overflow: TextOverflow.ellipsis),
+                ),
+              )
+              .toList(),
+          onChanged: _loading
+              ? null
+              : (value) {
+                  if (value != null) setState(() => _currencyCode = value);
+                },
+          decoration: InputDecoration(
+            filled: true,
+            fillColor: AppTheme.surface,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: AppTheme.border),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: AppTheme.border),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: AppTheme.ink, width: 1.5),
+            ),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Harga & transaksi memakai mata uang ini.',
+          style: AppTheme.meta.copyWith(fontSize: 12),
         ),
       ],
     );

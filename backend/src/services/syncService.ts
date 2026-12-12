@@ -4,6 +4,7 @@ import { AuthPayload } from '../middleware/auth';
 import { getMovingAverageCost, hasNegativeStock, recordLedgerMutation } from './inventoryService';
 import { reconcileShift } from './shiftService';
 import { HttpError } from '../utils/httpError';
+import { DEFAULT_CURRENCY_CODE, normalizeCurrencyCode } from '../utils/currency';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -547,7 +548,7 @@ async function processOrderRecord(
 
   const [storeTaxRes, storeTaxesRows] = await Promise.all([
     client.query(
-      'SELECT tax_rate_bps, tax_mode FROM stores WHERE id = $1 AND company_id = $2 LIMIT 1',
+      'SELECT tax_rate_bps, tax_mode, currency_code FROM stores WHERE id = $1 AND company_id = $2 LIMIT 1',
       [storeId, companyId]
     ),
     client.query(
@@ -566,6 +567,7 @@ async function processOrderRecord(
     })),
   };
 
+  const currencyCode = normalizeCurrencyCode(storeTaxRes.rows[0]?.currency_code) ?? DEFAULT_CURRENCY_CODE;
   const pricing = validateOrderPricing(o.items, catalogPrices, o.total_amount, o.payment_amount, storeTax);
   const { subtotal, taxAmount, taxRateBps, taxMode, taxBreakdown, totalAmount, paymentAmount, changeAmount, normalizedItems } = pricing;
   const cashierId = await resolveOrderCashierId(client, user, o.cashier_id, deviceId);
@@ -575,9 +577,9 @@ async function processOrderRecord(
        id, company_id, store_id, cashier_id, shift_id, device_id, invoice_number,
        subtotal, tax_rate_bps, tax_mode, tax_amount, tax_breakdown,
        total_amount, total_cogs, payment_method, payment_amount, change_amount,
-       qris_proof_url, customer_name, status, needs_review, created_at
+       qris_proof_url, customer_name, status, needs_review, created_at, currency_code
      )
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 0, $14, $15, $16, $17, $18, 'COMPLETED', false, $19)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 0, $14, $15, $16, $17, $18, 'COMPLETED', false, $19, $20)
      ON CONFLICT (id) DO NOTHING
      RETURNING id`,
     [
@@ -600,6 +602,7 @@ async function processOrderRecord(
       qrisProofUrl,
       customerName,
       createdAt,
+      currencyCode,
     ]
   );
 

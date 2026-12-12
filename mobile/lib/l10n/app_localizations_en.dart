@@ -551,5 +551,5 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get shiftCloseUnauthorized =>
-      'Only the shift owner cashier or a Manager/Owner can close this shift.';
+      'Only the cashier who opened this shift can close it.';
 }

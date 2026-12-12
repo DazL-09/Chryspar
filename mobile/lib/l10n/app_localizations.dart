@@ -1103,7 +1103,7 @@ abstract class AppLocalizations {
   /// No description provided for @shiftCloseUnauthorized.
   ///
   /// In id, this message translates to:
-  /// **'Hanya kasir pemilik shift atau Manager/Owner yang dapat menutup shift ini.'**
+  /// **'Hanya kasir yang membuka shift ini yang dapat menutup shift.'**
   String get shiftCloseUnauthorized;
 }
 

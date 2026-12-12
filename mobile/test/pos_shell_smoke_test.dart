@@ -4,6 +4,7 @@ import 'package:chryspar_mobile/l10n/app_localizations.dart';
 import 'package:chryspar_mobile/presentation/providers/app_providers.dart';
 import 'package:chryspar_mobile/presentation/views/history_view.dart';
 import 'package:chryspar_mobile/presentation/views/home_dashboard_view.dart';
+import 'package:chryspar_mobile/presentation/views/inventory_view.dart';
 import 'package:chryspar_mobile/presentation/views/pos_catalog_view.dart';
 import 'package:chryspar_mobile/presentation/views/pos_shell.dart';
 import 'package:chryspar_mobile/presentation/views/shift_modal.dart';
@@ -12,6 +13,11 @@ import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+class _SyncingNotifier extends InitialSyncNotifier {
+  @override
+  bool build() => true;
+}
 
 /// Layout smoke test: every shell tab must build at 390x884 (Figma frame size)
 /// without overflowing or throwing.
@@ -49,6 +55,22 @@ void main() {
       expect(tester.takeException(), isNull, reason: 'tab $tab threw');
     }
 
+    for (final label in ['Home', 'History', 'Inventory', 'More']) {
+      final semantics = find.byWidgetPredicate(
+        (w) => w is Semantics && w.properties.label == label,
+      );
+      expect(
+        find.descendant(of: semantics, matching: find.byType(GestureDetector)),
+        findsOneWidget,
+        reason: label,
+      );
+      expect(
+        find.descendant(of: semantics, matching: find.byType(InkWell)),
+        findsNothing,
+        reason: label,
+      );
+    }
+
     // Centre FAB with an empty cart opens the catalog grid.
     await tester.tap(find.byIcon(Icons.add).last);
     await tester.pump();
@@ -58,6 +80,134 @@ void main() {
 
     // Unmount and flush drift's zero-duration stream-close timers, otherwise
     // the test binding reports a pending Timer after disposal.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(milliseconds: 10));
+    await db.close();
+  });
+
+  testWidgets('Initial pairing sync shows skeleton cards instead of empty states', (tester) async {
+    tester.view.physicalSize = const Size(390, 884);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final db = AppDatabase(NativeDatabase.memory());
+
+    Future<void> pumpView(Widget view) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            databaseProvider.overrideWithValue(db),
+            initialSyncInProgressProvider.overrideWith(
+              () => _SyncingNotifier(),
+            ),
+          ],
+          child: MaterialApp(
+            locale: const Locale('en'),
+            supportedLocales: AppLocalizations.supportedLocales,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            theme: AppTheme.lightTheme,
+            home: Scaffold(body: view),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(tester.takeException(), isNull);
+    }
+
+    await pumpView(const HomeDashboardView());
+    expect(find.byType(SkeletonBox), findsWidgets);
+    expect(find.text('No low stock products.'), findsNothing);
+
+    await pumpView(const HistoryView());
+    expect(find.byType(SkeletonBox), findsWidgets);
+    expect(find.text('No transactions yet.'), findsNothing);
+
+    await pumpView(const InventoryView());
+    expect(find.byType(SkeletonBox), findsWidgets);
+    expect(find.text('No products yet.'), findsNothing);
+
+    await pumpView(const PosCatalogView());
+    expect(find.byType(SkeletonBox), findsWidgets);
+    expect(find.text('No products in local database yet.'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(milliseconds: 10));
+    await db.close();
+  });
+
+  testWidgets('Leaving add screen with basket items asks for confirmation', (tester) async {
+    tester.view.physicalSize = const Size(390, 884);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final db = AppDatabase(NativeDatabase.memory());
+    await db.upsertLocalProduct(
+      id: 'prod-1',
+      name: 'Kopi Susu',
+      sellingPrice: 18000,
+      currentStock: 10,
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [databaseProvider.overrideWithValue(db)],
+        child: MaterialApp(
+          locale: const Locale('en'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          theme: AppTheme.lightTheme,
+          home: const PosShell(),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byIcon(Icons.add).last);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Search product or SKU...'), findsOneWidget);
+
+    final cardAdd = find
+        .descendant(
+          of: find.byType(GridView),
+          matching: find.byIcon(Icons.add),
+        )
+        .first;
+    await tester.tap(cardAdd);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    bool historySelected() => find
+        .byWidgetPredicate(
+          (w) => w is Semantics && w.properties.label == 'History' && w.properties.selected == true,
+        )
+        .evaluate()
+        .isNotEmpty;
+
+    await tester.tap(find.text('History').last);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Tinggalkan Screen Tambah Item?'), findsOneWidget);
+    expect(historySelected(), isFalse);
+
+    await tester.tap(find.text('Batal'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Tinggalkan Screen Tambah Item?'), findsNothing);
+    expect(find.text('Search product or SKU...'), findsOneWidget);
+
+    await tester.tap(find.text('History').last);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('Lanjutkan'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Tinggalkan Screen Tambah Item?'), findsNothing);
+    expect(historySelected(), isTrue);
+
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(milliseconds: 10));
     await db.close();

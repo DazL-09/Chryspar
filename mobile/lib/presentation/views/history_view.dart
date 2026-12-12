@@ -92,12 +92,10 @@ class HistoryView extends ConsumerWidget {
     try {
       final msg = await ref.read(historyViewModelProvider.notifier).refresh();
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+      showAppSnackBar(context, msg);
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Gagal menyinkronkan data: $e')));
+        showAppSnackBar(context, 'Gagal menyinkronkan data: $e');
       }
     }
   }
@@ -108,12 +106,15 @@ class HistoryView extends ConsumerWidget {
     final historyState = ref.watch(historyViewModelProvider);
     final vm = ref.read(historyViewModelProvider.notifier);
     final identity = ref.watch(terminalIdentityProvider);
+    final initialSyncInProgress = ref.watch(initialSyncInProgressProvider);
     final outletLabel = identity.outletLabel;
     final isSolo = identity.isSolo;
     final today = DateTime.now();
 
-    final isInitialLoading = ordersAsync.isLoading && ordersAsync.value == null;
     final all = ordersAsync.value ?? [];
+    final isInitialLoading =
+        (ordersAsync.isLoading && ordersAsync.value == null) ||
+        (initialSyncInProgress && all.isEmpty);
     final todayOrders = all
         .where((o) => _isSameDay(o.createdAt, today))
         .toList();
@@ -124,7 +125,7 @@ class HistoryView extends ConsumerWidget {
     final orders = vm.filterOrders(all);
     final l10n = context.l10n;
 
-    return Column(
+    final content = Column(
       children: [
         DarkHeader(
           eyebrow: outletLabel.toUpperCase(),
@@ -262,7 +263,7 @@ class HistoryView extends ConsumerWidget {
                           return ListView.separated(
                             physics: const NeverScrollableScrollPhysics(),
                             padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                            itemCount: 6,
+                            itemCount: 1,
                             separatorBuilder: (_, _) =>
                                 const SizedBox(height: 10),
                             itemBuilder: (_, index) => buildSkeleton(index),
@@ -278,7 +279,7 @@ class HistoryView extends ConsumerWidget {
                                 crossAxisSpacing: 12,
                                 mainAxisSpacing: 12,
                               ),
-                          itemCount: cols * 3,
+                          itemCount: cols,
                           itemBuilder: (_, index) => buildSkeleton(index),
                         );
                       },
@@ -311,8 +312,9 @@ class HistoryView extends ConsumerWidget {
                           final order = orders[index];
                           return FadeIn(
                             index: index,
-                            child: GestureDetector(
-                              onTap: () => _openReceipt(context, ref, order),
+                            child: PressableScale(
+                              child: GestureDetector(
+                                onTap: () => _openReceipt(context, ref, order),
                               child: Container(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 14,
@@ -362,14 +364,12 @@ class HistoryView extends ConsumerWidget {
                                 ),
                               ),
                             ),
+                          ),
                           );
                         }
 
                         if (cols == 1) {
                           return ListView.separated(
-                            physics: isSolo
-                                ? null
-                                : const AlwaysScrollableScrollPhysics(),
                             padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                             itemCount: orders.length,
                             separatorBuilder: (_, _) =>
@@ -379,9 +379,6 @@ class HistoryView extends ConsumerWidget {
                         }
 
                         return GridView.builder(
-                          physics: isSolo
-                              ? null
-                              : const AlwaysScrollableScrollPhysics(),
                           padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                           gridDelegate:
                               SliverGridDelegateWithFixedCrossAxisCount(
@@ -396,17 +393,21 @@ class HistoryView extends ConsumerWidget {
                       },
                     );
 
-              if (isSolo) {
-                return listContent;
-              }
-              return RefreshIndicator(
-                onRefresh: () => _refreshData(context, ref),
-                child: listContent,
-              );
+              return listContent;
             },
           ),
         ),
       ],
+    );
+
+    if (isSolo) {
+      return content;
+    }
+    return PullSpaceRefreshIndicator(
+      backgroundColor: AppTheme.ink,
+      indicatorColor: Colors.white,
+      onRefresh: () => _refreshData(context, ref),
+      child: content,
     );
   }
 

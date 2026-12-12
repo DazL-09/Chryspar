@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/responsive.dart';
 import '../views/legal_document_view.dart';
+import 'app_ui.dart';
 
 Route<T> smoothRoute<T>(Widget page) {
   return PageRouteBuilder<T>(
@@ -469,29 +470,32 @@ class PillActionButton extends StatelessWidget {
       fontWeight: FontWeight.w600,
       letterSpacing: 0.1,
     );
-    if (outlined) {
-      return OutlinedButton(
-        onPressed: loading ? null : onPressed,
-        style: OutlinedButton.styleFrom(
-          foregroundColor: AppTheme.ink,
-          minimumSize: const Size.fromHeight(48),
-          side: const BorderSide(color: AppTheme.inkSubtle),
-          shape: const StadiumBorder(),
-          textStyle: textStyle,
-        ),
-        child: child,
-      );
-    }
-    return ElevatedButton(
-      onPressed: loading ? null : onPressed,
-      style: ElevatedButton.styleFrom(
-        backgroundColor: AppTheme.ink,
-        foregroundColor: Colors.white,
-        minimumSize: const Size.fromHeight(52),
-        shape: const StadiumBorder(),
-        textStyle: textStyle,
-      ),
-      child: child,
+    final button = outlined
+        ? OutlinedButton(
+            onPressed: loading ? null : onPressed,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppTheme.ink,
+              minimumSize: const Size.fromHeight(48),
+              side: const BorderSide(color: AppTheme.inkSubtle),
+              shape: const StadiumBorder(),
+              textStyle: textStyle,
+            ),
+            child: child,
+          )
+        : ElevatedButton(
+            onPressed: loading ? null : onPressed,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.ink,
+              foregroundColor: Colors.white,
+              minimumSize: const Size.fromHeight(52),
+              shape: const StadiumBorder(),
+              textStyle: textStyle,
+            ),
+            child: child,
+          );
+    return PressableScale(
+      enabled: !loading && onPressed != null,
+      child: button,
     );
   }
 }

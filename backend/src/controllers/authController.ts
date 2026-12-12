@@ -4,6 +4,7 @@ import { recordAuditLog } from '../services/auditService';
 import { getFirebaseAuthService } from '../services/firebaseAuthService';
 import { HttpError } from '../utils/httpError';
 import { verifyPinHash } from '../utils/pinHash';
+import { DEFAULT_CURRENCY_CODE, normalizeCurrencyCode } from '../utils/currency';
 
 export async function onboardOwner(req: Request, res: Response): Promise<void> {
   if (!req.firebaseIdentity) {
@@ -43,7 +44,7 @@ export async function onboardOwner(req: Request, res: Response): Promise<void> {
       const company = compResult.rows[0];
 
       const storeResult = await client.query(
-        'INSERT INTO stores (company_id, name, is_default) VALUES ($1, $2, true) RETURNING id, name, is_default',
+        'INSERT INTO stores (company_id, name, is_default) VALUES ($1, $2, true) RETURNING id, name, currency_code, is_default',
         [company.id, targetStoreName]
       );
       const store = storeResult.rows[0];
@@ -89,6 +90,7 @@ export async function onboardOwner(req: Request, res: Response): Promise<void> {
         store: {
           id: store.id,
           name: store.name,
+          currency_code: normalizeCurrencyCode(store.currency_code) ?? DEFAULT_CURRENCY_CODE,
         },
       };
     });
@@ -132,7 +134,7 @@ export async function getMe(req: Request, res: Response): Promise<void> {
     const user = userRes.rows[0];
 
     const storesRes = await pool.query(
-      'SELECT id, name, address, phone, is_default FROM stores WHERE company_id = $1 ORDER BY is_default DESC, created_at ASC',
+      'SELECT id, name, address, phone, currency_code, is_default FROM stores WHERE company_id = $1 ORDER BY is_default DESC, created_at ASC',
       [req.user.companyId]
     );
 
@@ -480,7 +482,7 @@ export async function getStoreSyncProfile(req: Request, res: Response): Promise<
 
   try {
     const storeRes = await pool.query(
-      `SELECT s.id, s.name, s.address, s.phone, s.tax_rate_bps, s.tax_mode, s.company_id, c.name AS company_name
+      `SELECT s.id, s.name, s.address, s.phone, s.tax_rate_bps, s.tax_mode, s.currency_code, s.company_id, c.name AS company_name
        FROM stores s
        JOIN companies c ON c.id = s.company_id
        WHERE s.id = $1 AND s.company_id = $2`,
@@ -520,6 +522,7 @@ export async function getStoreSyncProfile(req: Request, res: Response): Promise<
           phone: store.phone,
           tax_rate_bps: Number(store.tax_rate_bps ?? 0),
           tax_mode: store.tax_mode === 'INCLUSIVE' ? 'INCLUSIVE' : 'EXCLUSIVE',
+          currency_code: normalizeCurrencyCode(store.currency_code) ?? DEFAULT_CURRENCY_CODE,
           taxes: taxesRes.rows.map((t) => ({
             id: t.id,
             name: t.name,

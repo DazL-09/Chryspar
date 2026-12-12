@@ -19,8 +19,16 @@ class ShiftModal extends ConsumerStatefulWidget {
 
 class _ShiftModalState extends ConsumerState<ShiftModal> {
   final TextEditingController _amountController = TextEditingController();
+  final GlobalKey<CashierPinFormState> _pinFormKey =
+      GlobalKey<CashierPinFormState>();
   int _amount = 0;
   bool _submitting = false;
+  String? _closeError;
+
+  void _onPinFormChanged() {
+    if (!mounted) return;
+    setState(() => _closeError = null);
+  }
 
   @override
   void dispose() {
@@ -43,18 +51,10 @@ class _ShiftModalState extends ConsumerState<ShiftModal> {
     }
 
     if (!widget.isOpening && ref.read(terminalIdentityProvider).isTeam) {
-      final verified = await showCashierPinSelection(context);
+      final verified = await _pinFormKey.currentState?.verify();
       if (verified == null || !mounted) return;
-      final role = (verified['role'] as String? ?? '').toUpperCase();
-      final isShiftOwner = verified['id'] == activeShift!.userId;
-      final isManagerOrOwner = role == 'MANAGER' || role == 'OWNER';
-      if (!isShiftOwner && !isManagerOrOwner) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            backgroundColor: AppTheme.danger,
-            content: Text(context.l10n.shiftCloseUnauthorized),
-          ),
-        );
+      if (verified['id'] != activeShift!.userId) {
+        setState(() => _closeError = context.l10n.shiftCloseUnauthorized);
         return;
       }
     }
@@ -63,9 +63,9 @@ class _ShiftModalState extends ConsumerState<ShiftModal> {
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (dialogCtx) => AlertDialog(
-          title: const Text('Buka Shift dengan Modal Rp 0?'),
-          content: const Text(
-            'Modal kas awal tercatat Rp 0. Lanjutkan buka shift?',
+          title: Text('Buka Shift dengan Modal ${CurrencyFormatter.symbolLabel} 0?'),
+          content: Text(
+            'Modal kas awal tercatat ${CurrencyFormatter.symbolLabel} 0. Lanjutkan buka shift?',
           ),
           actions: [
             TextButton(
@@ -107,13 +107,10 @@ class _ShiftModalState extends ConsumerState<ShiftModal> {
 
         if (mounted) {
           Navigator.of(context).pop();
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              backgroundColor: AppTheme.primaryEmerald,
-              content: Text(
-                'Shift berhasil dibuka dengan modal ${CurrencyFormatter.format(_amount)}',
-              ),
-            ),
+          showAppSnackBar(
+            context,
+            'Shift berhasil dibuka dengan modal ${CurrencyFormatter.format(_amount)}',
+            backgroundColor: AppTheme.primaryEmerald,
           );
         }
       } else {
@@ -124,7 +121,6 @@ class _ShiftModalState extends ConsumerState<ShiftModal> {
           userId: activeShift.userId,
           cashierName: activeShift.cashierName,
           startCash: activeShift.startCash,
-          actualCash: BigInt.from(_amount),
           status: 'CLOSED',
           openedAt: activeShift.openedAt,
           closedAt: now,
@@ -139,15 +135,10 @@ class _ShiftModalState extends ConsumerState<ShiftModal> {
 
         if (mounted) {
           Navigator.of(context).pop();
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              backgroundColor: AppTheme.primaryEmerald,
-              content: Text(
-                isSolo
-                    ? 'Shift berhasil ditutup dengan kas fisik ${CurrencyFormatter.format(_amount)}.'
-                    : 'Shift berhasil ditutup dengan kas fisik ${CurrencyFormatter.format(_amount)}. Mengirim ke Web CMS...',
-              ),
-            ),
+          showAppSnackBar(
+            context,
+            isSolo ? 'Shift berhasil ditutup.' : 'Shift berhasil ditutup. Mengirim ke Web CMS...',
+            backgroundColor: AppTheme.primaryEmerald,
           );
         }
       }
@@ -161,6 +152,11 @@ class _ShiftModalState extends ConsumerState<ShiftModal> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final isTeam = ref.watch(terminalIdentityProvider).isTeam;
+    final activeShift = ref.watch(activeShiftProvider);
+    final pinState = _pinFormKey.currentState;
+    final closePinBlocked =
+        !widget.isOpening && isTeam && !(pinState?.canVerify ?? false);
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
         24,
@@ -186,93 +182,95 @@ class _ShiftModalState extends ConsumerState<ShiftModal> {
           ),
           const SizedBox(height: 16),
 
-          Text(
-            widget.isOpening
-                ? 'Modal Kas Awal (Start Cash)'
-                : 'Hitung Fisik Uang Laci (Actual Cash)',
-            style: const TextStyle(
-              fontWeight: FontWeight.bold,
-              color: AppTheme.slateDark,
+          if (!widget.isOpening) ...[
+            Text(
+              'Dibuka oleh ${activeShift?.cashierName ?? '-'}',
+              style: const TextStyle(color: AppTheme.inkMuted),
             ),
-          ),
-          const SizedBox(height: 8),
-
-          TextField(
-            controller: _amountController,
-            keyboardType: TextInputType.number,
-            autofocus: true,
-            decoration: InputDecoration(
-              prefixText: 'Rp ',
-              hintText: '0',
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
+            const SizedBox(height: 12),
+            if (isTeam) ...[
+              CashierPinForm(
+                key: _pinFormKey,
+                onlyCashierId: activeShift?.userId,
+                onChanged: _onPinFormChanged,
               ),
-            ),
-            onChanged: (val) {
-              setState(() {
-                _amount = CurrencyFormatter.parse(val);
-              });
-            },
-          ),
-          const SizedBox(height: 12),
-
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              ActionChip(
-                label: const Text('Rp 50.000'),
-                onPressed: () {
-                  setState(() {
-                    _amount = 50000;
-                    _amountController.text = '50000';
-                  });
-                },
-              ),
-              ActionChip(
-                label: const Text('Rp 100.000'),
-                onPressed: () {
-                  setState(() {
-                    _amount = 100000;
-                    _amountController.text = '100000';
-                  });
-                },
-              ),
-              ActionChip(
-                label: const Text('Rp 200.000'),
-                onPressed: () {
-                  setState(() {
-                    _amount = 200000;
-                    _amountController.text = '200000';
-                  });
-                },
-              ),
-              ActionChip(
-                label: const Text('Rp 500.000'),
-                onPressed: () {
-                  setState(() {
-                    _amount = 500000;
-                    _amountController.text = '500000';
-                  });
-                },
-              ),
+              if (_closeError != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  _closeError!,
+                  style: const TextStyle(color: AppTheme.danger),
+                ),
+              ],
+              const SizedBox(height: 12),
             ],
-          ),
+          ],
+
+          if (widget.isOpening) ...[
+            const Text(
+              'Modal Kas Awal (Start Cash)',
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                color: AppTheme.slateDark,
+              ),
+            ),
+            const SizedBox(height: 8),
+
+            TextField(
+              controller: _amountController,
+              keyboardType: TextInputType.number,
+              autofocus: true,
+              decoration: InputDecoration(
+                prefixText: '${CurrencyFormatter.symbolLabel} ',
+                hintText: '0',
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              onChanged: (val) {
+                setState(() {
+                  _amount = CurrencyFormatter.parse(val);
+                });
+              },
+            ),
+            const SizedBox(height: 12),
+
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final minor in CurrencyFormatter.quickAmountMinors)
+                  ActionChip(
+                    label: Text(CurrencyFormatter.format(minor)),
+                    onPressed: () {
+                      setState(() {
+                        _amount = minor;
+                        _amountController.text = CurrencyFormatter.formatForInput(minor);
+                      });
+                    },
+                  ),
+              ],
+            ),
+          ],
 
           const SizedBox(height: 24),
           SizedBox(
             width: double.infinity,
-            child: ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: widget.isOpening
-                    ? AppTheme.primaryEmerald
-                    : AppTheme.accentAmber,
-              ),
-              onPressed: _submitting ? null : _handleShiftAction,
-              child: Text(
-                widget.isOpening
-                    ? 'Buka Shift Sekarang'
-                    : 'Tutup Shift Sekarang',
+            child: PressableScale(
+              enabled: !(_submitting || closePinBlocked),
+              child: ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: widget.isOpening
+                      ? AppTheme.primaryEmerald
+                      : AppTheme.accentAmber,
+                ),
+                onPressed: (_submitting || closePinBlocked)
+                    ? null
+                    : _handleShiftAction,
+                child: Text(
+                  widget.isOpening
+                      ? 'Buka Shift Sekarang'
+                      : 'Tutup Shift Sekarang',
+                ),
               ),
             ),
           ),

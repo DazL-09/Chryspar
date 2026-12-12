@@ -143,18 +143,22 @@ class ReceiptView extends ConsumerWidget {
                   Row(
                     children: [
                       Expanded(
-                        child: ElevatedButton.icon(
-                          onPressed: () => service.printReceipt(receipt),
-                          icon: const Icon(Icons.print_outlined, size: 18),
-                          label: const Text('PRINT'),
+                        child: PressableScale(
+                          child: ElevatedButton.icon(
+                            onPressed: () => service.printReceipt(receipt),
+                            icon: const Icon(Icons.print_outlined, size: 18),
+                            label: const Text('PRINT'),
+                          ),
                         ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: () => service.shareReceiptPdf(receipt),
-                          icon: const Icon(Icons.share_outlined, size: 18),
-                          label: const Text('Share'),
+                        child: PressableScale(
+                          child: OutlinedButton.icon(
+                            onPressed: () => service.shareReceiptPdf(receipt),
+                            icon: const Icon(Icons.share_outlined, size: 18),
+                            label: const Text('Share'),
+                          ),
                         ),
                       ),
                     ],

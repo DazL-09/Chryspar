@@ -523,22 +523,25 @@ class QtyStepperControl extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (qty <= 0) {
-      return GestureDetector(
-        onTap: onAdd,
-        child: Container(
-          width: 32,
-          height: 32,
-          decoration: const BoxDecoration(
-            color: AppTheme.ink,
-            shape: BoxShape.circle,
+      return PressableScale(
+        pressedScale: 0.90,
+        child: GestureDetector(
+          onTap: onAdd,
+          child: Container(
+            width: 40,
+            height: 40,
+            decoration: const BoxDecoration(
+              color: AppTheme.ink,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(Icons.add, color: Colors.white, size: 20),
           ),
-          child: const Icon(Icons.add, color: Colors.white, size: 18),
         ),
       );
     }
     return Container(
-      height: 32,
-      padding: const EdgeInsets.symmetric(horizontal: 4),
+      height: 40,
+      padding: const EdgeInsets.symmetric(horizontal: 2),
       decoration: BoxDecoration(
         color: AppTheme.fill,
         borderRadius: BorderRadius.circular(999),
@@ -546,25 +549,34 @@ class QtyStepperControl extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          GestureDetector(
-            onTap: onDecrement,
-            child: const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-              child: Icon(Icons.remove, size: 15, color: AppTheme.ink),
+          PressableScale(
+            pressedScale: 0.88,
+            child: GestureDetector(
+              onTap: onDecrement,
+              child: const SizedBox(
+                width: 40,
+                height: 40,
+                child: Center(child: Icon(Icons.remove, size: 17, color: AppTheme.ink)),
+              ),
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
+          SizedBox(
+            width: 24,
             child: Text(
               '$qty',
+              textAlign: TextAlign.center,
               style: AppTheme.label.copyWith(color: AppTheme.ink, fontSize: 12),
             ),
           ),
-          GestureDetector(
-            onTap: onIncrement,
-            child: const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-              child: Icon(Icons.add, size: 15, color: AppTheme.ink),
+          PressableScale(
+            pressedScale: 0.88,
+            child: GestureDetector(
+              onTap: onIncrement,
+              child: const SizedBox(
+                width: 40,
+                height: 40,
+                child: Center(child: Icon(Icons.add, size: 17, color: AppTheme.ink)),
+              ),
             ),
           ),
         ],
@@ -856,6 +868,58 @@ class AdaptiveSheetHeader extends StatelessWidget {
   }
 }
 
+void showAppSnackBar(BuildContext context, String message, {Color? backgroundColor}) {
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: _SwipeToDismissToast(message: message),
+      backgroundColor: backgroundColor,
+      duration: const Duration(seconds: 2),
+    ),
+  );
+}
+
+class _SwipeToDismissToast extends StatefulWidget {
+  const _SwipeToDismissToast({required this.message});
+
+  final String message;
+
+  @override
+  State<_SwipeToDismissToast> createState() => _SwipeToDismissToastState();
+}
+
+class _SwipeToDismissToastState extends State<_SwipeToDismissToast> {
+  double _dragDx = 0;
+
+  void _dismiss() {
+    ScaffoldMessenger.of(context).hideCurrentSnackBar(
+      reason: SnackBarClosedReason.dismiss,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onHorizontalDragUpdate: (details) {
+        setState(() => _dragDx += details.delta.dx);
+      },
+      onHorizontalDragEnd: (details) {
+        final velocity = details.primaryVelocity ?? 0;
+        if (_dragDx.abs() > 48 || velocity.abs() > 300) {
+          _dismiss();
+        } else {
+          setState(() => _dragDx = 0);
+        }
+      },
+      onHorizontalDragCancel: () => setState(() => _dragDx = 0),
+      child: Transform.translate(
+        offset: Offset(_dragDx.clamp(-48.0, 48.0), 0),
+        child: Text(widget.message),
+      ),
+    );
+  }
+}
+
 Future<T?> showAdaptiveSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
@@ -1044,4 +1108,242 @@ Future<bool> showUnsyncedSyncDialog(
     ),
   );
   return choice == 'sync';
+}
+
+class PressableScale extends StatefulWidget {
+  const PressableScale({
+    super.key,
+    required this.child,
+    this.pressedScale = 0.96,
+    this.duration = const Duration(milliseconds: 110),
+    this.enabled = true,
+  });
+
+  final Widget child;
+  final double pressedScale;
+  final Duration duration;
+  final bool enabled;
+
+  @override
+  State<PressableScale> createState() => _PressableScaleState();
+}
+
+class _PressableScaleState extends State<PressableScale> {
+  bool _pressed = false;
+
+  void _setPressed(bool value) {
+    if (!widget.enabled && value) return;
+    if (_pressed == value) return;
+    setState(() => _pressed = value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (_) => _setPressed(true),
+      onPointerUp: (_) => _setPressed(false),
+      onPointerCancel: (_) => _setPressed(false),
+      child: AnimatedScale(
+        scale: widget.enabled && _pressed ? widget.pressedScale : 1.0,
+        duration: widget.duration,
+        curve: Curves.easeOutCubic,
+        child: widget.child,
+      ),
+    );
+  }
+}
+
+class PressableCard extends StatelessWidget {
+  const PressableCard({
+    super.key,
+    required this.child,
+    this.onTap,
+    this.padding,
+    this.decoration,
+    this.borderRadius,
+    this.pressedScale = 0.96,
+  });
+
+  final Widget child;
+  final VoidCallback? onTap;
+  final EdgeInsetsGeometry? padding;
+  final BoxDecoration? decoration;
+  final BorderRadius? borderRadius;
+  final double pressedScale;
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = borderRadius ?? BorderRadius.circular(AppTheme.radiusLg);
+    final box = Container(
+      padding: padding,
+      decoration: decoration ?? AppTheme.card(),
+      child: child,
+    );
+    if (onTap == null) {
+      return box;
+    }
+    return PressableScale(
+      pressedScale: pressedScale,
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: radius,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: radius,
+          splashFactory: NoSplash.splashFactory,
+          highlightColor: Colors.transparent,
+          child: box,
+        ),
+      ),
+    );
+  }
+}
+
+class PullSpaceRefreshIndicator extends StatefulWidget {
+  const PullSpaceRefreshIndicator({
+    super.key,
+    required this.onRefresh,
+    required this.child,
+    this.backgroundColor = AppTheme.canvas,
+    this.indicatorColor = AppTheme.ink,
+  });
+
+  final Future<void> Function() onRefresh;
+  final Widget child;
+  final Color backgroundColor;
+  final Color indicatorColor;
+
+  @override
+  State<PullSpaceRefreshIndicator> createState() =>
+      _PullSpaceRefreshIndicatorState();
+}
+
+class _PullSpaceRefreshIndicatorState extends State<PullSpaceRefreshIndicator> {
+  static const double _triggerExtent = 64;
+  static const double _maxExtent = 96;
+
+  double _pullExtent = 0;
+  bool _refreshing = false;
+  bool _dragging = false;
+
+  Future<void> _triggerRefresh() async {
+    setState(() {
+      _refreshing = true;
+      _dragging = false;
+      _pullExtent = _triggerExtent;
+    });
+    try {
+      await widget.onRefresh();
+    } finally {
+      if (mounted) {
+        setState(() {
+          _refreshing = false;
+          _pullExtent = 0;
+        });
+      }
+    }
+  }
+
+  bool _handleScrollNotification(ScrollNotification notification) {
+    if (notification.metrics.axis != Axis.vertical || _refreshing) {
+      return false;
+    }
+
+    if (notification is OverscrollNotification &&
+        notification.overscroll < 0 &&
+        notification.dragDetails != null) {
+      final next = (_pullExtent + (-notification.overscroll * 0.55))
+          .clamp(0.0, _maxExtent);
+      if (next != _pullExtent || !_dragging) {
+        setState(() {
+          _dragging = true;
+          _pullExtent = next;
+        });
+      }
+      return false;
+    }
+
+    if (notification is ScrollUpdateNotification &&
+        _pullExtent > 0 &&
+        (notification.scrollDelta ?? 0) > 0) {
+      final next = (_pullExtent - (notification.scrollDelta ?? 0))
+          .clamp(0.0, _maxExtent);
+      setState(() {
+        _dragging = notification.dragDetails != null;
+        _pullExtent = next;
+      });
+      return false;
+    }
+
+    if (notification is ScrollEndNotification && _pullExtent > 0) {
+      if (_pullExtent >= _triggerExtent) {
+        _triggerRefresh();
+      } else {
+        setState(() {
+          _dragging = false;
+          _pullExtent = 0;
+        });
+      }
+    }
+
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final progress = (_pullExtent / _triggerExtent).clamp(0.0, 1.0);
+    final extent = _pullExtent.roundToDouble();
+    return ColoredBox(
+      color: widget.backgroundColor,
+      child: Column(
+        children: [
+          AnimatedContainer(
+            duration: _dragging
+                ? Duration.zero
+                : const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            height: extent,
+            width: double.infinity,
+            color: widget.backgroundColor,
+            alignment: Alignment.center,
+            child: extent > 12
+                ? Opacity(
+                    opacity: progress,
+                    child: SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: _refreshing
+                          ? CircularProgressIndicator(
+                              strokeWidth: 2.2,
+                              color: widget.indicatorColor,
+                            )
+                          : CircularProgressIndicator(
+                              value: progress * 0.85,
+                              strokeWidth: 2.2,
+                              color: widget.indicatorColor,
+                            ),
+                    ),
+                  )
+                : null,
+          ),
+          Expanded(
+            child: ColoredBox(
+              color: AppTheme.canvas,
+              child: NotificationListener<ScrollNotification>(
+                onNotification: _handleScrollNotification,
+                child: ScrollConfiguration(
+                  behavior: ScrollConfiguration.of(context).copyWith(
+                    overscroll: false,
+                  ),
+                  child: widget.child,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

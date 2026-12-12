@@ -4,6 +4,7 @@ import { pool } from '../config/db';
 import { config } from '../config/env';
 import { resolveStoreForCompany } from '../services/storeService';
 import { hashPinArgon2id } from '../utils/pinHash';
+import { DEFAULT_CURRENCY_CODE, normalizeCurrencyCode } from '../utils/currency';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -262,7 +263,7 @@ export async function pairDevice(req: Request, res: Response): Promise<void> {
     );
 
     const storeRes = await client.query(
-      `SELECT s.id, s.name, s.address, s.phone, s.tax_rate_bps, s.tax_mode, c.id AS company_id, c.name AS company_name
+      `SELECT s.id, s.name, s.address, s.phone, s.tax_rate_bps, s.tax_mode, s.currency_code, c.id AS company_id, c.name AS company_name
        FROM stores s
        JOIN companies c ON c.id = s.company_id
        WHERE s.id = $1 AND s.company_id = $2`,
@@ -316,6 +317,7 @@ function buildPairResponseData(
     phone: string | null;
     tax_rate_bps?: number;
     tax_mode?: string;
+    currency_code?: string | null;
     company_id: string;
     company_name: string;
   },
@@ -335,6 +337,7 @@ function buildPairResponseData(
       phone: info.phone,
       tax_rate_bps: Number(info.tax_rate_bps ?? 0),
       tax_mode: info.tax_mode === 'INCLUSIVE' ? 'INCLUSIVE' : 'EXCLUSIVE',
+      currency_code: normalizeCurrencyCode(info.currency_code) ?? DEFAULT_CURRENCY_CODE,
     },
   };
 
@@ -358,7 +361,7 @@ async function bindReviewerStoreDevice(
   registeredBy: string | null
 ) {
   const storeRes = await pool.query(
-    `SELECT s.id, s.name, s.address, s.phone, s.tax_rate_bps, s.tax_mode, c.id AS company_id, c.name AS company_name
+    `SELECT s.id, s.name, s.address, s.phone, s.tax_rate_bps, s.tax_mode, s.currency_code, c.id AS company_id, c.name AS company_name
      FROM stores s
      JOIN companies c ON c.id = s.company_id
      WHERE s.id = $1`,

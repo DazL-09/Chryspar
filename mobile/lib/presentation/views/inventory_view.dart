@@ -52,9 +52,7 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
           : ((await pinSecurity.getDeviceToken()) ?? '');
       if (storeId.isEmpty) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Store ID belum tersedia.')),
-          );
+          showAppSnackBar(context, 'Store ID belum tersedia.');
         }
         return;
       }
@@ -67,15 +65,11 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
         storeId: storeId,
       );
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Katalog produk & stok diperbarui.')),
-        );
+        showAppSnackBar(context, 'Katalog produk & stok diperbarui.');
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Gagal memperbarui katalog: $e')),
-        );
+        showAppSnackBar(context, 'Gagal memperbarui katalog: $e');
       }
     }
   }
@@ -85,6 +79,7 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
     final l10n = context.l10n;
     final db = ref.watch(databaseProvider);
     final identity = ref.watch(terminalIdentityProvider);
+    final initialSyncInProgress = ref.watch(initialSyncInProgressProvider);
     final outletLabel = identity.outletLabel;
     final isSolo = identity.isSolo;
 
@@ -93,10 +88,11 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
         db.localProducts,
       )..where((tbl) => tbl.isActive.equals(true))).watch(),
       builder: (context, snapshot) {
-        final isInitialLoading =
-            snapshot.connectionState == ConnectionState.waiting &&
-            !snapshot.hasData;
         final all = snapshot.data ?? [];
+        final isInitialLoading =
+            (snapshot.connectionState == ConnectionState.waiting &&
+                !snapshot.hasData) ||
+            (initialSyncInProgress && all.isEmpty);
         final lowStock = all.where((p) => p.currentStock <= 5).toList();
         final categories =
             all
@@ -122,7 +118,7 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
           }).toList();
         }
 
-        return Column(
+        final content = Column(
           children: [
             DarkHeader(
               eyebrow: outletLabel.toUpperCase(),
@@ -294,7 +290,7 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
                                   16,
                                   16,
                                 ),
-                                itemCount: 6,
+                                itemCount: 1,
                                 separatorBuilder: (_, _) =>
                                     const SizedBox(height: 10),
                                 itemBuilder: (_, index) => buildSkeleton(index),
@@ -314,7 +310,7 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
                                     crossAxisSpacing: 12,
                                     mainAxisSpacing: 12,
                                   ),
-                              itemCount: cols * 3,
+                              itemCount: cols,
                               itemBuilder: (_, index) => buildSkeleton(index),
                             );
                           },
@@ -348,8 +344,10 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
                               final low = product.currentStock <= 5;
                               return FadeIn(
                                 index: index,
-                                child: Semantics(
-                                  button: isSolo,
+                                child: PressableScale(
+                                  enabled: isSolo,
+                                  child: Semantics(
+                                    button: isSolo,
                                   label: product.name,
                                   child: Material(
                                     color: low
@@ -461,14 +459,12 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
                                     ),
                                   ),
                                 ),
+                                ),
                               );
                             }
 
                             if (cols == 1) {
                               return ListView.separated(
-                                physics: isSolo
-                                    ? null
-                                    : const AlwaysScrollableScrollPhysics(),
                                 padding: const EdgeInsets.fromLTRB(
                                   16,
                                   0,
@@ -487,9 +483,6 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
                                 .clamp(88, 160)
                                 .toDouble();
                             return GridView.builder(
-                              physics: isSolo
-                                  ? null
-                                  : const AlwaysScrollableScrollPhysics(),
                               padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                               gridDelegate:
                                   SliverGridDelegateWithFixedCrossAxisCount(
@@ -504,17 +497,21 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
                           },
                         );
 
-                  if (isSolo) {
-                    return listContent;
-                  }
-                  return RefreshIndicator(
-                    onRefresh: _refreshCatalog,
-                    child: listContent,
-                  );
+                  return listContent;
                 },
               ),
             ),
           ],
+        );
+
+        if (isSolo) {
+          return content;
+        }
+        return PullSpaceRefreshIndicator(
+          backgroundColor: AppTheme.ink,
+          indicatorColor: Colors.white,
+          onRefresh: _refreshCatalog,
+          child: content,
         );
       },
     );
@@ -542,7 +539,9 @@ class _SoloProductModalState extends State<_SoloProductModal> {
     text: widget.existing?.categoryName ?? '',
   );
   late final TextEditingController _priceCtrl = TextEditingController(
-    text: widget.existing != null ? '${widget.existing!.sellingPrice}' : '',
+    text: widget.existing != null
+        ? CurrencyFormatter.formatForInput(widget.existing!.sellingPrice.toInt())
+        : '',
   );
   late final TextEditingController _stockCtrl = TextEditingController(
     text: widget.existing != null ? '${widget.existing!.currentStock}' : '0',
@@ -615,8 +614,8 @@ class _SoloProductModalState extends State<_SoloProductModal> {
                   child: TextField(
                     controller: _priceCtrl,
                     keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'Harga Jual (Rp)',
+                    decoration: InputDecoration(
+                      labelText: 'Harga Jual (${CurrencyFormatter.symbolLabel})',
                     ),
                   ),
                 ),

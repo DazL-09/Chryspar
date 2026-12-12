@@ -20,6 +20,42 @@ class BasketView extends ConsumerStatefulWidget {
 class _BasketViewState extends ConsumerState<BasketView> {
   String _paymentMethod = 'CASH';
   String? _customerName;
+  bool _clearing = false;
+
+  Future<void> _clearAll() async {
+    if (_clearing) return;
+    final snapshot = {
+      for (final entry in ref.read(cartProvider).entries)
+        entry.key: entry.value.quantity,
+    };
+    if (snapshot.isEmpty) return;
+    setState(() => _clearing = true);
+    await Future.delayed(const Duration(milliseconds: 400));
+    if (!mounted) return;
+    final notifier = ref.read(cartProvider.notifier);
+    final current = ref.read(cartProvider);
+    for (final entry in snapshot.entries) {
+      if (current[entry.key]?.quantity == entry.value) {
+        notifier.updateQuantity(entry.key, 0);
+      }
+    }
+    setState(() => _clearing = false);
+  }
+
+  Widget _animatedAmount(BigInt value, TextStyle style) {
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 200),
+      transitionBuilder: (child, animation) => FadeTransition(
+        opacity: animation,
+        child: ScaleTransition(scale: animation, child: child),
+      ),
+      child: Text(
+        CurrencyFormatter.formatBigInt(value),
+        key: ValueKey(value),
+        style: style,
+      ),
+    );
+  }
 
   Future<void> _checkout() async {
     final activeShift = ref.read(activeShiftProvider);
@@ -40,9 +76,9 @@ class _BasketViewState extends ConsumerState<BasketView> {
   }
 
   Future<void> _editCustomerName() async {
-    final result = await showDialog<String>(
+    final result = await showAdaptiveSheet<String>(
       context: context,
-      builder: (_) => _CustomerNameDialog(initialName: _customerName ?? ''),
+      builder: (_) => _CustomerNameSheet(initialName: _customerName ?? ''),
     );
     if (result != null && mounted) {
       setState(() => _customerName = result.isEmpty ? null : result);
@@ -50,27 +86,25 @@ class _BasketViewState extends ConsumerState<BasketView> {
   }
 
   Future<void> _pickPaymentMethod() async {
-    final picked = await showModalBottomSheet<String>(
+    final picked = await showAdaptiveSheet<String>(
       context: context,
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text('Select Payment Method', style: AppTheme.sectionTitle),
-              const SizedBox(height: 12),
-              for (final method in ['CASH', 'QRIS'])
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: OutlinedButton(
-                    onPressed: () => Navigator.of(sheetContext).pop(method),
-                    child: Text(method),
-                  ),
+      builder: (sheetContext) => Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Select Payment Method', style: AppTheme.sectionTitle),
+            const SizedBox(height: 12),
+            for (final method in ['CASH', 'QRIS'])
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: OutlinedButton(
+                  onPressed: () => Navigator.of(sheetContext).pop(method),
+                  child: Text(method),
                 ),
-            ],
-          ),
+              ),
+          ],
         ),
       ),
     );
@@ -91,7 +125,7 @@ class _BasketViewState extends ConsumerState<BasketView> {
           title: l10n.basketTitle,
           actionIcon: cart.isEmpty ? null : Icons.delete_sweep_outlined,
           actionTooltip: cart.isEmpty ? null : l10n.basketClear,
-          onAction: () => ref.read(cartProvider.notifier).clear(),
+          onAction: () => _clearAll(),
           onBack: widget.embedded ? null : () => Navigator.of(context).pop(),
         ),
         Expanded(
@@ -108,8 +142,23 @@ class _BasketViewState extends ConsumerState<BasketView> {
                       style: AppTheme.sectionTitle,
                     ),
                     const SizedBox(height: 12),
-                    for (final item in cart.values) ...[
-                      _BasketRow(item: item),
+                    for (final (index, item) in cart.values.indexed) ...[
+                      TweenAnimationBuilder<double>(
+                        key: ValueKey(item.product.id),
+                        tween: Tween(begin: 1, end: _clearing ? 0 : 1),
+                        duration: Duration(
+                          milliseconds: 220 + index.clamp(0, 4) * 40,
+                        ),
+                        curve: Curves.easeInCubic,
+                        builder: (context, value, child) => Opacity(
+                          opacity: value,
+                          child: FractionalTranslation(
+                            translation: Offset(1 - value, 0),
+                            child: child,
+                          ),
+                        ),
+                        child: _BasketRow(item: item),
+                      ),
                       const SizedBox(height: 10),
                     ],
                   ],
@@ -157,10 +206,7 @@ class _BasketViewState extends ConsumerState<BasketView> {
                             style: AppTheme.body.copyWith(color: AppTheme.inkMuted),
                           ),
                         ),
-                        Text(
-                          CurrencyFormatter.formatBigInt(total),
-                          style: AppTheme.row,
-                        ),
+                        _animatedAmount(total, AppTheme.row),
                       ],
                     ),
                     const SizedBox(height: 10),
@@ -169,25 +215,25 @@ class _BasketViewState extends ConsumerState<BasketView> {
                     Row(
                       children: [
                         Expanded(child: Text(l10n.basketTotal, style: AppTheme.sectionTitle)),
-                        Text(
-                          CurrencyFormatter.formatBigInt(total),
-                          style: AppTheme.stat,
-                        ),
+                        _animatedAmount(total, AppTheme.stat),
                       ],
                     ),
                   ],
                 ),
               ),
               const SizedBox(height: 12),
-              ElevatedButton(
-                onPressed: cart.isEmpty ? null : _checkout,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(l10n.basketCheckout),
-                    SizedBox(width: 8),
-                    Icon(Icons.arrow_forward, size: 18),
-                  ],
+              PressableScale(
+                enabled: cart.isNotEmpty && !_clearing,
+                child: ElevatedButton(
+                  onPressed: cart.isEmpty || _clearing ? null : _checkout,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(l10n.basketCheckout),
+                      SizedBox(width: 8),
+                      Icon(Icons.arrow_forward, size: 18),
+                    ],
+                  ),
                 ),
               ),
             ],
@@ -286,16 +332,16 @@ class _SheetRow extends StatelessWidget {
   }
 }
 
-class _CustomerNameDialog extends StatefulWidget {
-  const _CustomerNameDialog({required this.initialName});
+class _CustomerNameSheet extends StatefulWidget {
+  const _CustomerNameSheet({required this.initialName});
 
   final String initialName;
 
   @override
-  State<_CustomerNameDialog> createState() => _CustomerNameDialogState();
+  State<_CustomerNameSheet> createState() => _CustomerNameSheetState();
 }
 
-class _CustomerNameDialogState extends State<_CustomerNameDialog> {
+class _CustomerNameSheetState extends State<_CustomerNameSheet> {
   late final TextEditingController _ctrl = TextEditingController(text: widget.initialName);
 
   @override
@@ -306,26 +352,49 @@ class _CustomerNameDialogState extends State<_CustomerNameDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Nama Pelanggan'),
-      content: TextField(
-        controller: _ctrl,
-        autofocus: true,
-        decoration: const InputDecoration(
-          labelText: 'Nama Pelanggan (Opsional)',
-          hintText: 'Contoh: Budi / Meja 4',
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        16,
+        16,
+        16,
+        16 + MediaQuery.of(context).viewInsets.bottom,
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Nama Pelanggan', style: AppTheme.sectionTitle),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _ctrl,
+              autofocus: true,
+              decoration: const InputDecoration(
+                labelText: 'Nama Pelanggan (Opsional)',
+                hintText: 'Contoh: Budi / Meja 4',
+              ),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: TextButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: const Text('Batal'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: ElevatedButton(
+                    onPressed: () => Navigator.of(context).pop(_ctrl.text.trim()),
+                    child: const Text('Simpan'),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Batal'),
-        ),
-        ElevatedButton(
-          onPressed: () => Navigator.of(context).pop(_ctrl.text.trim()),
-          child: const Text('Simpan'),
-        ),
-      ],
     );
   }
 }

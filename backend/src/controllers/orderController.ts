@@ -73,6 +73,7 @@ export async function getOrders(req: Request, res: Response): Promise<void> {
                COALESCE(o.subtotal, o.total_amount)::text AS subtotal,
                COALESCE(o.tax_rate_bps, 0) AS tax_rate_bps,
                COALESCE(o.tax_mode, 'EXCLUSIVE') AS tax_mode,
+               COALESCE(o.currency_code, 'IDR') AS currency_code,
                COALESCE(o.tax_amount, 0)::text AS tax_amount,
                o.tax_breakdown,
                o.total_amount::text AS total_amount,
@@ -87,7 +88,7 @@ export async function getOrders(req: Request, res: Response): Promise<void> {
         LIMIT $${paramIndex} OFFSET $${paramIndex + 1}
       )
       SELECT fo.id, fo.company_id, fo.store_id, fo.cashier_id, fo.shift_id, fo.device_id,
-             fo.invoice_number, fo.subtotal, fo.tax_rate_bps, fo.tax_mode, fo.tax_amount, fo.tax_breakdown,
+             fo.invoice_number, fo.subtotal, fo.tax_rate_bps, fo.tax_mode, fo.currency_code, fo.tax_amount, fo.tax_breakdown,
              fo.total_amount, fo.total_cogs,
              fo.payment_method, fo.payment_amount, fo.change_amount,
              fo.qris_proof_url,
@@ -196,6 +197,7 @@ export async function getOrderById(req: Request, res: Response): Promise<void> {
               COALESCE(o.subtotal, o.total_amount)::text AS subtotal,
               COALESCE(o.tax_rate_bps, 0) AS tax_rate_bps,
               COALESCE(o.tax_mode, 'EXCLUSIVE') AS tax_mode,
+              COALESCE(o.currency_code, 'IDR') AS currency_code,
               COALESCE(o.tax_amount, 0)::text AS tax_amount,
               o.tax_breakdown,
               o.total_amount::text AS total_amount,

@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
@@ -28,12 +29,27 @@ class MainActivity : FlutterFragmentActivity() {
     val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "chryspar/deep_link")
     deepLinkChannel = channel
     channel.setMethodCallHandler { call, result ->
-      if (call.method == "getInitialLink") {
-        val link = initialLink
-        initialLink = null
-        result.success(link)
-      } else {
-        result.notImplemented()
+      when (call.method) {
+        "getInitialLink" -> {
+          val link = initialLink
+          initialLink = null
+          result.success(link)
+        }
+        "openMailto" -> {
+          val email = call.argument<String>("email") ?: ""
+          val subject = call.argument<String>("subject") ?: ""
+          val mailUri = Uri.parse("mailto:$email?subject=${Uri.encode(subject)}")
+          val mailIntent = Intent(Intent.ACTION_SENDTO, mailUri).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+          }
+          try {
+            startActivity(mailIntent)
+            result.success(true)
+          } catch (_: Exception) {
+            result.success(false)
+          }
+        }
+        else -> result.notImplemented()
       }
     }
 

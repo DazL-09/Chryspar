@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { pool } from '../config/db';
+import { DEFAULT_CURRENCY_CODE, parseCurrencyCodeInput } from '../utils/currency';
 
 function parseStoreTaxInput(body: any): { taxRateBps?: number; taxMode?: 'EXCLUSIVE' | 'INCLUSIVE'; error?: string } {
   let taxRateBps: number | undefined;
@@ -40,7 +41,7 @@ export async function getStores(req: Request, res: Response): Promise<void> {
     }
 
     const result = await pool.query(
-      `SELECT s.id, s.name, s.address, s.phone, s.tax_rate_bps, s.tax_mode, s.is_default, s.created_at,
+      `SELECT s.id, s.name, s.address, s.phone, s.tax_rate_bps, s.tax_mode, s.currency_code, s.is_default, s.created_at,
               COUNT(u.id) AS staff_count
        FROM stores s
        LEFT JOIN users u ON u.store_id = s.id AND u.is_active = true
@@ -75,12 +76,18 @@ export async function createStore(req: Request, res: Response): Promise<void> {
     return;
   }
 
+  const parsedCurrency = parseCurrencyCodeInput(req.body);
+  if (parsedCurrency.error) {
+    res.status(400).json({ success: false, message: parsedCurrency.error });
+    return;
+  }
+
   try {
     const result = await pool.query(
-      `INSERT INTO stores (company_id, name, address, phone, tax_rate_bps, tax_mode, is_default)
-       VALUES ($1, $2, $3, $4, $5, $6, false)
-       RETURNING id, name, address, phone, tax_rate_bps, tax_mode, is_default, created_at`,
-      [companyId, name.trim(), address || null, phone || null, parsedTax.taxRateBps ?? 0, parsedTax.taxMode ?? 'EXCLUSIVE']
+      `INSERT INTO stores (company_id, name, address, phone, tax_rate_bps, tax_mode, currency_code, is_default)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, false)
+       RETURNING id, name, address, phone, tax_rate_bps, tax_mode, currency_code, is_default, created_at`,
+      [companyId, name.trim(), address || null, phone || null, parsedTax.taxRateBps ?? 0, parsedTax.taxMode ?? 'EXCLUSIVE', parsedCurrency.currencyCode ?? DEFAULT_CURRENCY_CODE]
     );
 
     res.status(201).json({
@@ -110,6 +117,12 @@ export async function updateStore(req: Request, res: Response): Promise<void> {
     return;
   }
 
+  const parsedCurrency = parseCurrencyCodeInput(req.body);
+  if (parsedCurrency.error) {
+    res.status(400).json({ success: false, message: parsedCurrency.error });
+    return;
+  }
+
   try {
     const result = await pool.query(
       `UPDATE stores
@@ -118,15 +131,17 @@ export async function updateStore(req: Request, res: Response): Promise<void> {
            phone = $3,
            tax_rate_bps = COALESCE($4, tax_rate_bps),
            tax_mode = COALESCE($5, tax_mode),
+           currency_code = COALESCE($6, currency_code),
            updated_at = NOW()
-       WHERE id = $6 AND company_id = $7
-       RETURNING id, name, address, phone, tax_rate_bps, tax_mode, is_default, created_at`,
+       WHERE id = $7 AND company_id = $8
+       RETURNING id, name, address, phone, tax_rate_bps, tax_mode, currency_code, is_default, created_at`,
       [
         String(name).trim(),
         address ? String(address).trim() : null,
         phone ? String(phone).trim() : null,
         parsedTax.taxRateBps ?? null,
         parsedTax.taxMode ?? null,
+        parsedCurrency.currencyCode ?? null,
         storeId,
         companyId,
       ]

@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Trash2, Upload, X } from 'lucide-react';
 import api from '@/api/client';
 import { resolveMediaUrl } from '@/lib/media';
-import { formatRupiahInput, parseRupiahInput } from '@/lib/utils';
+import { formatRupiahInput, getCurrencySymbol, parseRupiahInput } from '@/lib/utils';
 import { RupiahInput } from '@/components/ui/rupiah-input';
 import { LoadingButton } from '@/components/ui/loading-button';
 import {
@@ -250,7 +250,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold uppercase text-[#18181B]">
-                Harga Jual (Rp) *
+                Harga Jual ({getCurrencySymbol()}) *
               </label>
               <RupiahInput
                 required
@@ -292,7 +292,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-[#71717A]">Harga Pokok / Modal (Rp)</label>
+                  <label className="block text-[11px] text-[#71717A]">Harga Pokok / Modal ({getCurrencySymbol()})</label>
                   <RupiahInput
                     value={form.initial_cost}
                     onChange={(initial_cost) => setForm({ ...form, initial_cost })}

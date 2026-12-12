@@ -9,6 +9,7 @@ import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/responsive.dart';
 import '../providers/app_providers.dart';
 import '../viewmodels/checkout_viewmodel.dart';
+import '../widgets/app_ui.dart';
 import '../widgets/cashier_pin_dialog.dart';
 import 'receipt_view.dart';
 
@@ -62,9 +63,7 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal membuka kamera: $e')),
-      );
+      showAppSnackBar(context, 'Gagal membuka kamera: $e');
     }
   }
 
@@ -73,7 +72,7 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
     super.initState();
     final total = ref.read(cartProvider.notifier).totalAmount.toInt();
     _receivedAmount = total;
-    _cashController.text = _receivedAmount.toString();
+    _cashController.text = CurrencyFormatter.formatForInput(_receivedAmount);
   }
 
   @override
@@ -88,9 +87,7 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
 
     if (!await File(rawPath).exists()) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('File bukti QRIS tidak ditemukan.')),
-      );
+      showAppSnackBar(context, 'File bukti QRIS tidak ditemukan.');
       return;
     }
 
@@ -99,20 +96,16 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
         .uploadQrisProof(rawPath);
     if (!mounted) return;
     if (url != null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Bukti QRIS berhasil diunggah.')),
-      );
+      showAppSnackBar(context, 'Bukti QRIS berhasil diunggah.');
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Gagal mengunggah bukti QRIS.')),
-      );
+      showAppSnackBar(context, 'Gagal mengunggah bukti QRIS.');
     }
   }
 
   void _setCashAmount(int amount) {
     setState(() {
       _receivedAmount = amount;
-      _cashController.text = amount.toString();
+      _cashController.text = CurrencyFormatter.formatForInput(amount);
     });
   }
 
@@ -134,7 +127,6 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
       }
     }
 
-    final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
     String? qrisProof;
     if (_paymentMethod == 'QRIS') {
@@ -148,9 +140,7 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
           uploadedUrl = ref.read(checkoutViewModelProvider).uploadedQrisProofUrl;
         }
         if (uploadedUrl == null) {
-          messenger.showSnackBar(
-            const SnackBar(content: Text('Bukti QRIS wajib diunggah dari foto pembayaran.')),
-          );
+          showAppSnackBar(context, 'Bukti QRIS wajib diunggah dari foto pembayaran.');
           return;
         }
         qrisProof = uploadedUrl;
@@ -168,7 +158,7 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
 
     if (!mounted) return;
     if (outcome.errorMessage != null) {
-      messenger.showSnackBar(SnackBar(content: Text(outcome.errorMessage!)));
+      showAppSnackBar(context, outcome.errorMessage!);
       return;
     }
 
@@ -208,16 +198,6 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Center(
-                child: Container(
-                  width: 44,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: AppTheme.border,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                ),
-              ),
               const SizedBox(height: 16),
               Text(l10n.checkoutTitle, textAlign: TextAlign.center, style: AppTheme.pageTitle),
               const SizedBox(height: 16),
@@ -305,7 +285,7 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
                 TextField(
                   controller: _cashController,
                   keyboardType: TextInputType.number,
-                  decoration: InputDecoration(prefixText: 'Rp ', labelText: l10n.checkoutReceivedLabel),
+                  decoration: InputDecoration(prefixText: '${CurrencyFormatter.symbolLabel} ', labelText: l10n.checkoutReceivedLabel),
                   onChanged: (val) => setState(() => _receivedAmount = CurrencyFormatter.parse(val)),
                 ),
                 const SizedBox(height: 8),
@@ -314,8 +294,8 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
                   runSpacing: 8,
                   children: [
                     _quickAmount(l10n.checkoutExactCash, total),
-                    _quickAmount('Rp 50.000', 50000),
-                    _quickAmount('Rp 100.000', 100000),
+                    for (final minor in CurrencyFormatter.quickAmountMinors.take(2))
+                      _quickAmount(CurrencyFormatter.format(minor), minor),
                   ],
                 ),
                 const SizedBox(height: 12),
@@ -382,20 +362,26 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
                   ),
                   const SizedBox(height: 8),
                 ],
-                OutlinedButton.icon(
-                  onPressed: uploadingQrisProof ? null : _captureQrisPhoto,
-                  icon: const Icon(Icons.camera_alt_outlined, size: 18),
-                  label: Text(
-                    uploadingQrisProof
-                        ? 'Mengunggah Foto...'
-                        : (_localQrisPhotoPath == null ? 'Foto Bukti Pembayaran (Kamera)' : 'Ambil Ulang Foto'),
+                PressableScale(
+                  enabled: !uploadingQrisProof,
+                  child: OutlinedButton.icon(
+                    onPressed: uploadingQrisProof ? null : _captureQrisPhoto,
+                    icon: const Icon(Icons.camera_alt_outlined, size: 18),
+                    label: Text(
+                      uploadingQrisProof
+                          ? 'Mengunggah Foto...'
+                          : (_localQrisPhotoPath == null ? 'Foto Bukti Pembayaran (Kamera)' : 'Ambil Ulang Foto'),
+                    ),
                   ),
                 ),
               ],
               const SizedBox(height: 16),
-              ElevatedButton(
-                onPressed: (submitting || uploadingQrisProof) ? null : _completeCheckout,
-                child: Text(uploadingQrisProof ? 'Mengunggah Bukti QRIS...' : 'Selesaikan Transaksi'),
+              PressableScale(
+                enabled: !submitting && !uploadingQrisProof,
+                child: ElevatedButton(
+                  onPressed: (submitting || uploadingQrisProof) ? null : _completeCheckout,
+                  child: Text(uploadingQrisProof ? 'Mengunggah Bukti QRIS...' : 'Selesaikan Transaksi'),
+                ),
               ),
               const SizedBox(height: 8),
               TextButton(

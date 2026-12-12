@@ -5,7 +5,7 @@ import { parseAsString, useQueryStates } from 'nuqs';
 import api from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { resolveMediaUrl } from '../lib/media';
-import { formatRupiah, fromDateRange, toDateRange, toIsoEnd, toIsoStart } from '../lib/utils';
+import { formatMoney, formatRupiah, fromDateRange, toDateRange, toIsoEnd, toIsoStart } from '../lib/utils';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
@@ -719,13 +719,13 @@ export const OrdersPage: React.FC = () => {
                     <div key={item.id} className="text-xs border-b border-slate-50 pb-1.5 last:border-0 last:pb-0">
                       <div className="flex justify-between font-semibold text-slate-900">
                         <span>{item.product_name}</span>
-                        <span>{formatRupiah(item.subtotal)}</span>
+                        <span>{formatMoney(item.subtotal, selectedOrder.currency_code)}</span>
                       </div>
                       <div className="flex justify-between text-slate-400 text-[11px] mt-0.5">
                         <span>
-                          {item.quantity} x {formatRupiah(item.unit_price)}
+                          {item.quantity} x {formatMoney(item.unit_price, selectedOrder.currency_code)}
                         </span>
-                        <span>Snapshot HPP: {formatRupiah(item.unit_cost_snapshot)}</span>
+                        <span>Snapshot HPP: {formatMoney(item.unit_cost_snapshot, selectedOrder.currency_code)}</span>
                       </div>
                     </div>
                   ))}
@@ -737,7 +737,7 @@ export const OrdersPage: React.FC = () => {
                   <>
                     <div className="flex justify-between items-center text-xs text-slate-500">
                       <span>Subtotal (DPP)</span>
-                      <span className="font-mono">{formatRupiah(selectedOrder.subtotal ?? selectedOrder.total_amount)}</span>
+                      <span className="font-mono">{formatMoney(selectedOrder.subtotal ?? selectedOrder.total_amount, selectedOrder.currency_code)}</span>
                     </div>
                     {Array.isArray(selectedOrder.tax_breakdown) && selectedOrder.tax_breakdown.length > 0 ? (
                       selectedOrder.tax_breakdown.map((t: any, idx: number) => (
@@ -745,7 +745,7 @@ export const OrdersPage: React.FC = () => {
                           <span>
                             {t.name} ({((Number(t.rate_bps || 0)) / 100).toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1')}% · {t.tax_mode === 'INCLUSIVE' ? 'Inklusif' : 'Eksklusif'})
                           </span>
-                          <span className="font-mono">{formatRupiah(Number(t.amount || 0))}</span>
+                          <span className="font-mono">{formatMoney(Number(t.amount || 0), selectedOrder.currency_code)}</span>
                         </div>
                       ))
                     ) : (
@@ -753,7 +753,7 @@ export const OrdersPage: React.FC = () => {
                         <span>
                           PPN ({((Number(selectedOrder.tax_rate_bps || 0)) / 100).toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1')}% · {selectedOrder.tax_mode === 'INCLUSIVE' ? 'Inklusif' : 'Eksklusif'})
                         </span>
-                        <span className="font-mono">{formatRupiah(selectedOrder.tax_amount)}</span>
+                        <span className="font-mono">{formatMoney(selectedOrder.tax_amount, selectedOrder.currency_code)}</span>
                       </div>
                     )}
                   </>
@@ -761,7 +761,7 @@ export const OrdersPage: React.FC = () => {
                 <div className="flex justify-between items-center">
                   <span className="font-semibold text-slate-700">Total Transaksi:</span>
                   <span className="font-mono font-bold text-lg text-emerald-700">
-                    {formatRupiah(selectedOrder.total_amount)}
+                    {formatMoney(selectedOrder.total_amount, selectedOrder.currency_code)}
                   </span>
                 </div>
               </div>
@@ -817,7 +817,7 @@ export const OrdersPage: React.FC = () => {
             <form onSubmit={handleVoidSubmit} className="space-y-4 py-4">
               <p className="text-sm text-slate-600">
                 Apakah Anda yakin ingin membatalkan transaksi #{selectedOrder.invoice_number} senilai{' '}
-                <strong className="text-slate-900">{formatRupiah(selectedOrder.total_amount)}</strong>?
+                <strong className="text-slate-900">{formatMoney(selectedOrder.total_amount, selectedOrder.currency_code)}</strong>?
               </p>
 
               <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-800 space-y-1">

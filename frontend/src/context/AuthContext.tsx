@@ -11,6 +11,7 @@ import {
 } from 'firebase/auth';
 import api from '../api/client';
 import { queryClient } from '../lib/queryClient';
+import { setActiveCurrencyCode } from '../lib/utils';
 import { auth, googleProvider, isFirebaseConfigured } from '../config/firebase';
 
 export interface User {
@@ -29,6 +30,7 @@ export interface Company {
 export interface Store {
   id: string;
   name: string;
+  currency_code?: string | null;
 }
 
 interface AuthContextType {
@@ -112,6 +114,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             stores[0] ||
             null;
           setStore(currentStore);
+          setActiveCurrencyCode(currentStore?.currency_code);
           if (currentStore) {
             localStorage.setItem(ACTIVE_STORE_STORAGE_KEY, currentStore.id);
           }
@@ -131,6 +134,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setUser(null);
         setCompany(null);
         setStore(null);
+    setActiveCurrencyCode(null);
         setStores([]);
         setNeedsOnboarding(false);
       } finally {
@@ -185,6 +189,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser(newUser);
     setCompany(newCompany);
     setStore(newStore);
+    setActiveCurrencyCode(newStore?.currency_code);
     setStores(newStore ? [newStore] : []);
     if (newStore) {
       localStorage.setItem(ACTIVE_STORE_STORAGE_KEY, newStore.id);
@@ -196,6 +201,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const next = stores.find((s) => s.id === storeId);
     if (!next) return;
     setStore(next);
+    setActiveCurrencyCode(next.currency_code);
     localStorage.setItem(ACTIVE_STORE_STORAGE_KEY, next.id);
   };
 
@@ -301,6 +307,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser(null);
     setCompany(null);
     setStore(null);
+    setActiveCurrencyCode(null);
     setStores([]);
     setNeedsOnboarding(false);
     window.location.href = '/login';

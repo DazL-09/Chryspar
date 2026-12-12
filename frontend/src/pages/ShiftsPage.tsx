@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ColumnDef } from '@tanstack/react-table';
 import api from '../api/client';
-import { formatRupiah, toIsoStart, toIsoEnd } from '../lib/utils';
+import { formatRupiah, getCurrencySymbol, toIsoStart, toIsoEnd } from '../lib/utils';
 import { useAuth } from '../context/AuthContext';
 import { Button } from '@/components/ui/button';
 import { DataTable } from '@/components/ui/data-table';
@@ -417,7 +417,7 @@ export const ShiftsPage: React.FC = () => {
             return (
               <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-[#F0FDF4] text-[#15803D] border border-[#BBF7D0] tabular-nums">
                 <CheckCircle className="w-3 h-3 mr-1 text-[#15803D]" />
-                Pas (Rp 0)
+                Pas ({formatRupiah(0)})
               </span>
             );
           }
@@ -638,7 +638,7 @@ export const ShiftsPage: React.FC = () => {
                     <span className="text-xs text-[#71717A] italic">Belum dihitung</span>
                   ) : variance === 0 ? (
                     <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#F0FDF4] text-[#15803D] border border-[#BBF7D0] tabular-nums whitespace-nowrap">
-                      Pas (Rp 0)
+                      Pas ({formatRupiah(0)})
                     </span>
                   ) : variance < 0 ? (
                     <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#FEF2F2] text-[#B91C1C] border border-[#FECACA] tabular-nums whitespace-nowrap">
@@ -698,7 +698,7 @@ export const ShiftsPage: React.FC = () => {
                 <span className="text-[#71717A]">Selisih Kas:</span>
                 <span className="font-bold tabular-nums">
                   {selectedShift.variance === 0
-                    ? 'Rp 0 (Pas)'
+                    ? `${formatRupiah(0)} (Pas)`
                     : formatRupiah(selectedShift.variance)}
                 </span>
               </div>
@@ -771,7 +771,7 @@ export const ShiftsPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-semibold text-[#18181B] uppercase tracking-wider mb-1">
-                  Uang Fisik Aktual di Laci (Rp)
+                  Uang Fisik Aktual di Laci ({getCurrencySymbol()})
                 </label>
                 <input
                   type="number"

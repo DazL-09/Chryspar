@@ -226,5 +226,5 @@
   "cashierPinWrongError": "PIN salah untuk kasir terpilih. Coba lagi.",
   "cashierVerifyPin": "Verifikasi PIN",
   "cashierVerifying": "Memeriksa...",
-  "shiftCloseUnauthorized": "Hanya kasir pemilik shift atau Manager/Owner yang dapat menutup shift ini."
+  "shiftCloseUnauthorized": "Hanya kasir yang membuka shift ini yang dapat menutup shift."
 }

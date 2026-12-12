@@ -6,6 +6,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:uuid/uuid.dart';
 
 import 'argon2id.dart';
+import '../utils/currency_formatter.dart';
 
 class PinSecurityService {
   final FlutterSecureStorage? _storage;
@@ -103,6 +104,15 @@ class PinSecurityService {
     await _write(_keyStoreInfo, jsonEncode(info));
   }
 
+  Future<void> setStoreCurrencyCode(String code) async {
+    final normalized = code.trim().toUpperCase();
+    final info = await getStoreInfo() ?? <String, dynamic>{};
+    info['currency_code'] = CurrencyFormatter.supportedCurrencies.containsKey(normalized)
+        ? normalized
+        : CurrencyFormatter.defaultCurrencyCode;
+    await saveStoreInfo(info);
+  }
+
   Future<Map<String, dynamic>?> getStoreInfo() async {
     final raw = await _read(_keyStoreInfo);
     if (raw == null || raw.isEmpty) return null;
@@ -141,6 +151,7 @@ class PinSecurityService {
     required String storeName,
     required String ownerName,
     required String pin,
+    String currencyCode = 'IDR',
   }) async {
     final trimmedStore = storeName.trim();
     final trimmedOwner = ownerName.trim();
@@ -154,6 +165,9 @@ class PinSecurityService {
       'name': trimmedStore,
       'company_id': companyId,
       'company_name': trimmedStore,
+      'currency_code': CurrencyFormatter.supportedCurrencies.containsKey(currencyCode.trim().toUpperCase())
+          ? currencyCode.trim().toUpperCase()
+          : CurrencyFormatter.defaultCurrencyCode,
     });
     await saveCashiers([
       {

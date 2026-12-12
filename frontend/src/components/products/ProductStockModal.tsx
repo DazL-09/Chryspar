@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X } from 'lucide-react';
 import api from '@/api/client';
-import { formatRupiah, formatRupiahInput, parseRupiahInput } from '@/lib/utils';
+import { formatRupiah, formatRupiahInput, getCurrencySymbol, parseRupiahInput } from '@/lib/utils';
 import { RupiahInput } from '@/components/ui/rupiah-input';
 import { LoadingButton } from '@/components/ui/loading-button';
 import type { Product } from './ProductFormModal';
@@ -109,7 +109,7 @@ export const ProductStockModal: React.FC<ProductStockModalProps> = ({
 
           <div>
             <label className="block text-xs font-semibold uppercase text-[#18181B]">
-              Harga Beli Satuan Baru (Rp) *
+              Harga Beli Satuan Baru ({getCurrencySymbol()}) *
             </label>
             <RupiahInput
               required

@@ -475,7 +475,7 @@ export const ReportsPage: React.FC = () => {
                   allowDecimals={false}
                   domain={['auto', 'auto']}
                   tickFormatter={(v) => {
-                    if (v === 0) return 'Rp 0';
+                    if (v === 0) return formatRupiah(0);
                     const abs = Math.abs(v);
                     const sign = v < 0 ? '-' : '';
                     if (abs >= 1_000_000) return `${sign}${(abs / 1_000_000).toFixed(1)}jt`;

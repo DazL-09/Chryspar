@@ -167,5 +167,5 @@
   "cashierPinWrongError": "Incorrect PIN for selected cashier. Try again.",
   "cashierVerifyPin": "Verify PIN",
   "cashierVerifying": "Checking...",
-  "shiftCloseUnauthorized": "Only the shift owner cashier or a Manager/Owner can close this shift."
+  "shiftCloseUnauthorized": "Only the cashier who opened this shift can close it."
 }

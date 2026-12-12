@@ -215,6 +215,9 @@ void main() {
       final submitBtn = find.text('Selesai & Masuk POS');
       await tester.ensureVisible(submitBtn);
       await tester.tap(submitBtn);
+      await tester.runAsync(() async {
+        await Future<void>.delayed(const Duration(seconds: 3));
+      });
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
 
@@ -268,10 +271,12 @@ void main() {
     (tester) async {
       final db = AppDatabase(NativeDatabase.memory());
       final security = PinSecurityService(inMemory: <String, String>{});
-      await security.setupSoloStore(
-        storeName: 'Toko Berkah',
-        ownerName: 'Sari',
-        pin: '123456',
+      await tester.runAsync(
+        () => security.setupSoloStore(
+          storeName: 'Toko Berkah',
+          ownerName: 'Sari',
+          pin: '123456',
+        ),
       );
       final info = await security.getStoreInfo();
 
@@ -338,10 +343,12 @@ void main() {
     'PinLockView Solo Mode resets PIN via biometric without wiping store',
     (tester) async {
       final security = PinSecurityService(inMemory: <String, String>{});
-      await security.setupSoloStore(
-        storeName: 'Warung Maju',
-        ownerName: 'Budi',
-        pin: '123456',
+      await tester.runAsync(
+        () => security.setupSoloStore(
+          storeName: 'Warung Maju',
+          ownerName: 'Budi',
+          pin: '123456',
+        ),
       );
       final info = await security.getStoreInfo();
 
@@ -384,9 +391,14 @@ void main() {
         '654321',
       );
       await tester.tap(find.widgetWithText(ElevatedButton, 'Simpan PIN'));
+      await tester.runAsync(() async {
+        await Future<void>.delayed(const Duration(seconds: 3));
+      });
       await tester.pumpAndSettle();
 
-      final matched = await security.verifyPinOffline('654321');
+      final matched = await tester.runAsync(
+        () => security.verifyPinOffline('654321'),
+      );
       expect(matched, isNotNull);
     },
   );
@@ -395,10 +407,12 @@ void main() {
     'PinLockView Solo Mode falls back to wipe dialog when biometric unavailable',
     (tester) async {
       final security = PinSecurityService(inMemory: <String, String>{});
-      await security.setupSoloStore(
-        storeName: 'Warung Maju',
-        ownerName: 'Budi',
-        pin: '123456',
+      await tester.runAsync(
+        () => security.setupSoloStore(
+          storeName: 'Warung Maju',
+          ownerName: 'Budi',
+          pin: '123456',
+        ),
       );
       final info = await security.getStoreInfo();
 
@@ -440,10 +454,12 @@ void main() {
     (tester) async {
       final db = AppDatabase(NativeDatabase.memory());
       final security = PinSecurityService(inMemory: <String, String>{});
-      await security.setupSoloStore(
-        storeName: 'Warung Maju',
-        ownerName: 'Budi',
-        pin: '123456',
+      await tester.runAsync(
+        () => security.setupSoloStore(
+          storeName: 'Warung Maju',
+          ownerName: 'Budi',
+          pin: '123456',
+        ),
       );
       final info = await security.getStoreInfo();
 
@@ -547,10 +563,12 @@ void main() {
     (tester) async {
       final semantics = tester.ensureSemantics();
       final security = PinSecurityService(inMemory: <String, String>{});
-      await security.setupSoloStore(
-        storeName: 'Warung Maju',
-        ownerName: 'Budi',
-        pin: '123456',
+      await tester.runAsync(
+        () => security.setupSoloStore(
+          storeName: 'Warung Maju',
+          ownerName: 'Budi',
+          pin: '123456',
+        ),
       );
       final info = await security.getStoreInfo();
 

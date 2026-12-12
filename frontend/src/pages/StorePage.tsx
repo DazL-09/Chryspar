@@ -25,6 +25,7 @@ import {
   QrCode,
 } from 'lucide-react';
 import { PairingCodeModal, PairingStoreTarget } from '../components/PairingCodeModal';
+import { DEFAULT_CURRENCY_CODE, SUPPORTED_CURRENCIES } from '@/lib/utils';
 import {
   Select,
   SelectContent,
@@ -40,6 +41,7 @@ interface StoreItem {
   phone: string | null;
   tax_rate_bps: number;
   tax_mode: 'EXCLUSIVE' | 'INCLUSIVE';
+  currency_code?: string | null;
   is_default: boolean;
   staff_count: string;
   created_at: string;
@@ -59,7 +61,9 @@ export const StorePage: React.FC = () => {
     phone: '',
     taxRatePct: '0',
     taxMode: 'EXCLUSIVE' as 'EXCLUSIVE' | 'INCLUSIVE',
+    currencyCode: DEFAULT_CURRENCY_CODE,
   });
+  const [confirmCurrencyOpen, setConfirmCurrencyOpen] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const storesQuery = useQuery({
@@ -84,6 +88,7 @@ export const StorePage: React.FC = () => {
       phone: string;
       tax_rate_bps: number;
       tax_mode: 'EXCLUSIVE' | 'INCLUSIVE';
+      currency_code: string;
     }) => {
       const body: Record<string, any> = {
         name: payload.name,
@@ -93,6 +98,7 @@ export const StorePage: React.FC = () => {
       if (isOwner) {
         body.tax_rate_bps = payload.tax_rate_bps;
         body.tax_mode = payload.tax_mode;
+        body.currency_code = payload.currency_code;
       }
       if (payload.id) {
         const res = await api.patch(`/stores/${payload.id}`, body);
@@ -118,7 +124,7 @@ export const StorePage: React.FC = () => {
       });
       setModalOpen(false);
       setEditingStore(null);
-      setForm({ name: '', address: '', phone: '', taxRatePct: '0', taxMode: 'EXCLUSIVE' });
+      setForm({ name: '', address: '', phone: '', taxRatePct: '0', taxMode: 'EXCLUSIVE', currencyCode: DEFAULT_CURRENCY_CODE });
       await queryClient.invalidateQueries({ queryKey: ['stores', company?.id ?? null] });
       await refreshProfile();
     },
@@ -134,7 +140,7 @@ export const StorePage: React.FC = () => {
 
   const openCreateModal = () => {
     setEditingStore(null);
-    setForm({ name: '', address: '', phone: '', taxRatePct: '0', taxMode: 'EXCLUSIVE' });
+    setForm({ name: '', address: '', phone: '', taxRatePct: '0', taxMode: 'EXCLUSIVE', currencyCode: DEFAULT_CURRENCY_CODE });
     setModalOpen(true);
   };
 
@@ -147,13 +153,12 @@ export const StorePage: React.FC = () => {
       phone: store.phone || '',
       taxRatePct: Number.isInteger(pct) ? String(pct) : pct.toFixed(2).replace(/0+$/, '').replace(/\.$/, ''),
       taxMode: store.tax_mode || 'EXCLUSIVE',
+      currencyCode: store.currency_code || DEFAULT_CURRENCY_CODE,
     });
     setModalOpen(true);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!form.name.trim() || saving) return;
+  const doSubmit = () => {
     const parsedPct = Math.min(100, Math.max(0, Number(form.taxRatePct) || 0));
     saveStoreMutation.mutate({
       id: editingStore?.id,
@@ -162,7 +167,18 @@ export const StorePage: React.FC = () => {
       phone: form.phone.trim(),
       tax_rate_bps: Math.round(parsedPct * 100),
       tax_mode: form.taxMode,
+      currency_code: form.currencyCode,
     });
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!form.name.trim() || saving) return;
+    if (editingStore && form.currencyCode !== (editingStore.currency_code || DEFAULT_CURRENCY_CODE)) {
+      setConfirmCurrencyOpen(true);
+      return;
+    }
+    doSubmit();
   };
 
   return (
@@ -272,7 +288,10 @@ export const StorePage: React.FC = () => {
                       {s.phone || 'No. HP belum diatur'}
                     </span>
                   </div>
-                  <div className="pt-1">
+                  <div className="pt-1 flex flex-wrap gap-1.5">
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#F4F4F5] text-[#3F3F46] border border-[#E5E7EB]">
+                      {s.currency_code || DEFAULT_CURRENCY_CODE}
+                    </span>
                     {Number(s.tax_rate_bps || 0) > 0 ? (
                       <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#EFF6FF] text-[#1D4ED8] border border-[#BFDBFE] tabular-nums">
                         PPN {(Number(s.tax_rate_bps) / 100).toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1')}% · {s.tax_mode === 'INCLUSIVE' ? 'Inklusif' : 'Eksklusif'}
@@ -380,6 +399,29 @@ export const StorePage: React.FC = () => {
                 </div>
               </div>
             )}
+            {isOwner && (
+              <div className="pt-1">
+                <label className="block text-xs font-semibold uppercase text-[#18181B]">Mata Uang</label>
+                <Select
+                  value={form.currencyCode}
+                  onValueChange={(val) => setForm({ ...form, currencyCode: val })}
+                >
+                  <SelectTrigger className="mt-1">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {Object.entries(SUPPORTED_CURRENCIES).map(([code, info]) => (
+                      <SelectItem key={code} value={code}>
+                        {info.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="mt-1 text-[11px] text-[#71717A]">
+                  Harga &amp; nominal tersimpan tidak dikonversi saat mata uang diganti.
+                </p>
+              </div>
+            )}
             <DialogFooter className="pt-2">
               <Button type="button" variant="outline" onClick={() => setModalOpen(false)} disabled={saving}>
                 Batal
@@ -393,6 +435,34 @@ export const StorePage: React.FC = () => {
               </LoadingButton>
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={confirmCurrencyOpen} onOpenChange={setConfirmCurrencyOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Ganti Mata Uang Toko?</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-[#3F3F46]">
+            Harga dan nominal yang sudah tersimpan tidak dikonversi — hanya tampilannya yang berubah mengikuti mata uang baru.
+            Tinjau ulang harga setelah mengganti.
+          </p>
+          <DialogFooter className="pt-2">
+            <Button type="button" variant="outline" onClick={() => setConfirmCurrencyOpen(false)} disabled={saving}>
+              Batal
+            </Button>
+            <LoadingButton
+              type="button"
+              loading={saving}
+              className="bg-[#18181B] hover:bg-[#27272A] text-white font-semibold"
+              onClick={() => {
+                setConfirmCurrencyOpen(false);
+                doSubmit();
+              }}
+            >
+              Ganti Mata Uang
+            </LoadingButton>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

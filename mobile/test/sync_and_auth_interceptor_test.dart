@@ -564,4 +564,70 @@ void main() {
 
     await db.close();
   });
+
+  test('refreshCatalogFromServer retries transient 500s then succeeds and skips bad-price product', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    var productAttempts = 0;
+    final dio = Dio();
+    dio.httpClientAdapter = FakeHttpClientAdapter((options) {
+      final headers = {
+        Headers.contentTypeHeader: [Headers.jsonContentType],
+      };
+      if (options.path.contains('/categories')) {
+        return ResponseBody.fromString(
+          jsonEncode({'success': true, 'data': []}),
+          200,
+          headers: headers,
+        );
+      }
+      productAttempts++;
+      if (productAttempts < 3) {
+        return ResponseBody.fromString(
+          jsonEncode({'success': false, 'message': 'Gagal mengambil data produk'}),
+          500,
+          headers: headers,
+        );
+      }
+      return ResponseBody.fromString(
+        jsonEncode({
+          'success': true,
+          'data': [
+            {
+              'id': 'prod-1',
+              'name': 'Kopi',
+              'barcode': '8991',
+              'selling_price': 15000,
+              'category_name': 'Minuman',
+              'current_stock': 12,
+              'image_url': null,
+              'is_active': true,
+            },
+            {
+              'id': 'prod-bad',
+              'name': 'Rusak',
+              'barcode': '8992',
+              'selling_price': 'bukan-angka',
+              'category_name': 'Minuman',
+              'current_stock': 1,
+              'image_url': null,
+              'is_active': true,
+            },
+          ],
+        }),
+        200,
+        headers: headers,
+      );
+    });
+
+    final repo = SyncRepository(database: db, client: dio, baseUrl: 'https://example.test');
+    final downloaded = await repo.refreshCatalogFromServer(token: 'token-1', storeId: 'store-1');
+
+    expect(downloaded, 1);
+    expect(productAttempts, 3);
+    final products = await db.select(db.localProducts).get();
+    expect(products.single.id, 'prod-1');
+    expect(products.single.sellingPrice, BigInt.from(15000));
+
+    await db.close();
+  });
 }

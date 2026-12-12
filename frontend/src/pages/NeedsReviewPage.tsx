@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../api/client';
-import { formatRupiah } from '../lib/utils';
+import { formatRupiah, getCurrencySymbol } from '../lib/utils';
 import { useAuth } from '../context/AuthContext';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
@@ -468,7 +468,7 @@ export const NeedsReviewPage: React.FC = () => {
                               />
                             </div>
                             <div>
-                              <label className="block text-[11px] text-slate-600 mb-1">Harga Beli / Unit (Rp)</label>
+                              <label className="block text-[11px] text-slate-600 mb-1">Harga Beli / Unit ({getCurrencySymbol()})</label>
                               <input
                                 type="number"
                                 min="0"

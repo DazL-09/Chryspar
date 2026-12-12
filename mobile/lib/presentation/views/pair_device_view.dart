@@ -58,6 +58,7 @@ Future<void> completePairingSession(
     'company_name': company['name'],
     'tax_rate_bps': store['tax_rate_bps'] ?? 0,
     'tax_mode': store['tax_mode'] ?? 'EXCLUSIVE',
+    'currency_code': store['currency_code'] ?? 'IDR',
     'taxes': store['taxes'] ?? const [],
   });
 
@@ -97,6 +98,8 @@ Future<void> completePairingSession(
     await ref.read(databaseProvider).syncStaffProfiles(syncedCashiers);
   }
 
+  final initialSync = ref.read(initialSyncInProgressProvider.notifier);
+  initialSync.setSyncing(true);
   unawaited(() async {
     try {
       await Future.wait([
@@ -111,7 +114,10 @@ Future<void> completePairingSession(
               deviceFingerprint: fingerprint,
             ),
       ]);
-    } catch (_) {}
+    } catch (_) {
+    } finally {
+      initialSync.setSyncing(false);
+    }
   }());
   await ref.read(terminalIdentityProvider.notifier).refresh();
 

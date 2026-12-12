@@ -146,6 +146,61 @@ void main() {
     await db.close();
   });
 
+  testWidgets('[#59b] BasketView clear-all animates cards out before emptying', (tester) async {
+    final db = AppDatabase(NativeDatabase.memory());
+    await db.upsertLocalProduct(
+      id: 'prod-1',
+      name: 'Kopi Susu',
+      sellingPrice: 18000,
+      currentStock: 10,
+    );
+    await db.upsertLocalProduct(
+      id: 'prod-2',
+      name: 'Teh Manis',
+      sellingPrice: 12000,
+      currentStock: 10,
+    );
+    final products = await db.select(db.localProducts).get();
+
+    final container = ProviderContainer(
+      overrides: [databaseProvider.overrideWithValue(db)],
+    );
+    for (final product in products) {
+      container.read(cartProvider.notifier).addProduct(product);
+    }
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          locale: const Locale('en'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          theme: AppTheme.lightTheme,
+          home: const BasketView(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Kopi Susu'), findsOneWidget);
+    expect(find.text('Teh Manis'), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.delete_sweep_outlined));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.text('Kopi Susu'), findsOneWidget);
+    expect(find.text('Teh Manis'), findsOneWidget);
+
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Basket is empty'), findsOneWidget);
+    expect(container.read(cartProvider), isEmpty);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(milliseconds: 10));
+    container.dispose();
+    await db.close();
+  });
+
   testWidgets('[#60] CheckoutDialog QRIS mode shows Camera upload button', (tester) async {
     final db = AppDatabase(NativeDatabase.memory());
     await db.upsertLocalProduct(

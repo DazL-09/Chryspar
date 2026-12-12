@@ -547,57 +547,80 @@ class SyncRepository {
     required String storeId,
     DateTime? updatedSince,
   }) async {
-    try {
-      await refreshCategoriesFromServer(token: token, updatedSince: updatedSince);
+    await refreshCategoriesFromServer(token: token, updatedSince: updatedSince);
 
-      final since = updatedSince ?? _lastProductSyncAt;
-      final queryParams = <String, dynamic>{'store_id': storeId};
-      if (since != null) {
-        queryParams['updated_since'] = since.toUtc().toIso8601String();
-      }
+    final since = updatedSince ?? _lastProductSyncAt;
+    final queryParams = <String, dynamic>{'store_id': storeId};
+    if (since != null) {
+      queryParams['updated_since'] = since.toUtc().toIso8601String();
+    }
 
-      final response = await dio.get(
-        '$baseUrl${ApiConstants.products}',
-        queryParameters: queryParams,
-        options: Options(
-          headers: {
-            'Authorization': 'Bearer $token',
-          },
-        ),
-      );
+    for (var attempt = 0; attempt < 3; attempt++) {
+      try {
+        final response = await dio.get(
+          '$baseUrl${ApiConstants.products}',
+          queryParameters: queryParams,
+          options: Options(
+            headers: {
+              'Authorization': 'Bearer $token',
+            },
+            receiveTimeout: const Duration(seconds: 60),
+          ),
+        );
 
-      final data = response.data;
-      if (data['success'] == true && data['data'] != null) {
+        final data = response.data;
+        if (data['success'] != true || data['data'] == null) {
+          return 0;
+        }
         final List<dynamic> list = data['data'];
-        final products = list.map((item) {
-          final rawSellingPrice = item['selling_price'];
-          final priceBigInt = BigInt.tryParse(rawSellingPrice?.toString() ?? '');
-          if (priceBigInt == null) {
-            throw FormatException('Harga produk ${item['id']} tidak valid: $rawSellingPrice');
+        final products = <LocalProduct>[];
+        for (final item in list) {
+          final id = item['id'];
+          final name = item['name'];
+          final price = BigInt.tryParse(item['selling_price']?.toString() ?? '');
+          if (id is! String || id.isEmpty || name is! String || price == null) {
+            continue;
           }
-          final stockInt = (item['current_stock'] as num?)?.toInt() ?? 0;
-          return LocalProduct(
-            id: item['id'],
-            name: item['name'],
-            barcode: item['barcode'],
-            sellingPrice: priceBigInt,
-            categoryName: item['category_name'],
-            currentStock: stockInt,
-            imageUrl: item['image_url'] as String?,
-            isActive: item['is_active'] ?? true,
+          final rawStock = item['current_stock'];
+          products.add(
+            LocalProduct(
+              id: id,
+              name: name,
+              barcode: item['barcode']?.toString(),
+              sellingPrice: price,
+              categoryName: item['category_name']?.toString(),
+              currentStock: rawStock is num ? rawStock.toInt() : int.tryParse('$rawStock') ?? 0,
+              imageUrl: item['image_url']?.toString(),
+              isActive: item['is_active'] != false,
+            ),
           );
-        }).toList();
+        }
 
         if (products.isNotEmpty) {
           await database.upsertProducts(products);
         }
         _lastProductSyncAt = DateTime.now().toUtc();
         return products.length;
+      } catch (e) {
+        if (attempt == 2 || !_isTransientSyncError(e)) {
+          return 0;
+        }
+        await Future.delayed(Duration(milliseconds: attempt == 0 ? 500 : 1500));
       }
-      return 0;
-    } catch (e) {
-      return 0;
     }
+    return 0;
+  }
+
+  bool _isTransientSyncError(Object e) {
+    if (e is! DioException) return false;
+    if (e.type == DioExceptionType.connectionTimeout ||
+        e.type == DioExceptionType.sendTimeout ||
+        e.type == DioExceptionType.receiveTimeout ||
+        e.type == DioExceptionType.connectionError) {
+      return true;
+    }
+    final status = e.response?.statusCode;
+    return status != null && status >= 500;
   }
 
   Future<List<Map<String, dynamic>>> refreshInventoryStockFromServer({
