@@ -37,34 +37,25 @@ class _ShiftModalState extends ConsumerState<ShiftModal> {
     if (!widget.isOpening && activeShift == null) return;
 
     if (widget.isOpening && ref.read(terminalIdentityProvider).isTeam) {
-      final current = ref.read(cashierProvider);
-      if (!current.isAuthenticated || current.id == null || current.id!.isEmpty) {
-        final verified = await showCashierPinSelection(context);
-        if (verified == null || !mounted) return;
-        cashier = ref.read(cashierProvider);
-      }
+      final verified = await showCashierPinSelection(context);
+      if (verified == null || !mounted) return;
+      cashier = ref.read(cashierProvider);
     }
 
     if (!widget.isOpening && ref.read(terminalIdentityProvider).isTeam) {
-      final current = ref.read(cashierProvider);
-      final currentRole = (current.role ?? '').toUpperCase();
-      final alreadyAuthorized = current.isAuthenticated &&
-          (current.id == activeShift!.userId || currentRole == 'MANAGER' || currentRole == 'OWNER');
-      if (!alreadyAuthorized) {
-        final verified = await showCashierPinSelection(context);
-        if (verified == null || !mounted) return;
-        final role = (verified['role'] as String? ?? '').toUpperCase();
-        final isShiftOwner = verified['id'] == activeShift!.userId;
-        final isManagerOrOwner = role == 'MANAGER' || role == 'OWNER';
-        if (!isShiftOwner && !isManagerOrOwner) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              backgroundColor: AppTheme.danger,
-              content: Text(context.l10n.shiftCloseUnauthorized),
-            ),
-          );
-          return;
-        }
+      final verified = await showCashierPinSelection(context);
+      if (verified == null || !mounted) return;
+      final role = (verified['role'] as String? ?? '').toUpperCase();
+      final isShiftOwner = verified['id'] == activeShift!.userId;
+      final isManagerOrOwner = role == 'MANAGER' || role == 'OWNER';
+      if (!isShiftOwner && !isManagerOrOwner) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: AppTheme.danger,
+            content: Text(context.l10n.shiftCloseUnauthorized),
+          ),
+        );
+        return;
       }
     }
 
@@ -142,6 +133,7 @@ class _ShiftModalState extends ConsumerState<ShiftModal> {
 
         await ref.read(activeShiftProvider.notifier).refreshActiveShift();
         if (!isSolo) {
+          ref.read(cashierProvider.notifier).logout();
           ref.read(syncWorkerProvider).flushOutbox();
         }
 
